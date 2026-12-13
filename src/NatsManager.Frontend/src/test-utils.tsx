@@ -21,7 +21,7 @@ function createWrapper({ route = '/' }: WrapperOptions = {}) {
   return function Wrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={queryClient}>
-        <MantineProvider>
+        <MantineProvider env="test">
           <MemoryRouter initialEntries={[route]}>
             {children}
           </MemoryRouter>
