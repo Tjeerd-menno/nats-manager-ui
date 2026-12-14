@@ -13,8 +13,9 @@ public sealed record ServiceEndpoint(
     string Subject,
     string? QueueGroup);
 
+/// <summary>Totals over all endpoints since the service started.</summary>
 public sealed record ServiceStats(
-    int NumRequests,
-    int NumErrors,
+    long NumRequests,
+    long NumErrors,
     TimeSpan ProcessingTime,
     DateTimeOffset Started);

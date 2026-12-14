@@ -55,12 +55,12 @@ public sealed class ServicesRelationshipSource(IServiceDiscoveryAdapter serviceD
         {
             // Find services whose endpoints match this subject
             var services = await serviceDiscoveryAdapter.DiscoverServicesAsync(focal.EnvironmentId, ct);
-            foreach (var svc in services)
+            // A service can run several instances; they share one node on the map.
+            foreach (var instances in services.GroupBy(s => s.Name))
             {
-                foreach (var ep in svc.Endpoints)
+                var svc = instances.First();
+                if (instances.SelectMany(s => s.Endpoints).Any(ep => ep.Subject == focal.ResourceId))
                 {
-                    if (ep.Subject != focal.ResourceId) continue;
-
                     var serviceNodeId = ResourceNode.BuildNodeId(focal.EnvironmentId, ResourceType.Service, svc.Name);
                     var subjectNodeId = ResourceNode.BuildNodeId(focal.EnvironmentId, ResourceType.Subject, focal.ResourceId);
                     var evidence = new RelationshipEvidence(
@@ -95,7 +95,7 @@ public sealed class ServicesRelationshipSource(IServiceDiscoveryAdapter serviceD
     {
         var nodes = new List<ResourceNode>();
         var services = await serviceDiscoveryAdapter.DiscoverServicesAsync(environmentId, ct);
-        var serviceMap = services.ToDictionary(s => s.Name);
+        var serviceMap = services.DistinctBy(s => s.Name).ToDictionary(s => s.Name);
 
         foreach (var nodeId in nodeIds)
         {
