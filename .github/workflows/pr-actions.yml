@@ -70,8 +70,9 @@ jobs:
 
       # Formatting only. The third `dotnet format` pass, `analyzers`, is deliberately not
       # part of this gate: it auto-applies fixes for any analyzer diagnostic at warning
-      # level, which currently means rewriting ~159 test call sites for xUnit1051. That
-      # rule is intentionally visible rather than silenced (see tests/Directory.Build.props),
+      # level, which currently means rewriting ~125 test call sites for xUnit1051. That
+      # rule is intentionally visible rather than silenced (see the xUnit1051 notes in
+      # tests/NatsManager.Web.Tests/NatsManager.Web.Tests.csproj),
       # and migrating those call sites is its own change — not something a formatting gate
       # should block on.
       - name: Verify .NET formatting
