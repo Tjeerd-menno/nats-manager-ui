@@ -33,10 +33,13 @@ public sealed partial class RelationshipProjectionService(
             .ToList();
 
         // Build node set from edges + focal
-        var nodeIds = RelationshipGraphBounding.BuildNodeIds(focal, uniqueEdges);
+        var allNodeIds = RelationshipGraphBounding.BuildNodeIds(focal, uniqueEdges);
+
+        // Hide unwanted resource types before bounding so they do not use up MaxNodes
+        var nodeIds = RelationshipGraphBounding.FilterNodeIdsByResourceType(allNodeIds, focal, filters.ResourceTypes);
 
         // Apply MaxNodes/MaxEdges bounds
-        var filteredNodes = Math.Max(0, nodeIds.Count - filters.MaxNodes);
+        var filteredNodes = allNodeIds.Count - Math.Min(nodeIds.Count, filters.MaxNodes);
         var focalNodeId = ResourceNode.BuildNodeId(focal.EnvironmentId, focal.ResourceType, focal.ResourceId);
         var includedNodeIds = RelationshipGraphBounding.SelectIncludedNodeIds(nodeIds, focalNodeId, filters.MaxNodes);
 

@@ -22,6 +22,28 @@ internal static class RelationshipGraphBounding
         return nodeIds;
     }
 
+    /// <summary>
+    /// Keeps the focal node and nodes of the requested types. Null or empty types means all types.
+    /// </summary>
+    public static HashSet<string> FilterNodeIdsByResourceType(
+        HashSet<string> nodeIds,
+        FocalResource focal,
+        IReadOnlyList<ResourceType>? resourceTypes)
+    {
+        if (resourceTypes is not { Count: > 0 })
+            return nodeIds;
+
+        var focalNodeId = ResourceNode.BuildNodeId(focal.EnvironmentId, focal.ResourceType, focal.ResourceId);
+        var allowedPrefixes = resourceTypes
+            .Select(resourceType => ResourceNode.BuildNodeId(focal.EnvironmentId, resourceType, string.Empty))
+            .ToList();
+
+        return nodeIds
+            .Where(nodeId => nodeId == focalNodeId
+                || allowedPrefixes.Any(prefix => nodeId.StartsWith(prefix, StringComparison.Ordinal)))
+            .ToHashSet();
+    }
+
     public static HashSet<string> SelectIncludedNodeIds(HashSet<string> nodeIds, string focalNodeId, int maxNodes) =>
         nodeIds
             .OrderBy(nodeId => nodeId == focalNodeId ? 0 : 1)
