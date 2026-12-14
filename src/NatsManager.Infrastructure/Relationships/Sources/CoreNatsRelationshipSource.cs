@@ -148,22 +148,27 @@ public sealed class CoreNatsRelationshipSource(ICoreNatsAdapter coreNatsAdapter)
                         ["connections"] = serverInfo.Connections.ToString(System.Globalization.CultureInfo.InvariantCulture)
                     }));
             }
-            else if (parts[1] == "subject" && subjectMap.TryGetValue(parts[2], out var sub))
+            else if (parts[1] == "subject")
             {
+                // Another source linked to this subject, so keep it even when NATS does not list it:
+                // monitoring may be unreachable, or the subject may have no subscriptions here.
+                var sub = subjectMap.GetValueOrDefault(parts[2]);
                 nodes.Add(new ResourceNode(
                     NodeId: nodeId,
                     EnvironmentId: environmentId,
                     ResourceType: ResourceType.Subject,
                     ResourceId: parts[2],
-                    DisplayName: sub.Subject,
-                    Status: ResourceHealthStatus.Healthy,
+                    DisplayName: parts[2],
+                    Status: sub is null ? ResourceHealthStatus.Unknown : ResourceHealthStatus.Healthy,
                     Freshness: RelationshipFreshness.Live,
                     IsFocal: false,
                     DetailRoute: null,
-                    Metadata: new Dictionary<string, string>
-                    {
-                        ["subscriptions"] = sub.Subscriptions.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                    }));
+                    Metadata: sub is null
+                        ? new Dictionary<string, string>()
+                        : new Dictionary<string, string>
+                        {
+                            ["subscriptions"] = sub.Subscriptions.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                        }));
             }
         }
 
