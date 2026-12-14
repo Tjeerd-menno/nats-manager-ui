@@ -4,6 +4,12 @@ import { renderWithProviders } from '../../../test-utils';
 import { EnvironmentForm } from './EnvironmentForm';
 import { useEnvironment, useRegisterEnvironment, useUpdateEnvironment } from '../hooks/useEnvironments';
 
+const authMocks = vi.hoisted(() => ({ hasRole: vi.fn() }));
+
+vi.mock('../../auth/useAuth', () => ({
+  useAuth: () => ({ hasRole: authMocks.hasRole }),
+}));
+
 vi.mock('../hooks/useEnvironments', () => ({
   useRegisterEnvironment: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   useUpdateEnvironment: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
@@ -18,6 +24,7 @@ describe('EnvironmentForm', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    authMocks.hasRole.mockImplementation((role: string) => role === 'Administrator');
   });
 
   it('renders create form when no environment provided', () => {
@@ -106,6 +113,40 @@ describe('EnvironmentForm', () => {
         monitoringPollingIntervalSeconds: 15,
       }));
     });
+  });
+
+  it('submits monitoring settings when registering an environment', async () => {
+    const user = userEvent.setup();
+    const register = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(useRegisterEnvironment).mockReturnValue({
+      mutateAsync: register,
+      isPending: false,
+    } as unknown as ReturnType<typeof useRegisterEnvironment>);
+
+    renderWithProviders(<EnvironmentForm {...defaultProps} />);
+
+    await user.type(screen.getByPlaceholderText('production-us-east'), 'Local');
+    await user.type(screen.getByPlaceholderText('nats://localhost:4222'), 'nats://localhost:4222');
+    await user.type(screen.getByLabelText('Monitoring URL'), 'http://localhost:8222');
+    await user.type(screen.getByLabelText('Polling Interval (seconds)'), '15');
+    await user.click(screen.getByRole('button', { name: 'Register' }));
+
+    await waitFor(() => {
+      expect(register).toHaveBeenCalledWith(expect.objectContaining({
+        name: 'Local',
+        monitoringUrl: 'http://localhost:8222',
+        monitoringPollingIntervalSeconds: 15,
+      }));
+    });
+  });
+
+  it('disables the monitoring URL when a non-administrator registers an environment', () => {
+    authMocks.hasRole.mockImplementation((role: string) => role === 'Operator');
+
+    renderWithProviders(<EnvironmentForm {...defaultProps} />);
+
+    expect(screen.getByLabelText('Monitoring URL')).toBeDisabled();
+    expect(screen.getByText('Only administrators can set the monitoring URL')).toBeInTheDocument();
   });
 
   it('validates monitoring URL input', async () => {

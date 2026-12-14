@@ -161,4 +161,68 @@ public sealed class EnvironmentEndpointTests : IClassFixture<NatsManagerWebAppFa
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
+
+    [Fact]
+    public async Task RegisterEnvironment_WhenAdministratorSetsMonitoring_ShouldStoreSettings()
+    {
+        _factory.EnvironmentRepository.ClearReceivedCalls();
+
+        var response = await _client.PostAsJsonAsync("/api/environments", CreateRegisterRequest("Monitored", "http://localhost:8222", 15));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        await _factory.EnvironmentRepository.Received(1).AddAsync(
+            Arg.Is<Environment>(environment =>
+                environment.Name == "Monitored"
+                && environment.MonitoringUrl == "http://localhost:8222"
+                && environment.MonitoringPollingIntervalSeconds == 15),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RegisterEnvironment_WhenOperatorSetsMonitoringUrl_ShouldReturn403()
+    {
+        using var client = _factory.CreateAuthenticatedClient(Role.PredefinedNames.Operator);
+        _factory.EnvironmentRepository.ClearReceivedCalls();
+
+        var response = await client.PostAsJsonAsync("/api/environments", CreateRegisterRequest("Monitored", "http://localhost:8222", null));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        await _factory.EnvironmentRepository.DidNotReceive().AddAsync(Arg.Any<Environment>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    public async Task RegisterEnvironment_WhenOperatorLeavesMonitoringUrlEmpty_ShouldReturn201(string? monitoringUrl)
+    {
+        using var client = _factory.CreateAuthenticatedClient(Role.PredefinedNames.Operator);
+
+        var response = await client.PostAsJsonAsync("/api/environments", CreateRegisterRequest("Unmonitored", monitoringUrl, null));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+    }
+
+    [Theory]
+    [InlineData("nats://localhost:8222", null)]
+    [InlineData("http://localhost:8222", 4)]
+    [InlineData("http://localhost:8222", 301)]
+    public async Task RegisterEnvironment_WithInvalidMonitoringSettings_ShouldReturn400(string monitoringUrl, int? pollingIntervalSeconds)
+    {
+        _factory.EnvironmentRepository.ClearReceivedCalls();
+
+        var response = await _client.PostAsJsonAsync("/api/environments", CreateRegisterRequest("Invalid", monitoringUrl, pollingIntervalSeconds));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        await _factory.EnvironmentRepository.DidNotReceive().AddAsync(Arg.Any<Environment>(), Arg.Any<CancellationToken>());
+    }
+
+    private static object CreateRegisterRequest(string name, string? monitoringUrl, int? pollingIntervalSeconds) => new
+    {
+        Name = name,
+        ServerUrl = "nats://localhost:4222",
+        CredentialType = CredentialType.None,
+        IsProduction = false,
+        MonitoringUrl = monitoringUrl,
+        MonitoringPollingIntervalSeconds = pollingIntervalSeconds
+    };
 }

@@ -3,6 +3,7 @@ import { Modal, TextInput, Select, Switch, Textarea, Button, Group, Stack, Numbe
 import { useForm } from '@mantine/form';
 import { useRegisterEnvironment, useUpdateEnvironment, useEnvironment } from '../hooks/useEnvironments';
 import type { CredentialType, EnvironmentListItem } from '../types';
+import { useAuth } from '../../auth/useAuth';
 
 interface EnvironmentFormProps {
   opened: boolean;
@@ -65,6 +66,9 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
   const registerMutation = useRegisterEnvironment();
   const updateMutation = useUpdateEnvironment();
   const isEditing = !!environment;
+  const { hasRole } = useAuth();
+  // The API rejects a monitoring URL from non-administrators when registering.
+  const canSetMonitoringUrl = isEditing || hasRole('Administrator');
 
   const { data: envDetail } = useEnvironment(environment?.id);
 
@@ -153,6 +157,10 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
   const handleSubmit = form.onSubmit(async (values) => {
     const credential = buildCredential(values);
     const serverUrl = normalizeServerUrl(values.serverUrl);
+    const monitoringSettings = {
+      monitoringUrl: values.monitoringUrl || null,
+      monitoringPollingIntervalSeconds: values.monitoringPollingIntervalSeconds !== '' ? Number(values.monitoringPollingIntervalSeconds) : null,
+    };
     if (isEditing) {
       await updateMutation.mutateAsync({
         id: environment.id,
@@ -163,8 +171,7 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
         credential,
         isProduction: values.isProduction,
         isEnabled: values.isEnabled,
-        monitoringUrl: values.monitoringUrl || null,
-        monitoringPollingIntervalSeconds: values.monitoringPollingIntervalSeconds !== '' ? Number(values.monitoringPollingIntervalSeconds) : null,
+        ...monitoringSettings,
       });
     } else {
       await registerMutation.mutateAsync({
@@ -174,6 +181,7 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
         credentialType: values.credentialType,
         credential,
         isProduction: values.isProduction,
+        ...monitoringSettings,
       });
     }
     form.reset();
@@ -265,7 +273,8 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
           <TextInput
             label="Monitoring URL"
             placeholder="http://localhost:8222"
-            description="NATS HTTP monitoring endpoint URL"
+            description={canSetMonitoringUrl ? 'NATS HTTP monitoring endpoint URL' : 'Only administrators can set the monitoring URL'}
+            disabled={!canSetMonitoringUrl}
             {...form.getInputProps('monitoringUrl')}
           />
           <NumberInput

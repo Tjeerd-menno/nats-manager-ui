@@ -31,6 +31,8 @@ export interface RegisterEnvironmentRequest {
   credentialType: CredentialType;
   credential?: string;
   isProduction: boolean;
+  monitoringUrl?: string | null;
+  monitoringPollingIntervalSeconds?: number | null;
 }
 
 export interface UpdateEnvironmentRequest {

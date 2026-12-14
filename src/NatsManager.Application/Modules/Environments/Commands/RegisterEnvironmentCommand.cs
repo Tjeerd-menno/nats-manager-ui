@@ -15,6 +15,8 @@ public sealed record RegisterEnvironmentCommand : IAuditableCommand
     public CredentialType CredentialType { get; init; } = CredentialType.None;
     public string? Credential { get; init; }
     public bool IsProduction { get; init; }
+    public string? MonitoringUrl { get; init; }
+    public int? MonitoringPollingIntervalSeconds { get; init; }
 
     ActionType IAuditableCommand.ActionType => ActionType.Create;
     ResourceType IAuditableCommand.ResourceType => ResourceType.Environment;
@@ -35,6 +37,8 @@ public sealed class RegisterEnvironmentCommandValidator : AbstractValidator<Regi
         RuleFor(x => x.Credential).NotEmpty()
             .When(x => x.CredentialType != CredentialType.None)
             .WithMessage("Credential is required when CredentialType is not None.");
+        RuleFor(x => x.MonitoringUrl).MustBeValidMonitoringUrl();
+        RuleFor(x => x.MonitoringPollingIntervalSeconds).InclusiveBetween(5, 300);
     }
 }
 
@@ -61,6 +65,8 @@ public sealed class RegisterEnvironmentCommandHandler(
             credentialType: request.CredentialType,
             credentialReference: credentialRef,
             isProduction: request.IsProduction);
+
+        environment.UpdateMonitoringSettings(request.MonitoringUrl, request.MonitoringPollingIntervalSeconds);
 
         try
         {

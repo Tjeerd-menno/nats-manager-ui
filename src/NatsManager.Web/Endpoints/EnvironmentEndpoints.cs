@@ -55,9 +55,17 @@ public static class EnvironmentEndpoints
 
     private static async Task<IResult> RegisterEnvironment(
         [FromBody] RegisterEnvironmentRequest request,
+        ClaimsPrincipal user,
         IUseCase<RegisterEnvironmentCommand, RegisterEnvironmentResult> useCase,
         CancellationToken cancellationToken)
     {
+        // The environment does not exist yet, so only a global administrator can set its monitoring URL.
+        if (NormalizeMonitoringUrl(request.MonitoringUrl) is not null
+            && !user.IsInRole(Role.PredefinedNames.Administrator))
+        {
+            return Results.Forbid();
+        }
+
         var command = new RegisterEnvironmentCommand
         {
             Name = request.Name,
@@ -65,7 +73,9 @@ public static class EnvironmentEndpoints
             ServerUrl = request.ServerUrl,
             CredentialType = request.CredentialType,
             Credential = request.Credential,
-            IsProduction = request.IsProduction
+            IsProduction = request.IsProduction,
+            MonitoringUrl = request.MonitoringUrl,
+            MonitoringPollingIntervalSeconds = request.MonitoringPollingIntervalSeconds
         };
 
         return await useCase.ExecuteToCreatedResultAsync(
@@ -159,7 +169,9 @@ public sealed record RegisterEnvironmentRequest(
     string ServerUrl,
     Domain.Modules.Common.CredentialType CredentialType,
     string? Credential,
-    bool IsProduction);
+    bool IsProduction,
+    string? MonitoringUrl = null,
+    int? MonitoringPollingIntervalSeconds = null);
 
 public sealed record UpdateEnvironmentRequest(
     string Name,
