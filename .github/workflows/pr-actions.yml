@@ -39,6 +39,10 @@ jobs:
           cache: npm
           cache-dependency-path: src/NatsManager.Frontend/package-lock.json
 
+      # Node 22 bundles npm 10, which rejects the lockfiles Dependabot writes with a newer npm.
+      - name: Use the latest npm
+        run: npm install --global --ignore-scripts npm@latest
+
       - name: Restore Aspire workload
         run: dotnet workload restore NatsManager.slnx
 

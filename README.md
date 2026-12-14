@@ -81,7 +81,7 @@ A modular monolith using Clean Architecture (Ports & Adapters):
 ### Prerequisites
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- [Node.js 22 LTS](https://nodejs.org/) (with npm)
+- [Node.js 22 LTS](https://nodejs.org/) and the latest npm (`npm install -g npm@latest`)
 - [Docker](https://www.docker.com/) (for Aspire-managed NATS and OpenIdentityStack sample IdP containers)
 - [Aspire CLI](https://aspire.dev/) (recommended — see install instructions below)
 
