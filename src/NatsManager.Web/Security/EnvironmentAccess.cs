@@ -30,4 +30,28 @@ public static class EnvironmentAccess
     /// </summary>
     public static bool CanRead(ClaimsPrincipal user, Guid environmentId) =>
         Array.Exists(ReadRoles, role => user.IsInRoleForEnvironment(role, environmentId));
+
+    /// <summary>
+    /// Returns the environments the user may read, or null when a global role grants access to all of them.
+    /// For list endpoints, which have no environment id for the route-based policy to check.
+    /// </summary>
+    public static IReadOnlyCollection<Guid>? GetReadableEnvironmentIds(ClaimsPrincipal user)
+    {
+        if (Array.Exists(ReadRoles, user.IsInRole))
+        {
+            return null;
+        }
+
+        var environmentIds = new HashSet<Guid>();
+        foreach (var claim in user.FindAll(ScopedRoleClaims.ClaimType))
+        {
+            if (ScopedRoleClaims.TryRead(claim, out var role, out var environmentId)
+                && ReadRoles.Contains(role, StringComparer.Ordinal))
+            {
+                environmentIds.Add(environmentId);
+            }
+        }
+
+        return environmentIds;
+    }
 }

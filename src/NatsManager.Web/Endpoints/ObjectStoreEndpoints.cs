@@ -18,7 +18,7 @@ public static class ObjectStoreEndpoints
     {
         var group = app.MapGroup("/api/environments/{envId:guid}/objectstore")
             .WithTags("Object Store")
-            .RequireAuthorization();
+            .RequireAuthorization(AuthorizationPolicyNames.EnvironmentReadAccess);
 
         group.MapGet("/buckets", GetBuckets);
         group.MapGet("/buckets/{bucket}", GetBucketDetail);

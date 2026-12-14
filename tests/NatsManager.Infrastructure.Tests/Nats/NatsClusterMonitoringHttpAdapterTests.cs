@@ -84,6 +84,7 @@ public sealed class NatsClusterMonitoringHttpAdapterTests
             string? search = null,
             string? sortBy = null,
             bool sortDescending = false,
+            IReadOnlyCollection<Guid>? restrictToIds = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 

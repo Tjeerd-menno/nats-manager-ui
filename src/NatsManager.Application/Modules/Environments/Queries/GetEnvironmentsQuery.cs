@@ -3,7 +3,14 @@ using NatsManager.Application.Modules.Environments.Ports;
 
 namespace NatsManager.Application.Modules.Environments.Queries;
 
-public sealed record GetEnvironmentsQuery : PaginatedQuery<EnvironmentListItem>;
+public sealed record GetEnvironmentsQuery : PaginatedQuery<EnvironmentListItem>
+{
+    /// <summary>
+    /// Environments the caller may read; null means all of them. Required, so that no caller
+    /// can list every environment by forgetting to set it.
+    /// </summary>
+    public required IReadOnlyCollection<Guid>? ReadableEnvironmentIds { get; init; }
+}
 
 public sealed record EnvironmentListItem(
     Guid Id,
@@ -25,6 +32,7 @@ public sealed class GetEnvironmentsQueryHandler(
             request.Search,
             request.SortBy,
             request.SortDescending,
+            request.ReadableEnvironmentIds,
             cancellationToken);
 
         var mapped = items.Select(e => new EnvironmentListItem(

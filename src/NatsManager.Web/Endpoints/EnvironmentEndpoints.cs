@@ -18,7 +18,7 @@ public static class EnvironmentEndpoints
             .RequireAuthorization();
 
         group.MapGet("/", GetEnvironments);
-        group.MapGet("/{id:guid}", GetEnvironmentDetail);
+        group.MapGet("/{id:guid}", GetEnvironmentDetail).RequireAuthorization(AuthorizationPolicyNames.EnvironmentReadAccess);
         group.MapPost("/", RegisterEnvironment).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
         group.MapPut("/{id:guid}", UpdateEnvironment).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
         group.MapDelete("/{id:guid}", DeleteEnvironment).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
@@ -30,6 +30,7 @@ public static class EnvironmentEndpoints
 
     private static async Task<IResult> GetEnvironments(
         [AsParameters] GetEnvironmentsQueryParams queryParams,
+        ClaimsPrincipal user,
         IUseCase<GetEnvironmentsQuery, PaginatedResult<EnvironmentListItem>> useCase,
         CancellationToken cancellationToken)
     {
@@ -39,7 +40,8 @@ public static class EnvironmentEndpoints
             PageSize = queryParams.PageSize ?? 25,
             SortBy = queryParams.SortBy,
             SortDescending = string.Equals(queryParams.SortOrder, "desc", StringComparison.OrdinalIgnoreCase),
-            Search = queryParams.Search
+            Search = queryParams.Search,
+            ReadableEnvironmentIds = EnvironmentAccess.GetReadableEnvironmentIds(user)
         };
 
         return await useCase.ExecuteToResultAsync(query, cancellationToken);
