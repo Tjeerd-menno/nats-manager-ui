@@ -179,6 +179,73 @@ public sealed class RelationshipProjectionServiceTests
         map.OmittedCounts.FilteredEdges.ShouldBe(1);
     }
 
+    [Fact]
+    public async Task ProjectAsync_WhenResourceTypeFilterIsSet_ShouldKeepOnlyFocalAndMatchingNodes()
+    {
+        var (service, focal, ids) = CreateStreamWithSubjectAndConsumer();
+
+        var map = await service.ProjectAsync(
+            focal,
+            MapFilter.Default with { ResourceTypes = [ResourceType.Consumer] },
+            CancellationToken.None);
+
+        map.Nodes.Select(node => node.NodeId).ShouldBe([ids.Stream, ids.Consumer], ignoreOrder: true);
+        map.Edges.ShouldHaveSingleItem().TargetNodeId.ShouldBe(ids.Consumer);
+        map.OmittedCounts.FilteredNodes.ShouldBe(1);
+        map.OmittedCounts.FilteredEdges.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task ProjectAsync_WhenResourceTypeFilterIsSet_ShouldNotSpendMaxNodesOnHiddenTypes()
+    {
+        var (service, focal, ids) = CreateStreamWithSubjectAndConsumer();
+
+        var map = await service.ProjectAsync(
+            focal,
+            MapFilter.Default with { ResourceTypes = [ResourceType.Consumer], MaxNodes = 2 },
+            CancellationToken.None);
+
+        map.Nodes.Select(node => node.NodeId).ShouldBe([ids.Stream, ids.Consumer], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task ProjectAsync_WhenResourceTypeFilterMatchesNothing_ShouldKeepFocalOnly()
+    {
+        var (service, focal, ids) = CreateStreamWithSubjectAndConsumer();
+
+        var map = await service.ProjectAsync(
+            focal,
+            MapFilter.Default with { ResourceTypes = [ResourceType.KvBucket] },
+            CancellationToken.None);
+
+        map.Nodes.ShouldHaveSingleItem().NodeId.ShouldBe(ids.Stream);
+        map.Edges.ShouldBeEmpty();
+        map.OmittedCounts.FilteredNodes.ShouldBe(2);
+    }
+
+    private static (RelationshipProjectionService Service, FocalResource Focal, (string Stream, string Consumer) Ids) CreateStreamWithSubjectAndConsumer()
+    {
+        var environmentId = Guid.NewGuid();
+        var focal = new FocalResource(environmentId, ResourceType.Stream, "orders", "orders", "/jetstream/streams/orders");
+        var streamNodeId = ResourceNode.BuildNodeId(environmentId, ResourceType.Stream, "orders");
+        var subjectNodeId = ResourceNode.BuildNodeId(environmentId, ResourceType.Subject, "orders.created");
+        var consumerNodeId = ResourceNode.BuildNodeId(environmentId, ResourceType.Consumer, "orders/billing");
+        var service = new RelationshipProjectionService(
+            [new FakeRelationshipSource(
+                [
+                    CreateEdge(environmentId, streamNodeId, subjectNodeId, RelationshipType.UsesSubject),
+                    CreateEdge(environmentId, streamNodeId, consumerNodeId, RelationshipType.Contains),
+                ],
+                [
+                    CreateNode(environmentId, streamNodeId, ResourceType.Stream, "orders", "orders"),
+                    CreateNode(environmentId, subjectNodeId, ResourceType.Subject, "orders.created", "orders.created"),
+                    CreateNode(environmentId, consumerNodeId, ResourceType.Consumer, "orders/billing", "billing"),
+                ])],
+            NullLogger<RelationshipProjectionService>.Instance);
+
+        return (service, focal, (streamNodeId, consumerNodeId));
+    }
+
     private static RelationshipEdge CreateEdge(
         Guid environmentId,
         string sourceNodeId,
@@ -241,6 +308,6 @@ public sealed class RelationshipProjectionServiceTests
             IEnumerable<string> nodeIds,
             Guid environmentId,
             CancellationToken ct) =>
-            Task.FromResult(nodes);
+            Task.FromResult<IReadOnlyList<ResourceNode>>([.. nodes.Where(node => nodeIds.Contains(node.NodeId))]);
     }
 }
