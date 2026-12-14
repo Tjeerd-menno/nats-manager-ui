@@ -68,6 +68,11 @@ jobs:
           cache: npm
           cache-dependency-path: src/NatsManager.Frontend/package-lock.json
 
+      # Node 22 bundles npm 10, which rejects the lockfiles Dependabot writes with a newer npm.
+      - name: Install npm 12
+        if: steps.token.outputs.available == 'true'
+        run: npm install --global --ignore-scripts npm@12.2.3
+
       - name: Restore dependencies
         if: steps.token.outputs.available == 'true'
         run: |
