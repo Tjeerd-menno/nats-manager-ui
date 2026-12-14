@@ -4,18 +4,19 @@ export interface ServiceInfo {
   version: string;
   description: string;
   endpoints: ServiceEndpoint[];
-  stats: ServiceStats;
+  /** Null when the backend has no statistics for the service. */
+  stats: ServiceStats | null;
 }
 
 export interface ServiceEndpoint {
   name: string;
   subject: string;
-  queueGroup: string;
+  queueGroup: string | null;
 }
 
 export interface ServiceStats {
-  totalRequests: number;
-  totalErrors: number;
-  averageProcessingTime: string;
+  numRequests: number;
+  numErrors: number;
+  processingTime: string;
   started: string;
 }
