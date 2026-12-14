@@ -27,11 +27,11 @@ export function useService(environmentId: string | null, serviceName: string | u
 export function useTestService(environmentId: string | null) {
   return useMutation({
     mutationFn: async ({ serviceName, subject, payload }: { serviceName: string; subject: string; payload?: string }) => {
-      const response = await apiClient.post(`/environments/${environmentId}/services/${serviceName}/test`, {
+      const response = await apiClient.post<{ response: string }>(`/environments/${environmentId}/services/${serviceName}/test`, {
         subject,
         payload,
       });
-      return response.data as string;
+      return response.data.response;
     },
   });
 }

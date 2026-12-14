@@ -51,11 +51,11 @@ function ServiceList({ environmentId }: { environmentId: string | null }) {
               <Table.Td>{svc.name}</Table.Td>
               <Table.Td><Badge size="sm">{svc.version}</Badge></Table.Td>
               <Table.Td>{svc.endpoints.length}</Table.Td>
-              <Table.Td>{svc.stats.totalRequests}</Table.Td>
+              <Table.Td>{svc.stats?.numRequests ?? '—'}</Table.Td>
               <Table.Td>
-                {svc.stats.totalErrors > 0
-                  ? <Badge color="red">{svc.stats.totalErrors}</Badge>
-                  : <Badge color="green">0</Badge>}
+                {svc.stats
+                  ? <Badge color={svc.stats.numErrors > 0 ? 'red' : 'green'}>{svc.stats.numErrors}</Badge>
+                  : '—'}
               </Table.Td>
             </Table.Tr>
           ))}
@@ -113,11 +113,11 @@ function ServiceDetail({ environmentId, serviceName }: { environmentId: string |
           </div>
           <div>
             <Text size="sm" c="dimmed">Total Requests</Text>
-            <Text fw={700}>{service.stats.totalRequests}</Text>
+            <Text fw={700}>{service.stats?.numRequests ?? '—'}</Text>
           </div>
           <div>
             <Text size="sm" c="dimmed">Errors</Text>
-            <Text fw={700} c={service.stats.totalErrors > 0 ? 'red' : undefined}>{service.stats.totalErrors}</Text>
+            <Text fw={700} c={service.stats && service.stats.numErrors > 0 ? 'red' : undefined}>{service.stats?.numErrors ?? '—'}</Text>
           </div>
         </Group>
       </Card>
