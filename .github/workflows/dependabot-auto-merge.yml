@@ -28,12 +28,13 @@ jobs:
 
       - name: Evaluate auto-merge policy
         id: policy
-        # Approved ecosystems are documented in .github/workflow-security-baseline.md.
+        # Approved ecosystems are documented in .github/workflow-security-baseline.md. The names
+        # come from Dependabot's branch names, so they differ from those in dependabot.yml.
         # Keep comments out of the block below: GitHub parses all of it as the expression.
         if: |
           (steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
            steps.metadata.outputs.update-type == 'version-update:semver-patch') &&
-          contains(fromJson('["github-actions","nuget","npm"]'), steps.metadata.outputs.package-ecosystem) &&
+          contains(fromJson('["github_actions","nuget","npm_and_yarn"]'), steps.metadata.outputs.package-ecosystem) &&
           contains(github.event.pull_request.labels.*.name, 'automerge:dependabot')
         run: echo "eligible=true" >> "$GITHUB_OUTPUT"
 
@@ -52,32 +53,45 @@ jobs:
           fi
           echo "Base branch protection is enabled."
 
+      # The required checks come from a repository ruleset, so read the active rules instead of
+      # classic branch protection.
       - name: Verify required checks are configured
         if: steps.policy.outputs.eligible == 'true'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
-          protection_output="$(gh api --header "Authorization: token $GH_TOKEN" "repos/${{ github.repository }}/branches/${{ github.event.pull_request.base.ref }}/protection" 2>&1)" || {
-            echo "Failed to read protection rules for '${{ github.event.pull_request.base.ref }}': $protection_output" >&2
-            exit 1
-          }
-
-          required_checks_count="$(printf '%s' "$protection_output" | jq '[.required_status_checks.contexts // [], .required_status_checks.checks // []] | flatten | length')"
-          if [ "${required_checks_count}" -eq 0 ]; then
-            echo "No required checks configured on '${{ github.event.pull_request.base.ref }}'. Auto-merge is blocked."
+          required_checks="$(gh api "repos/${GITHUB_REPOSITORY}/rules/branches/${BASE_REF}" \
+            --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | unique | join(", ")')"
+          if [ -z "$required_checks" ]; then
+            echo "::error::No required checks configured on '${BASE_REF}'. Auto-merge is blocked."
             exit 1
           fi
-          echo "Required checks configured: ${required_checks_count}"
+          echo "Required checks: ${required_checks}"
 
-      - name: Verify required checks are successful
-        if: steps.policy.outputs.eligible == 'true'
-        # This intentionally fails fast when required checks are pending or failed.
-        # A later synchronize/labeled event will re-evaluate once checks complete.
-        run: gh pr checks --required "$PR_URL"
-        env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
-
+      # GitHub merges the pull request only once every required check has passed, so this does not
+      # wait for them. Waiting here would fail: nothing re-runs this workflow when checks finish.
       - name: Enable auto-merge for minor and patch updates
         if: steps.policy.outputs.eligible == 'true'
-        run: gh pr merge --auto --squash "$PR_URL"
+        run: gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+      # Auto-merge stays on until the checks pass, so withdraw it if the label is removed or the
+      # update no longer qualifies. Auto-merge that a person turned on is left alone.
+      - name: Withdraw auto-merge when no longer eligible
+        if: always() && steps.policy.outputs.eligible != 'true'
+        run: |
+          set -euo pipefail
+          enabled_by="$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest.enabledBy.login // ""')"
+          case "$enabled_by" in
+            github-actions | app/github-actions | 'github-actions[bot]')
+              gh pr merge --disable-auto "$PR_URL"
+              ;;
+            *)
+              echo "No auto-merge from this workflow to withdraw."
+              ;;
+          esac
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}

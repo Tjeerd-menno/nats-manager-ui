@@ -41,7 +41,7 @@ only through its source/compile flow.
 
 - Non-generated workflows use SHA-pinned actions.
 - Checkout steps in non-push workflows explicitly set `persist-credentials: false`.
-- Dependabot auto-merge is constrained to approved ecosystems (`github-actions`, `nuget`, `npm`), explicit label, branch protection, and successful required checks.
+- Dependabot auto-merge is constrained to approved ecosystems (`github-actions`, `nuget`, `npm`), minor and patch updates, the explicit `automerge:dependabot` label, branch protection, and required checks. The workflow only turns on GitHub auto-merge; GitHub merges once the required checks pass. It withdraws auto-merge if the label is removed.
 - `workflow-security-policy.yml` enforces:
   - SHA pinning for actions in non-generated workflows
   - `persist-credentials: false` for checkout usage
