@@ -14,6 +14,7 @@ Current target files:
 - `.github/workflows/pr-actions.yml`
 - `.github/workflows/e2e-nightly.yml`
 - `.github/workflows/release.yml`
+- `.github/workflows/sonarqube.yml`
 - `.github/workflows/dependabot-auto-merge.yml`
 - `.github/workflows/workflow-security-policy.yml`
 

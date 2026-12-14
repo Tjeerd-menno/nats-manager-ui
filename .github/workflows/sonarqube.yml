@@ -1,0 +1,118 @@
+name: SonarQube
+
+# Runs the tests with coverage and sends the result to SonarQube Cloud.
+#
+# SonarQube's Automatic Analysis cannot import coverage, and it must be turned off for this
+# workflow to succeed: SonarQube rejects CI analyses while it is on. Setup steps are in the
+# README under "Code coverage".
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonarqube-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze with coverage
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DOTNET_NOLOGO: true
+      CI: true
+
+    steps:
+      # Secrets are missing until the repository is set up, and always for pull requests from
+      # forks. The token is passed only to the steps that need it, never to the build or tests.
+      - name: Check for SonarQube token
+        id: token
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "$SONAR_TOKEN" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::SONAR_TOKEN is not available, so the SonarQube analysis was skipped."
+          fi
+
+      # SonarQube needs the full history to work out which code is new.
+      - name: Checkout
+        if: steps.token.outputs.available == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup .NET
+        if: steps.token.outputs.available == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Setup Node.js
+        if: steps.token.outputs.available == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/NatsManager.Frontend/package-lock.json
+
+      - name: Restore dependencies
+        if: steps.token.outputs.available == 'true'
+        run: |
+          dotnet tool restore
+          dotnet workload restore NatsManager.slnx
+          dotnet restore NatsManager.slnx
+          npm ci --ignore-scripts --prefix src/NatsManager.Frontend
+
+      - name: Run frontend tests with coverage
+        if: steps.token.outputs.available == 'true'
+        working-directory: src/NatsManager.Frontend
+        run: npm run test:coverage
+
+      - name: Begin SonarQube analysis
+        if: steps.token.outputs.available == 'true'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          dotnet tool run dotnet-sonarscanner -- begin \
+            /k:"Tjeerd-menno_nats-manager-ui" \
+            /o:"tjeerdmenno" \
+            /d:sonar.token="$SONAR_TOKEN" \
+            /d:sonar.projectBaseDir="$GITHUB_WORKSPACE" \
+            /d:sonar.cs.vscoveragexml.reportsPaths="coverage/*.xml" \
+            /d:sonar.javascript.lcov.reportPaths="src/NatsManager.Frontend/coverage/lcov.info" \
+            /d:sonar.exclusions="coverage/**,src/NatsManager.Frontend/coverage/**" \
+            /d:sonar.coverage.exclusions="src/NatsManager.Infrastructure/Persistence/Migrations/**,src/NatsManager.Frontend/*.*,src/NatsManager.Frontend/src/main.tsx,src/NatsManager.Frontend/src/test-setup.ts"
+
+      - name: Build .NET solution
+        if: steps.token.outputs.available == 'true'
+        run: dotnet build NatsManager.slnx --configuration Release --no-restore --no-incremental
+
+      # The same suites that gate a pull request in pr-actions.yml.
+      - name: Run .NET tests with coverage
+        if: steps.token.outputs.available == 'true'
+        run: |
+          for suite in Domain Application Infrastructure Web Integration; do
+            dotnet tool run dotnet-coverage -- collect \
+              --output-format xml \
+              --output "coverage/${suite}.xml" \
+              "dotnet test --project tests/NatsManager.${suite}.Tests/NatsManager.${suite}.Tests.csproj --configuration Release --no-build --verbosity minimal"
+          done
+
+      - name: Finish SonarQube analysis
+        if: steps.token.outputs.available == 'true'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: dotnet tool run dotnet-sonarscanner -- end /d:sonar.token="$SONAR_TOKEN"
