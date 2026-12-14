@@ -41,12 +41,7 @@ public sealed class UpdateEnvironmentCommandValidator : AbstractValidator<Update
         // the secret to preserve the environment's already-stored credential reference. That
         // distinction can only be made after loading the environment.
 
-        When(x => !string.IsNullOrWhiteSpace(x.MonitoringUrl), () =>
-            RuleFor(x => x.MonitoringUrl!)
-                .Must(url => Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) &&
-                              (uri.Scheme == "http" || uri.Scheme == "https"))
-                .WithMessage("MonitoringUrl must be a valid http:// or https:// URL")
-                .MaximumLength(500));
+        RuleFor(x => x.MonitoringUrl).MustBeValidMonitoringUrl();
 
         When(x => x.MonitoringPollingIntervalSeconds.HasValue, () =>
             RuleFor(x => x.MonitoringPollingIntervalSeconds!.Value)
