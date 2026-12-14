@@ -274,6 +274,17 @@ the Actions tab. It is not a PR gate yet: the suite had never been executed in C
 2026-08-23, and its first run was 30 passing / 55 failing — a backlog from being built but
 never run. Move it back into `pr-actions.yml` once it is green.
 
+**Code coverage.** [`sonarqube.yml`](.github/workflows/sonarqube.yml) runs the PR-gating suites
+and the frontend tests with coverage and sends the result to SonarQube Cloud. Until it is set
+up, it skips with a warning. To set it up:
+
+1. In SonarQube Cloud, create a token. Add it on GitHub as `SONAR_TOKEN` in both the Actions
+   secrets and the Dependabot secrets. Dependabot pull requests cannot read Actions secrets.
+2. In the SonarQube Cloud project, open **Administration > Analysis Method** and turn off
+   Automatic Analysis. It cannot import coverage, and SonarQube rejects CI analyses while it is on.
+
+Pull requests from forks never receive secrets, so they are not analysed.
+
 ### Lint & format
 
 ```bash

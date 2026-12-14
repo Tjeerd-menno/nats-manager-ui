@@ -10,7 +10,8 @@ export default defineConfig({
     setupFiles: ['./src/test-setup.ts'],
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'lcov'],
+      // SonarQube analyses from the repository root, so LCOV paths must be relative to it.
+      reporter: ['text', ['lcov', { projectRoot: '../..' }]],
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/**/*.test.{ts,tsx}', 'src/test-setup.ts', 'src/main.tsx', 'src/vite-env.d.ts'],
     },
