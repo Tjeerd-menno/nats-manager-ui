@@ -226,7 +226,7 @@ tests/
 ├── NatsManager.Integration.Tests/
 └── NatsManager.E2E.Tests/         # Playwright E2E
 
-specs/                             # SpecKit feature artifacts
+specs/                             # Feature specifications (plain documentation)
 └── 001-nats-admin-app/
     ├── spec.md                    # Functional specification
     ├── plan.md                    # Implementation plan

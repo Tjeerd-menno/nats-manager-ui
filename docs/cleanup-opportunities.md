@@ -109,5 +109,5 @@ Found by reading the code. Only the first was reproduced. Fix the rest before th
 - **Bookmarks and preferences** (about -215 production): no UI creates bookmarks, so search finds nothing, but FR-033 requires them.
 - **Permission manifest fallback** (about -170 production): unreachable, but spec 003 requires it.
 - **Technical architecture document** (about -740) and **001 API contract** (about -1,170): both have drifted. They need a rewrite or a replacement, not plain deletion.
-- **Copilot spec-kit files** (about -2,930): vendored, so little maintenance is saved, and Copilot may still use them.
+- **Copilot spec-kit files** (about -2,930): vendored, so little maintenance is saved, and Copilot may still use them. Removed since.
 - **EF migrations, security version pins and single-implementation ports:** keep. Deployed databases, patched dependencies and tests rely on them.
