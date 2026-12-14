@@ -19,7 +19,7 @@ public static class JetStreamEndpoints
     {
         var group = app.MapGroup("/api/environments/{envId:guid}/jetstream")
             .WithTags("JetStream")
-            .RequireAuthorization();
+            .RequireAuthorization(AuthorizationPolicyNames.EnvironmentReadAccess);
 
         group.MapGet("/streams", GetStreams);
         group.MapGet("/streams/{streamName}", GetStreamDetail);

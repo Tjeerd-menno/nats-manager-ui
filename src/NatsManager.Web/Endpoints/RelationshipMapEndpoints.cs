@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using NatsManager.Application.Modules.Relationships.Models;
 using NatsManager.Application.Modules.Relationships.Queries;
 using NatsManager.Infrastructure.Relationships;
+using NatsManager.Web.Security;
 
 namespace NatsManager.Web.Endpoints;
 
@@ -28,7 +29,7 @@ public static partial class RelationshipMapEndpoints
     {
         var group = app.MapGroup("/api/environments")
             .WithTags("RelationshipMap")
-            .RequireAuthorization();
+            .RequireAuthorization(AuthorizationPolicyNames.EnvironmentReadAccess);
 
         group.MapGet("/{environmentId:guid}/relationships", GetRelationshipMap);
         group.MapGet("/{environmentId:guid}/relationships/map", GetRelationshipMap);

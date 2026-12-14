@@ -32,9 +32,15 @@ public sealed class EnvironmentRepository(AppDbContext dbContext) : IEnvironment
         string? search = null,
         string? sortBy = null,
         bool sortDescending = false,
+        IReadOnlyCollection<Guid>? restrictToIds = null,
         CancellationToken cancellationToken = default)
     {
         var query = dbContext.Environments.AsNoTracking().AsQueryable();
+
+        if (restrictToIds is not null)
+        {
+            query = query.Where(e => restrictToIds.Contains(e.Id));
+        }
 
         if (!string.IsNullOrWhiteSpace(search))
         {

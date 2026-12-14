@@ -15,7 +15,7 @@ public static class ServiceEndpoints
     {
         var group = app.MapGroup("/api/environments/{envId:guid}/services")
             .WithTags("Services")
-            .RequireAuthorization();
+            .RequireAuthorization(AuthorizationPolicyNames.EnvironmentReadAccess);
 
         group.MapGet("/", GetServices);
         group.MapGet("/{name}", GetServiceDetail);

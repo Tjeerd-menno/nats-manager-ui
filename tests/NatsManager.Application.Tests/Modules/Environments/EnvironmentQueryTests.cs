@@ -27,10 +27,10 @@ public sealed class GetEnvironmentsQueryTests
             Environment.Create("Env2", "nats://host2:4222")
         };
 
-        _repository.GetPagedAsync(1, 25, null, null, false, Arg.Any<CancellationToken>())
+        _repository.GetPagedAsync(1, 25, null, null, false, null, Arg.Any<CancellationToken>())
             .Returns((envs.AsReadOnly(), 2));
 
-        var query = new GetEnvironmentsQuery { Page = 1, PageSize = 25 };
+        var query = new GetEnvironmentsQuery { Page = 1, PageSize = 25, ReadableEnvironmentIds = null };
         var outputPort = new TestOutputPort<PaginatedResult<EnvironmentListItem>>();
         await _handler.ExecuteAsync(query, outputPort, CancellationToken.None);
 
@@ -47,11 +47,11 @@ public sealed class GetEnvironmentsQueryTests
         var env = Environment.Create("Test Env", "nats://host:4222", description: "Desc", isProduction: true);
         env.UpdateConnectionStatus(ConnectionStatus.Available);
 
-        _repository.GetPagedAsync(1, 25, null, null, false, Arg.Any<CancellationToken>())
+        _repository.GetPagedAsync(1, 25, null, null, false, null, Arg.Any<CancellationToken>())
             .Returns((new List<Environment> { env }.AsReadOnly(), 1));
 
         var outputPort = new TestOutputPort<PaginatedResult<EnvironmentListItem>>();
-        await _handler.ExecuteAsync(new GetEnvironmentsQuery(), outputPort, CancellationToken.None);
+        await _handler.ExecuteAsync(new GetEnvironmentsQuery { ReadableEnvironmentIds = null }, outputPort, CancellationToken.None);
 
         outputPort.IsSuccess.ShouldBeTrue();
         var item = outputPort.Value!.Items.Single();

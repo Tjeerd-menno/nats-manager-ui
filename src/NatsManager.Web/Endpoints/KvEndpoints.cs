@@ -16,7 +16,7 @@ public static class KvEndpoints
     {
         var group = app.MapGroup("/api/environments/{envId:guid}/kv")
             .WithTags("Key-Value Store")
-            .RequireAuthorization();
+            .RequireAuthorization(AuthorizationPolicyNames.EnvironmentReadAccess);
 
         group.MapGet("/buckets", GetBuckets);
         group.MapGet("/buckets/{bucket}", GetBucketDetail);

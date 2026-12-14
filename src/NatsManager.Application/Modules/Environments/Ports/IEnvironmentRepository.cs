@@ -13,6 +13,7 @@ public interface IEnvironmentRepository
         string? search = null,
         string? sortBy = null,
         bool sortDescending = false,
+        IReadOnlyCollection<Guid>? restrictToIds = null,
         CancellationToken cancellationToken = default);
     Task AddAsync(Environment environment, CancellationToken cancellationToken = default);
     Task UpdateAsync(Environment environment, CancellationToken cancellationToken = default);

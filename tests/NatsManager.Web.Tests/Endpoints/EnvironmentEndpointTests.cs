@@ -27,7 +27,7 @@ public sealed class EnvironmentEndpointTests : IClassFixture<NatsManagerWebAppFa
     {
         var envs = new List<Environment> { Environment.Create("Test", "nats://localhost:4222") };
         _factory.EnvironmentRepository.GetPagedAsync(
-            Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<string?>(), Arg.Any<bool>(), Arg.Any<IReadOnlyCollection<Guid>?>(), Arg.Any<CancellationToken>())
             .Returns((envs.AsReadOnly() as IReadOnlyList<Environment>, envs.Count));
 
         var response = await _client.GetAsync("/api/environments");
