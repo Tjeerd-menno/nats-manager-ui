@@ -108,6 +108,24 @@ describe('ServicesPage', () => {
     expect(screen.getAllByText('—')).toHaveLength(2);
   });
 
+  it('shows the instance id of each instance of a service', () => {
+    mockUseEnvironmentContext.mockReturnValue({
+      selectedEnvironmentId: 'env-1',
+      selectEnvironment: vi.fn(),
+    });
+    const instance = { name: 'auth-service', version: '1.0.0', description: 'Auth', endpoints: [], stats: null };
+    mockUseServices.mockReturnValue({
+      data: [{ ...instance, id: 'instance-a' }, { ...instance, id: 'instance-b' }],
+      isLoading: false,
+    } as unknown as ReturnType<typeof useServices>);
+
+    renderWithProviders(<ServicesPage />);
+
+    expect(screen.getByRole('columnheader', { name: 'Instance' })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /auth-service.*instance-a/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /auth-service.*instance-b/ })).toBeInTheDocument();
+  });
+
   it('renders service detail when stats are unavailable', () => {
     mockUseParams.mockReturnValueOnce({ serviceName: 'test-svc' });
     mockUseEnvironmentContext.mockReturnValue({

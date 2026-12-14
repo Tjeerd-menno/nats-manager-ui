@@ -86,6 +86,27 @@ public sealed class ServiceDiscoveryAdapterTests(NatsFixture fixture) : NatsInte
         service.Stats.ShouldBeNull();
     }
 
+    [Fact]
+    public async Task DiscoverServicesAsync_WhenInstancesAnswerInAnyOrder_ShouldSortByNameThenInstance()
+    {
+        await using var connection = new NatsConnection(new NatsOpts { Url = NatsUrl });
+        await using var subscription = await connection.SubscribeCoreAsync<string>("$SRV.INFO");
+        await connection.PingAsync();
+        var responder = Task.Run(async () =>
+        {
+            var request = await subscription.Msgs.ReadAsync();
+            foreach (var (name, id) in new[] { ("orders", "b"), ("payments", "c"), ("orders", "a"), ("billing", "d") })
+            {
+                await request.ReplyAsync($$"""{"type":"io.nats.micro.v1.info_response","name":"{{name}}","id":"{{id}}","version":"1.0.0","endpoints":[]}""");
+            }
+        });
+
+        var services = await CreateAdapter().DiscoverServicesAsync(EnvironmentId);
+        await responder;
+
+        services.Select(service => $"{service.Name}/{service.Id}").ShouldBe(["billing/d", "orders/a", "orders/b", "payments/c"]);
+    }
+
     private static async Task<INatsSvcServer> StartServiceAsync(NatsConnection connection, string name, params string[] subjects)
     {
         var service = await new NatsSvcContext(connection).AddServiceAsync(name, "1.0.0");
