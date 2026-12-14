@@ -39,6 +39,7 @@ function ServiceList({ environmentId }: { environmentId: string | null }) {
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Name</Table.Th>
+            <Table.Th>Instance</Table.Th>
             <Table.Th>Version</Table.Th>
             <Table.Th>Endpoints</Table.Th>
             <Table.Th>Requests</Table.Th>
@@ -49,6 +50,7 @@ function ServiceList({ environmentId }: { environmentId: string | null }) {
           {services?.map((svc) => (
             <Table.Tr key={svc.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/services/${svc.name}`)}>
               <Table.Td>{svc.name}</Table.Td>
+              <Table.Td><Code>{svc.id}</Code></Table.Td>
               <Table.Td><Badge size="sm">{svc.version}</Badge></Table.Td>
               <Table.Td>{svc.endpoints.length}</Table.Td>
               <Table.Td>{svc.stats?.numRequests ?? '—'}</Table.Td>
@@ -60,7 +62,7 @@ function ServiceList({ environmentId }: { environmentId: string | null }) {
             </Table.Tr>
           ))}
           {services?.length === 0 && (
-            <Table.Tr><Table.Td colSpan={5}><Text c="dimmed" ta="center">No services discovered</Text></Table.Td></Table.Tr>
+            <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" ta="center">No services discovered</Text></Table.Td></Table.Tr>
           )}
         </Table.Tbody>
       </Table>

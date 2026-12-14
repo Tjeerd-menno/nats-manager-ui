@@ -56,7 +56,11 @@ public sealed partial class ServiceDiscoveryAdapter(
             LogServiceDiscoveryError(environmentId, ex);
         }
 
-        return [.. services.Select(service => service with { Stats = statsByInstance.GetValueOrDefault(service.Id) })];
+        // Instances answer in a different order each time, so sort to keep the list stable.
+        return [.. services
+            .OrderBy(service => service.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(service => service.Id, StringComparer.Ordinal)
+            .Select(service => service with { Stats = statsByInstance.GetValueOrDefault(service.Id) })];
     }
 
     public async Task<ServiceInfo?> GetServiceAsync(Guid environmentId, string serviceName, CancellationToken cancellationToken = default)
