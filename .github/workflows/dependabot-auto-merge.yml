@@ -28,10 +28,11 @@ jobs:
 
       - name: Evaluate auto-merge policy
         id: policy
+        # Approved ecosystems are documented in .github/workflow-security-baseline.md.
+        # Keep comments out of the block below: GitHub parses all of it as the expression.
         if: |
           (steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
            steps.metadata.outputs.update-type == 'version-update:semver-patch') &&
-          # Approved ecosystems are documented in .github/workflow-security-baseline.md
           contains(fromJson('["github-actions","nuget","npm"]'), steps.metadata.outputs.package-ecosystem) &&
           contains(github.event.pull_request.labels.*.name, 'automerge:dependabot')
         run: echo "eligible=true" >> "$GITHUB_OUTPUT"
