@@ -16,8 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 FRONTEND = ROOT / "src/NatsManager.Frontend"
 
-# Hand-written guidance only. Spec-kit's generated agents, prompts and skills
-# (.github/agents, .github/prompts, .agents/skills) carry template examples.
+# Hand-written agent guidance.
 GUIDANCE = [
     ROOT / "AGENTS.md",
     ROOT / ".github/copilot-instructions.md",

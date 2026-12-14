@@ -23,7 +23,7 @@ tests/
   NatsManager.Infrastructure.Tests/
   NatsManager.Integration.Tests/
   NatsManager.Web.Tests/
-specs/                           # SpecKit feature artifacts
+specs/                           # Feature specifications (plain documentation)
 ```
 
 ## Commands
