@@ -12,18 +12,23 @@ public sealed partial class ServiceDiscoveryAdapter(
     INatsConnectionFactory connectionFactory,
     ILogger<ServiceDiscoveryAdapter> logger) : IServiceDiscoveryAdapter
 {
+    private const string StatsResponseType = "io.nats.micro.v1.stats_response";
     private static readonly TimeSpan DiscoveryTimeout = TimeSpan.FromSeconds(3);
 
     public async Task<IReadOnlyList<ServiceInfo>> DiscoverServicesAsync(Guid environmentId, CancellationToken cancellationToken = default)
     {
         var connection = (NatsConnection)await connectionFactory.GetConnectionAsync(environmentId, cancellationToken);
         var services = new List<ServiceInfo>();
+        var statsByInstance = new Dictionary<string, ServiceStats>(StringComparer.Ordinal);
 
         try
         {
             var inbox = connection.NewInbox();
             await using var sub = await connection.SubscribeCoreAsync<string>(inbox, cancellationToken: cancellationToken);
-            await connection.PublishAsync("$SRV.INFO", inbox, cancellationToken: cancellationToken);
+
+            // Every service instance answers both requests on the same inbox, in any order.
+            await connection.PublishAsync("$SRV.INFO", replyTo: inbox, cancellationToken: cancellationToken);
+            await connection.PublishAsync("$SRV.STATS", replyTo: inbox, cancellationToken: cancellationToken);
 
             using var timeoutCts = new CancellationTokenSource(DiscoveryTimeout);
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
@@ -32,13 +37,9 @@ public sealed partial class ServiceDiscoveryAdapter(
             {
                 await foreach (var msg in sub.Msgs.ReadAllAsync(linkedCts.Token))
                 {
-                    if (msg.Data is not null)
+                    if (!string.IsNullOrEmpty(msg.Data))
                     {
-                        var info = ParseServiceInfo(msg.Data);
-                        if (info is not null)
-                        {
-                            services.Add(info);
-                        }
+                        AddResponse(msg.Data, services, statsByInstance);
                     }
                 }
             }
@@ -55,13 +56,14 @@ public sealed partial class ServiceDiscoveryAdapter(
             LogServiceDiscoveryError(environmentId, ex);
         }
 
-        return services;
+        return [.. services.Select(service => service with { Stats = statsByInstance.GetValueOrDefault(service.Id) })];
     }
 
     public async Task<ServiceInfo?> GetServiceAsync(Guid environmentId, string serviceName, CancellationToken cancellationToken = default)
     {
         var services = await DiscoverServicesAsync(environmentId, cancellationToken);
-        return services.FirstOrDefault(s => string.Equals(s.Name, serviceName, StringComparison.OrdinalIgnoreCase));
+        var instances = services.Where(s => string.Equals(s.Name, serviceName, StringComparison.OrdinalIgnoreCase)).ToList();
+        return instances.Count == 0 ? null : instances[0] with { Stats = TotalStats(instances) };
     }
 
     public async Task<string> TestServiceRequestAsync(Guid environmentId, string subject, string? payload, CancellationToken cancellationToken = default)
@@ -73,38 +75,88 @@ public sealed partial class ServiceDiscoveryAdapter(
         return response.Data is not null ? Encoding.UTF8.GetString(response.Data) : string.Empty;
     }
 
-    private static ServiceInfo? ParseServiceInfo(string json)
+    private static ServiceStats? TotalStats(IEnumerable<ServiceInfo> instances)
+    {
+        var stats = instances.Select(instance => instance.Stats).OfType<ServiceStats>().ToList();
+        return stats.Count == 0
+            ? null
+            : new ServiceStats(
+                NumRequests: stats.Sum(s => s.NumRequests),
+                NumErrors: stats.Sum(s => s.NumErrors),
+                ProcessingTime: TimeSpan.FromTicks(stats.Sum(s => s.ProcessingTime.Ticks)),
+                Started: stats.Min(s => s.Started));
+    }
+
+    private void AddResponse(string json, List<ServiceInfo> services, Dictionary<string, ServiceStats> statsByInstance)
     {
         try
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
 
-            var endpoints = new List<ServiceEndpoint>();
-            if (root.TryGetProperty("endpoints", out var eps))
+            if (root.TryGetProperty("type", out var type) && type.GetString() == StatsResponseType)
             {
-                foreach (var ep in eps.EnumerateArray())
-                {
-                    endpoints.Add(new ServiceEndpoint(
-                        Name: ep.GetProperty("name").GetString() ?? string.Empty,
-                        Subject: ep.GetProperty("subject").GetString() ?? string.Empty,
-                        QueueGroup: ep.TryGetProperty("queue_group", out var qg) ? qg.GetString() : null));
-                }
+                statsByInstance[root.GetProperty("id").GetString() ?? string.Empty] = ParseServiceStats(root);
             }
-
-            return new ServiceInfo(
-                Name: root.GetProperty("name").GetString() ?? string.Empty,
-                Id: root.GetProperty("id").GetString() ?? string.Empty,
-                Version: root.GetProperty("version").GetString() ?? string.Empty,
-                Description: root.TryGetProperty("description", out var desc) ? desc.GetString() ?? string.Empty : string.Empty,
-                Endpoints: endpoints,
-                Stats: null);
+            else
+            {
+                services.Add(ParseServiceInfo(root));
+            }
         }
-        catch
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
-            return null;
+            LogInvalidServiceResponse(ex);
         }
     }
+
+    private static ServiceStats ParseServiceStats(JsonElement root)
+    {
+        long requests = 0;
+        long errors = 0;
+        long processingNanoseconds = 0;
+
+        if (root.TryGetProperty("endpoints", out var endpoints) && endpoints.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var endpoint in endpoints.EnumerateArray())
+            {
+                requests += endpoint.GetProperty("num_requests").GetInt64();
+                errors += endpoint.GetProperty("num_errors").GetInt64();
+                processingNanoseconds += endpoint.GetProperty("processing_time").GetInt64();
+            }
+        }
+
+        return new ServiceStats(
+            NumRequests: requests,
+            NumErrors: errors,
+            ProcessingTime: TimeSpan.FromTicks(processingNanoseconds / TimeSpan.NanosecondsPerTick),
+            Started: root.GetProperty("started").GetDateTimeOffset());
+    }
+
+    private static ServiceInfo ParseServiceInfo(JsonElement root)
+    {
+        var endpoints = new List<ServiceEndpoint>();
+        if (root.TryGetProperty("endpoints", out var eps) && eps.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var ep in eps.EnumerateArray())
+            {
+                endpoints.Add(new ServiceEndpoint(
+                    Name: ep.GetProperty("name").GetString() ?? string.Empty,
+                    Subject: ep.GetProperty("subject").GetString() ?? string.Empty,
+                    QueueGroup: ep.TryGetProperty("queue_group", out var qg) ? qg.GetString() : null));
+            }
+        }
+
+        return new ServiceInfo(
+            Name: root.GetProperty("name").GetString() ?? string.Empty,
+            Id: root.GetProperty("id").GetString() ?? string.Empty,
+            Version: root.GetProperty("version").GetString() ?? string.Empty,
+            Description: root.TryGetProperty("description", out var desc) ? desc.GetString() ?? string.Empty : string.Empty,
+            Endpoints: endpoints,
+            Stats: null);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Ignored a service discovery response that could not be read")]
+    private partial void LogInvalidServiceResponse(Exception ex);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to discover services in environment {EnvironmentId}")]
     private partial void LogServiceDiscoveryError(Guid environmentId, Exception ex);

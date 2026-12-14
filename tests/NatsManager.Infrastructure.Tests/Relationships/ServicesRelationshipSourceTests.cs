@@ -1,0 +1,50 @@
+using NatsManager.Application.Modules.Relationships.Models;
+using NatsManager.Application.Modules.Services.Models;
+using NatsManager.Application.Modules.Services.Ports;
+using NatsManager.Infrastructure.Relationships.Sources;
+using Shouldly;
+
+namespace NatsManager.Infrastructure.Tests.Relationships;
+
+public sealed class ServicesRelationshipSourceTests
+{
+    private static readonly Guid EnvironmentId = Guid.NewGuid();
+    private readonly IServiceDiscoveryAdapter _adapter = new TwoInstanceAdapter();
+
+    [Fact]
+    public async Task ResolveNodesAsync_WithSeveralInstancesOfAService_ShouldReturnOneNode()
+    {
+        var nodeId = ResourceNode.BuildNodeId(EnvironmentId, ResourceType.Service, "orders-api");
+
+        var nodes = await new ServicesRelationshipSource(_adapter)
+            .ResolveNodesAsync([nodeId], EnvironmentId, TestContext.Current.CancellationToken);
+
+        nodes.ShouldHaveSingleItem().DisplayName.ShouldBe("orders-api");
+    }
+
+    [Fact]
+    public async Task GetEdgesForAsync_WithSeveralInstancesOnASubject_ShouldReturnOneEdge()
+    {
+        var focal = new FocalResource(EnvironmentId, ResourceType.Subject, "orders.create", "orders.create", null);
+
+        var edges = await new ServicesRelationshipSource(_adapter)
+            .GetEdgesForAsync(focal, new MapFilter(), TestContext.Current.CancellationToken);
+
+        edges.ShouldHaveSingleItem();
+    }
+
+    private static ServiceInfo Instance(string id) =>
+        new("orders-api", id, "1.0.0", string.Empty, [new ServiceEndpoint("create", "orders.create", "q")], null);
+
+    private sealed class TwoInstanceAdapter : IServiceDiscoveryAdapter
+    {
+        public Task<IReadOnlyList<ServiceInfo>> DiscoverServicesAsync(Guid environmentId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ServiceInfo>>([Instance("instance-1"), Instance("instance-2")]);
+
+        public Task<ServiceInfo?> GetServiceAsync(Guid environmentId, string serviceName, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<string> TestServiceRequestAsync(Guid environmentId, string subject, string? payload, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+}
