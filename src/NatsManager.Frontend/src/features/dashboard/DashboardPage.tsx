@@ -10,14 +10,10 @@ import { useDashboard } from './hooks/useDashboard';
 import { useEnvironmentContext } from '../environments/EnvironmentContext';
 import { LoadingState } from '../../shared/LoadingState';
 import { EmptyState } from '../../shared/EmptyState';
-import { useDashboardHealth, useDashboardJetStream } from '../../read-model/projections';
-import type { DashboardSummary } from './types';
 
 export default function DashboardPage() {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const { data, isLoading, error } = useDashboard(selectedEnvironmentId);
-  const readModelHealth = useDashboardHealth(selectedEnvironmentId);
-  const readModelJetStream = useDashboardJetStream(selectedEnvironmentId);
 
   if (!selectedEnvironmentId) {
     return (
@@ -46,16 +42,8 @@ export default function DashboardPage() {
     );
   }
 
-  const connectionStatus = getConnectionStatus(readModelHealth.connectionStatus, readModelHealth.lastUpdatedUtc, data.environment.connectionStatus);
-  const jetStream = readModelJetStream.isEnabled === null
-    ? data.jetStream
-    : {
-        ...data.jetStream,
-        streamCount: readModelJetStream.streamCount,
-        consumerCount: readModelJetStream.consumerCount,
-        totalMessages: readModelJetStream.totalMessages,
-        totalBytes: readModelJetStream.totalBytes,
-      };
+  const { jetStream } = data;
+  const { connectionStatus } = data.environment;
 
   return (
     <Stack>
@@ -130,15 +118,4 @@ export default function DashboardPage() {
       )}
     </Stack>
   );
-}
-
-function getConnectionStatus(
-  connectionStatus: ReturnType<typeof useDashboardHealth>['connectionStatus'],
-  lastUpdatedUtc: string | null,
-  fallbackStatus: DashboardSummary['environment']['connectionStatus'],
-) {
-  if (connectionStatus === 'Connected') return 'Available';
-  if (connectionStatus === 'Reconnecting') return 'Degraded';
-  if (connectionStatus === 'Disconnected' && lastUpdatedUtc) return 'Unavailable';
-  return fallbackStatus;
 }
