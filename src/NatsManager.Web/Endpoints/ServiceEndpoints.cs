@@ -1,6 +1,4 @@
-using System.Security.Claims;
 using NatsManager.Application.Common;
-using NatsManager.Application.Modules.Environments.Ports;
 using NatsManager.Application.Modules.Services.Commands;
 using NatsManager.Application.Modules.Services.Models;
 using NatsManager.Application.Modules.Services.Queries;
@@ -19,7 +17,8 @@ public static class ServiceEndpoints
 
         group.MapGet("/", GetServices);
         group.MapGet("/{name}", GetServiceDetail);
-        group.MapPost("/{name}/test", TestServiceRequest).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
+        group.MapPost("/{name}/test", TestServiceRequest).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard();
 
         return app;
     }
@@ -39,14 +38,9 @@ public static class ServiceEndpoints
     private static async Task<IResult> TestServiceRequest(
         Guid envId,
         TestServiceRequestBody body,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IUseCase<TestServiceRequestCommand, string> useCase,
         CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
         var presenter = new Presenter<string>();
         await useCase.ExecuteAsync(new TestServiceRequestCommand
         {

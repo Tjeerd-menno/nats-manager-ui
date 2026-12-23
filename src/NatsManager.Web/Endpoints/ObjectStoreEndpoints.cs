@@ -1,8 +1,6 @@
 using System.Buffers;
-using System.Security.Claims;
 using Microsoft.Extensions.Options;
 using NatsManager.Application.Common;
-using NatsManager.Application.Modules.Environments.Ports;
 using NatsManager.Application.Modules.ObjectStore.Commands;
 using NatsManager.Application.Modules.ObjectStore.Models;
 using NatsManager.Application.Modules.ObjectStore.Queries;
@@ -22,15 +20,19 @@ public static class ObjectStoreEndpoints
 
         group.MapGet("/buckets", GetBuckets);
         group.MapGet("/buckets/{bucket}", GetBucketDetail);
-        group.MapPost("/buckets", CreateBucket).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
-        group.MapDelete("/buckets/{bucket}", DeleteBucket).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
+        group.MapPost("/buckets", CreateBucket).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard();
+        group.MapDelete("/buckets/{bucket}", DeleteBucket).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard(requireConfirmation: true);
         group.MapGet("/buckets/{bucket}/objects", GetObjects);
         group.MapGet("/buckets/{bucket}/objects/{objectName}", GetObjectDetail).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
         group.MapGet("/buckets/{bucket}/objects/{objectName}/download", DownloadObject)
             .RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
         group.MapPost("/buckets/{bucket}/objects/{objectName}/upload", UploadObject)
-            .RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
-        group.MapDelete("/buckets/{bucket}/objects/{objectName}", DeleteObject).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
+            .RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard();
+        group.MapDelete("/buckets/{bucket}/objects/{objectName}", DeleteObject).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard(requireConfirmation: true);
 
         return app;
     }
@@ -50,14 +52,9 @@ public static class ObjectStoreEndpoints
     private static async Task<IResult> CreateBucket(
         Guid envId,
         CreateObjectBucketRequest request,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IUseCase<CreateObjectBucketCommand, Unit> useCase,
         CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
         var presenter = new Presenter<Unit>();
         await useCase.ExecuteAsync(new CreateObjectBucketCommand
         {
@@ -72,18 +69,8 @@ public static class ObjectStoreEndpoints
 
     private static async Task<IResult> DeleteBucket(
         Guid envId, string bucket,
-        HttpContext httpContext,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IUseCase<DeleteObjectBucketCommand, Unit> useCase, CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
-        var confirm = httpContext.Request.Headers["X-Confirm"].FirstOrDefault();
-        if (!string.Equals(confirm, "true", StringComparison.OrdinalIgnoreCase))
-            return ApiProblemResults.ConfirmationRequired("X-Confirm header must be 'true' for destructive operations.");
-
         return await useCase.ExecuteToNoContentResultAsync(new DeleteObjectBucketCommand { EnvironmentId = envId, BucketName = bucket }, cancellationToken);
     }
 
@@ -144,14 +131,9 @@ public static class ObjectStoreEndpoints
     private static async Task<IResult> UploadObject(
         Guid envId, string bucket, string objectName,
         HttpRequest httpRequest,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IOptions<ObjectStoreUploadOptions> uploadOptions,
         IUseCase<UploadObjectCommand, Unit> useCase, CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
         var data = await ReadBoundedBodyAsync(httpRequest, uploadOptions.Value.MaxUploadBytes, cancellationToken);
         if (data is null)
         {
@@ -177,18 +159,8 @@ public static class ObjectStoreEndpoints
 
     private static async Task<IResult> DeleteObject(
         Guid envId, string bucket, string objectName,
-        HttpContext httpContext,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IUseCase<DeleteObjectCommand, Unit> useCase, CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
-        var confirm = httpContext.Request.Headers["X-Confirm"].FirstOrDefault();
-        if (!string.Equals(confirm, "true", StringComparison.OrdinalIgnoreCase))
-            return ApiProblemResults.ConfirmationRequired("X-Confirm header must be 'true' for destructive operations.");
-
         return await useCase.ExecuteToNoContentResultAsync(new DeleteObjectCommand { EnvironmentId = envId, BucketName = bucket, ObjectName = objectName }, cancellationToken);
     }
 

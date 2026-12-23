@@ -1,12 +1,10 @@
 using System.Text.Json;
-using System.Security.Claims;
 using Microsoft.Net.Http.Headers;
 using NatsManager.Application.Common;
 using NatsManager.Application.Modules.CoreNats.Commands;
 using NatsManager.Application.Modules.CoreNats.Models;
 using NatsManager.Application.Modules.CoreNats.Ports;
 using NatsManager.Application.Modules.CoreNats.Queries;
-using NatsManager.Application.Modules.Environments.Ports;
 using NatsManager.Web.Presenters;
 using NatsManager.Web.Security;
 
@@ -23,8 +21,10 @@ public static class CoreNatsEndpoints
         group.MapGet("/status", GetStatus).RequireAuthorization(AuthorizationPolicyNames.EnvironmentReadAccess);
         group.MapGet("/subjects", GetSubjects).RequireAuthorization(AuthorizationPolicyNames.EnvironmentReadAccess);
         group.MapGet("/clients", GetClients).RequireAuthorization(AuthorizationPolicyNames.EnvironmentReadAccess);
-        group.MapPost("/publish", PublishMessage).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
-        group.MapGet("/stream", StreamMessages).RequireAuthorization(AuthorizationPolicyNames.EnvironmentReadAccess);
+        group.MapPost("/publish", PublishMessage).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard();
+        group.MapGet("/stream", StreamMessages).RequireAuthorization(AuthorizationPolicyNames.EnvironmentReadAccess)
+            .RequireHighImpactSafeguard();
 
         return app;
     }
@@ -55,14 +55,9 @@ public static class CoreNatsEndpoints
     private static async Task<IResult> PublishMessage(
         Guid envId,
         PublishMessageBody body,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IUseCase<PublishMessageCommand, Unit> useCase,
         CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
         var presenter = new Presenter<Unit>();
         await useCase.ExecuteAsync(new PublishMessageCommand
         {
@@ -82,18 +77,13 @@ public static class CoreNatsEndpoints
         PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
     };
 
-    private static async Task<IResult> StreamMessages(
+    private static IResult StreamMessages(
         Guid envId,
         string? subject,
         ICoreNatsAdapter adapter,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         HttpContext context,
         CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
         if (string.IsNullOrWhiteSpace(subject))
         {
             return ApiProblemResults.ValidationProblem("subject", "Subject pattern must not be empty.");
