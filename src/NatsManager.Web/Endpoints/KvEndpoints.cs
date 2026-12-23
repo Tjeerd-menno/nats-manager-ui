@@ -1,7 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
 using NatsManager.Application.Common;
-using NatsManager.Application.Modules.Environments.Ports;
 using NatsManager.Application.Modules.KeyValue.Commands;
 using NatsManager.Application.Modules.KeyValue.Models;
 using NatsManager.Application.Modules.KeyValue.Queries;
@@ -20,13 +18,17 @@ public static class KvEndpoints
 
         group.MapGet("/buckets", GetBuckets);
         group.MapGet("/buckets/{bucket}", GetBucketDetail);
-        group.MapPost("/buckets", CreateBucket).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
-        group.MapDelete("/buckets/{bucket}", DeleteBucket).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
+        group.MapPost("/buckets", CreateBucket).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard();
+        group.MapDelete("/buckets/{bucket}", DeleteBucket).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard(requireConfirmation: true);
         group.MapGet("/buckets/{bucket}/keys", GetKeys).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
         group.MapGet("/buckets/{bucket}/keys/{key}", GetKeyDetail).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
         group.MapGet("/buckets/{bucket}/keys/{key}/history", GetKeyHistory).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
-        group.MapPut("/buckets/{bucket}/keys/{key}", PutKey).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
-        group.MapDelete("/buckets/{bucket}/keys/{key}", DeleteKey).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
+        group.MapPut("/buckets/{bucket}/keys/{key}", PutKey).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard();
+        group.MapDelete("/buckets/{bucket}/keys/{key}", DeleteKey).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard(requireConfirmation: true);
 
         return app;
     }
@@ -46,14 +48,9 @@ public static class KvEndpoints
     private static async Task<IResult> CreateBucket(
         Guid envId,
         CreateKvBucketRequest request,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IUseCase<CreateKvBucketCommand, Unit> useCase,
         CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
         return await useCase.ExecuteToCreatedResultAsync(new CreateKvBucketCommand
         {
             EnvironmentId = envId,
@@ -67,18 +64,8 @@ public static class KvEndpoints
 
     private static async Task<IResult> DeleteBucket(
         Guid envId, string bucket,
-        HttpContext httpContext,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IUseCase<DeleteKvBucketCommand, Unit> useCase, CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
-        var confirm = httpContext.Request.Headers["X-Confirm"].FirstOrDefault();
-        if (!string.Equals(confirm, "true", StringComparison.OrdinalIgnoreCase))
-            return ApiProblemResults.ConfirmationRequired("X-Confirm header must be 'true' for destructive operations.");
-
         return await useCase.ExecuteToNoContentResultAsync(new DeleteKvBucketCommand { EnvironmentId = envId, BucketName = bucket }, cancellationToken);
     }
 
@@ -109,14 +96,9 @@ public static class KvEndpoints
         string bucket,
         string key,
         PutKvKeyRequest request,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IUseCase<PutKvKeyCommand, long> useCase,
         CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
         var presenter = new Presenter<long>();
         await useCase.ExecuteAsync(new PutKvKeyCommand
         {
@@ -132,18 +114,8 @@ public static class KvEndpoints
 
     private static async Task<IResult> DeleteKey(
         Guid envId, string bucket, string key,
-        HttpContext httpContext,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IUseCase<DeleteKvKeyCommand, Unit> useCase, CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
-        var confirm = httpContext.Request.Headers["X-Confirm"].FirstOrDefault();
-        if (!string.Equals(confirm, "true", StringComparison.OrdinalIgnoreCase))
-            return ApiProblemResults.ConfirmationRequired("X-Confirm header must be 'true' for destructive operations.");
-
         return await useCase.ExecuteToNoContentResultAsync(new DeleteKvKeyCommand { EnvironmentId = envId, BucketName = bucket, Key = key }, cancellationToken);
     }
 }

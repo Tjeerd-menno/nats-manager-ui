@@ -1,7 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
 using NatsManager.Application.Common;
-using NatsManager.Application.Modules.Environments.Ports;
 using NatsManager.Application.Modules.JetStream.Commands;
 using NatsManager.Application.Modules.JetStream.Models;
 using NatsManager.Application.Modules.JetStream.Queries;
@@ -28,12 +26,18 @@ public static class JetStreamEndpoints
         group.MapGet("/streams/{streamName}/messages", GetStreamMessages)
             .RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
 
-        group.MapPost("/streams", CreateStream).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
-        group.MapPut("/streams/{streamName}", UpdateStream).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
-        group.MapDelete("/streams/{streamName}", DeleteStream).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
-        group.MapPost("/streams/{streamName}/purge", PurgeStream).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
-        group.MapPost("/streams/{streamName}/consumers", CreateConsumer).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
-        group.MapDelete("/streams/{streamName}/consumers/{consumerName}", DeleteConsumer).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess);
+        group.MapPost("/streams", CreateStream).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard();
+        group.MapPut("/streams/{streamName}", UpdateStream).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard();
+        group.MapDelete("/streams/{streamName}", DeleteStream).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard(requireConfirmation: true);
+        group.MapPost("/streams/{streamName}/purge", PurgeStream).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard(requireConfirmation: true);
+        group.MapPost("/streams/{streamName}/consumers", CreateConsumer).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard();
+        group.MapDelete("/streams/{streamName}/consumers/{consumerName}", DeleteConsumer).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+            .RequireHighImpactSafeguard(requireConfirmation: true);
 
         return app;
     }
@@ -119,14 +123,9 @@ public static class JetStreamEndpoints
     private static async Task<IResult> CreateStream(
         Guid envId,
         CreateStreamRequest request,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IUseCase<CreateStreamCommand, Unit> useCase,
         CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
         var command = new CreateStreamCommand
         {
             EnvironmentId = envId,
@@ -148,14 +147,9 @@ public static class JetStreamEndpoints
         Guid envId,
         string streamName,
         UpdateStreamRequest request,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IUseCase<UpdateStreamCommand, Unit> useCase,
         CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
         var command = new UpdateStreamCommand
         {
             EnvironmentId = envId,
@@ -173,37 +167,18 @@ public static class JetStreamEndpoints
     private static async Task<IResult> DeleteStream(
         Guid envId,
         string streamName,
-        HttpContext httpContext,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IUseCase<DeleteStreamCommand, Unit> useCase,
         CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
-        var confirm = httpContext.Request.Headers["X-Confirm"].FirstOrDefault();
-        if (!string.Equals(confirm, "true", StringComparison.OrdinalIgnoreCase))
-            return ApiProblemResults.ConfirmationRequired("X-Confirm header must be 'true' for destructive operations.");
-
         return await useCase.ExecuteToNoContentResultAsync(new DeleteStreamCommand { EnvironmentId = envId, Name = streamName }, cancellationToken);
     }
 
     private static async Task<IResult> PurgeStream(
         Guid envId,
         string streamName,
-        [FromHeader(Name = "X-Confirm")] string? confirm,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IUseCase<PurgeStreamCommand, Unit> useCase,
         CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
-        if (!string.Equals(confirm, "true", StringComparison.OrdinalIgnoreCase))
-            return ApiProblemResults.ConfirmationRequired("X-Confirm header must be 'true' for destructive operations.");
-
         return await useCase.ExecuteToNoContentResultAsync(new PurgeStreamCommand { EnvironmentId = envId, Name = streamName }, cancellationToken);
     }
 
@@ -211,14 +186,9 @@ public static class JetStreamEndpoints
         Guid envId,
         string streamName,
         CreateConsumerRequest request,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IUseCase<CreateConsumerCommand, Unit> useCase,
         CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
         var command = new CreateConsumerCommand
         {
             EnvironmentId = envId,
@@ -238,19 +208,9 @@ public static class JetStreamEndpoints
         Guid envId,
         string streamName,
         string consumerName,
-        HttpContext httpContext,
-        ClaimsPrincipal user,
-        IEnvironmentRepository environmentRepository,
         IUseCase<DeleteConsumerCommand, Unit> useCase,
         CancellationToken cancellationToken)
     {
-        var guardResult = await HighImpactActionGuard.RequireAllowedAsync(envId, user, environmentRepository, cancellationToken);
-        if (guardResult is not null) return guardResult;
-
-        var confirm = httpContext.Request.Headers["X-Confirm"].FirstOrDefault();
-        if (!string.Equals(confirm, "true", StringComparison.OrdinalIgnoreCase))
-            return ApiProblemResults.ConfirmationRequired("X-Confirm header must be 'true' for destructive operations.");
-
         return await useCase.ExecuteToNoContentResultAsync(new DeleteConsumerCommand { EnvironmentId = envId, StreamName = streamName, Name = consumerName }, cancellationToken);
     }
 }
