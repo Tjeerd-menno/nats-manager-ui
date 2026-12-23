@@ -32,6 +32,10 @@ TOKEN_RE = re.compile(r"[\w.@/-]+(?=(?:\s+v?(\d+\.\d+\.\d+)\b)?)")
 NAME_START_RE = re.compile(r"@?[A-Za-z]")
 # A number, plus the rest of the version it starts, if any (see first_version).
 NUMBER_RE = re.compile(r"\d+(\.\d+\.\d+)?")
+# Terms from SmartLab (smart-lab-monorepo), whose guidance has been copied in by
+# mistake before. Each alternative is a literal whole word (smart-lab-ui and
+# SmartLab.Api match, smartlabel does not), so nothing backtracks.
+FOREIGN_RE = re.compile(r"\b(?:smart-?lab|comecer|autofixture|pnpm\s+exec\s+nx)\b", re.IGNORECASE)
 
 
 def first_version(spec: str) -> str | None:
@@ -84,10 +88,18 @@ def stale_versions(line: str, pins: dict[str, str]) -> Iterator[str]:
             )
 
 
+def foreign_terms(line: str) -> Iterator[str]:
+    for term in FOREIGN_RE.findall(line):
+        yield (
+            f"mentions '{term}', which belongs to another repository; "
+            "remove or adapt guidance copied from elsewhere"
+        )
+
+
 def check_doc(doc: Path, pins: dict[str, str]) -> Iterator[str]:
     rel = doc.relative_to(ROOT)
     for number, line in enumerate(doc.read_text(encoding="utf-8").splitlines(), 1):
-        for problem in (*missing_paths(line), *stale_versions(line, pins)):
+        for problem in (*missing_paths(line), *stale_versions(line, pins), *foreign_terms(line)):
             yield f"{rel}:{number}: {problem}"
 
 
