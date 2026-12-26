@@ -2,10 +2,26 @@ using Aspire.Hosting;
 using Aspire.Hosting.Testing;
 using NatsManager.E2E.Tests.Infrastructure;
 
-[assembly: Xunit.v3.Parallelization(Mode = Xunit.Sdk.ParallelMode.None)]
+// Every test has its own browser context and registers its own uniquely named environment, so
+// tests can share the stack. A test that depends on state it does not own belongs in
+// SerialCollection. The conservative algorithm runs no more than MaxThreads tests at once.
+[assembly: Xunit.v3.Parallelization(
+    Mode = Xunit.Sdk.ParallelMode.All,
+    MaxThreads = 4,
+    Algorithm = Xunit.Sdk.ParallelAlgorithm.Conservative)]
 [assembly: AssemblyFixture(typeof(AppHostFixture))]
 
 namespace NatsManager.E2E.Tests.Infrastructure;
+
+/// <summary>
+/// Tests that read state shared by the whole stack, such as a page of the audit log. xUnit runs
+/// this collection on its own, not beside the parallel tests.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class SerialCollection
+{
+    public const string Name = "Serial";
+}
 
 /// <summary>
 /// Assembly-level fixture that starts the Aspire distributed application once for all E2E tests.

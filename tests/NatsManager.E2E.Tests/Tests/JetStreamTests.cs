@@ -72,8 +72,8 @@ public sealed class JetStreamTests(AppHostFixture fixture) : E2ETestBase(fixture
             new() { Timeout = 10_000 });
 
         // Verify stream detail elements are visible
-        await Expect(Page.GetByRole(AriaRole.Main).GetByText("Messages")).ToBeVisibleAsync(new() { Timeout = 10_000 });
-        await Expect(Page.GetByRole(AriaRole.Main).GetByText("Consumers")).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Expect(Page.GetByRole(AriaRole.Main).GetByText("Messages", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Expect(Page.GetByRole(AriaRole.Main).GetByText("Consumers", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 10_000 });
     }
 
     [Fact]
