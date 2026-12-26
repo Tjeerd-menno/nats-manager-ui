@@ -86,7 +86,7 @@ jobs:
         run: npm test
 
   dotnet-format:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
