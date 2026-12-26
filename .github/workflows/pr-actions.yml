@@ -70,9 +70,6 @@ jobs:
       - name: Install npm 12
         run: npm install --global --ignore-scripts npm@12.2.3
 
-      - name: Restore Aspire workload
-        run: dotnet workload restore NatsManager.slnx
-
       - name: Restore .NET dependencies
         run: dotnet restore NatsManager.slnx
 
