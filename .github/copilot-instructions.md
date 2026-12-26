@@ -59,6 +59,13 @@ dotnet test --project tests/NatsManager.Web.Tests/NatsManager.Web.Tests.csproj -
 - **CA1725** — parameter names on overrides/implementations must exactly match the interface
 - **Unused `using` directives** — remove after refactoring endpoint files
 
+## Waiting for CI
+A pull request run takes minutes, so do not hold up the session for it.
+- Start the wait as a background command and carry on with other work: `gh pr checks <number> --watch --required --fail-fast --interval 20`. `--required` ignores checks that cannot block the merge, and `--fail-fast` returns at the first failure.
+- With several pull requests, start one background wait for each. Do not watch them one after another in a loop.
+- When you have been asked to merge a pull request once it is green, turn on auto-merge with `gh pr merge <number> --auto --squash` instead of waiting to merge it by hand.
+- Do not poll with `sleep` loops.
+
 ## Code Style
 
 C# / .NET 10 (backend), TypeScript (frontend): Follow standard conventions
