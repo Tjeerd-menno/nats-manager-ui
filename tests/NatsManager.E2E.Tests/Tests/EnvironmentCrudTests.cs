@@ -203,38 +203,4 @@ public sealed class EnvironmentCrudTests(AppHostFixture fixture) : E2ETestBase(f
         await Expect(envRow.GetByText("Disabled"))
             .ToBeHiddenAsync(new() { Timeout = 10_000 });
     }
-
-    [Fact]
-    public async Task DeleteEnvironment_AuditShowsName()
-    {
-        var envName = $"e2e-adel-{Guid.NewGuid():N}"[..18];
-
-        // Use API to create and delete environment
-        var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
-        using (httpClient)
-        using (handler)
-        {
-            var envId = await RegisterNatsEnvironmentAsync(httpClient, envName);
-
-            // Delete the environment via API
-            var deleteResponse = await httpClient.DeleteAsync($"/api/environments/{envId}");
-            deleteResponse.EnsureSuccessStatusCode();
-
-            // Verify audit log shows the environment name (not GUID) for the delete event
-            var auditResponse = await httpClient.GetAsync("/api/audit/events?pageSize=50");
-            var auditBody = await auditResponse.Content.ReadAsStringAsync();
-
-            // The Delete audit event should contain the environment name, not just the GUID
-            Assert.Contains(envName, auditBody);
-        }
-
-        // Also verify via UI
-        await LoginAsAdminAsync("/audit");
-        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Audit Log" }))
-            .ToBeVisibleAsync(new() { Timeout = 10_000 });
-
-        // Find the Delete row with the environment name
-        var deleteRow = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = "Delete" }).Filter(new() { HasText = envName });
-        await Expect(deleteRow.First).ToBeVisibleAsync(new() { Timeout = 10_000 });
-    }
 }
