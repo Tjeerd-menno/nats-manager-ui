@@ -77,7 +77,6 @@ jobs:
         if: steps.token.outputs.available == 'true'
         run: |
           dotnet tool restore
-          dotnet workload restore NatsManager.slnx
           dotnet restore NatsManager.slnx
           npm ci --ignore-scripts --prefix src/NatsManager.Frontend
 
