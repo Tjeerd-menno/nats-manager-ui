@@ -20,6 +20,8 @@ interface ConnectionStatusBadgeProps {
 }
 
 export function ConnectionStatusBadge({ status }: ConnectionStatusBadgeProps) {
+  if (status === 'Available') return <span>{status}</span>;
+
   return (
     <Badge color={statusColors[status]} variant="filled" size="sm">
       {statusLabels[status]}

@@ -16,7 +16,7 @@ export function StreamActions({ streamName, onDeleted }: StreamActionsProps) {
   const handleDelete = () => {
     modals.openConfirmModal({
       title: 'Delete Stream',
-      children: `Are you sure you want to delete stream "${streamName}"? This action cannot be undone.`,
+      children: `Delete stream "${streamName}"? This action cannot be undone.`,
       labels: { confirm: 'Delete', cancel: 'Cancel' },
       confirmProps: { color: 'red' },
       onConfirm: async () => {
@@ -29,7 +29,7 @@ export function StreamActions({ streamName, onDeleted }: StreamActionsProps) {
   const handlePurge = () => {
     modals.openConfirmModal({
       title: 'Purge Stream',
-      children: `Are you sure you want to purge all messages from stream "${streamName}"? This action cannot be undone.`,
+      children: `Purge all messages from stream "${streamName}"? This action cannot be undone.`,
       labels: { confirm: 'Purge', cancel: 'Cancel' },
       confirmProps: { color: 'orange' },
       onConfirm: async () => {

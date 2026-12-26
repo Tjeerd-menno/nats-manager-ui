@@ -120,13 +120,11 @@ export function StreamForm({ opened, onClose, existingConfig }: StreamFormProps)
           )}
           <TextInput
             label="Description"
-            placeholder="Optional description"
             {...form.getInputProps('description')}
           />
           <TagsInput
             label="Subjects"
             placeholder="Type a subject and press Enter"
-            description="Use NATS subjects such as orders.*, payments.created, or user.>"
             {...form.getInputProps('subjects')}
           />
           {!isEditing && (

@@ -159,7 +159,7 @@ describe('EnvironmentForm', () => {
     await user.click(screen.getByRole('button', { name: 'Register' }));
 
     expect(await screen.findByText('Monitoring URL must use http:// or https://')).toBeInTheDocument();
-    expect(screen.getByText('Override default polling interval (5–300 seconds)')).toBeInTheDocument();
+    expect(screen.getByText('5–300 seconds')).toBeInTheDocument();
   });
 
   it('validates NATS server URL input before submitting', async () => {

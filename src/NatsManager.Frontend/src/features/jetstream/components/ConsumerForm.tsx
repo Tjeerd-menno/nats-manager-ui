@@ -85,7 +85,6 @@ export function ConsumerForm({ opened, onClose, streamName }: ConsumerFormProps)
           />
           <TextInput
             label="Description"
-            placeholder="Optional description"
             {...form.getInputProps('description')}
           />
           <Select
@@ -100,8 +99,6 @@ export function ConsumerForm({ opened, onClose, streamName }: ConsumerFormProps)
           />
           <TextInput
             label="Filter Subject"
-            placeholder="Optional subject filter"
-            description="Optional NATS subject such as orders.*"
             {...form.getInputProps('filterSubject')}
           />
           <NumberInput

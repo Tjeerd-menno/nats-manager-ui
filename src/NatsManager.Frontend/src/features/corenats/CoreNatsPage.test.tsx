@@ -65,7 +65,7 @@ describe('CoreNatsPage', () => {
     } as unknown as ReturnType<typeof useCoreNatsStatus>);
 
     const { container } = renderWithProviders(<CoreNatsPage />);
-    expect(container.querySelector('.mantine-Loader-root')).toBeInTheDocument();
+    expect(container.querySelector('.mantine-Skeleton-root')).toBeInTheDocument();
   });
 
   it('renders server info when loaded', () => {

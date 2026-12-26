@@ -48,7 +48,7 @@ export function PayloadViewer({ data, contentType, maxLength = 10000 }: PayloadV
     <Paper p="sm" withBorder>
       <Group justify="space-between" mb="xs">
         <Group gap="xs">
-          <Badge size="sm" variant="light">{detected}</Badge>
+          <span>{detected}</span>
           {isTruncated && (
             <Badge size="sm" color="orange" variant="light">
               Truncated ({data.length.toLocaleString()} bytes)

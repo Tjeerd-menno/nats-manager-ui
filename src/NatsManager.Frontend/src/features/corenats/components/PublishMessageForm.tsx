@@ -35,10 +35,11 @@ interface HeaderRow {
 }
 
 interface PublishMessageFormProps {
+  maxPayload?: number;
   environmentId: string;
 }
 
-export function PublishMessageForm({ environmentId }: PublishMessageFormProps) {
+export function PublishMessageForm({ environmentId, maxPayload }: PublishMessageFormProps) {
   const [subject, setSubject] = useState('');
   const [payload, setPayload] = useState('');
   const [payloadFormat, setPayloadFormat] = useState<PayloadFormat>('PlainText');
@@ -125,6 +126,7 @@ export function PublishMessageForm({ environmentId }: PublishMessageFormProps) {
 
       <Textarea
         label="Payload"
+        description={maxPayload == null ? undefined : `Max payload: ${maxPayload.toLocaleString()} bytes`}
         placeholder={
           payloadFormat === 'Json'
             ? '{"key":"value"}'
@@ -209,7 +211,6 @@ export function PublishMessageForm({ environmentId }: PublishMessageFormProps) {
         <Notification
           icon={<IconCheck size={18} />}
           color="green"
-          title="Message published"
           onClose={() => setShowSuccess(false)}
         >
           Message published successfully.

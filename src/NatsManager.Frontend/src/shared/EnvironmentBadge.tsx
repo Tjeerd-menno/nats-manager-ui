@@ -14,6 +14,8 @@ const statusColorMap: Record<string, string> = {
 };
 
 export function EnvironmentBadge({ name, isProduction, connectionStatus }: EnvironmentBadgeProps) {
+  if (!isProduction && connectionStatus === 'Available') return <span>{name}</span>;
+
   return (
     <Badge
       color={statusColorMap[connectionStatus] ?? 'gray'}

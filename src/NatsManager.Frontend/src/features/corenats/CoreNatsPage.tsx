@@ -5,14 +5,12 @@ import {
   Card,
   Stack,
   Group,
-  Badge,
   Button,
   Modal,
-  Loader,
-  Center,
   SimpleGrid,
   Code,
 } from '@mantine/core';
+import { LoadingState } from '../../shared/LoadingState';
 import { useCoreNatsStatus } from './hooks/useCoreNats';
 import { useEnvironmentContext } from '../environments/EnvironmentContext';
 import { OpenRelationshipMapButton } from '../relationships/components/OpenRelationshipMapButton';
@@ -36,7 +34,7 @@ export default function CoreNatsPage() {
     );
   }
 
-  if (isLoading) return <Center h={200}><Loader /></Center>;
+  if (isLoading) return <LoadingState view="core" />;
 
   if (!serverInfo) {
     return (
@@ -63,45 +61,48 @@ export default function CoreNatsPage() {
         </Group>
       </Group>
 
-      <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
-        <Card shadow="sm" padding="lg" radius="md" withBorder>
-          <Text size="sm" c="dimmed">Server</Text>
-          <Text fw={700}>{serverInfo.serverName || serverInfo.serverId}</Text>
-          <Group gap="xs" mt="xs">
-            <Badge>v{serverInfo.version}</Badge>
-            <Code>{serverInfo.host}:{serverInfo.port}</Code>
-          </Group>
-        </Card>
+      <Card withBorder mih={118} style={{ overflowWrap: 'anywhere' }}>
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: 5 }}>
+          <div>
+            <Text size="sm" c="dimmed">Server</Text>
+            <Text fw={700}>{serverInfo.serverName || serverInfo.serverId}</Text>
+            <Group gap="xs" mt="xs">
+              <Text size="sm">v{serverInfo.version}</Text>
+              <Code>{serverInfo.host}:{serverInfo.port}</Code>
+            </Group>
+          </div>
 
-        <Card shadow="sm" padding="lg" radius="md" withBorder>
-          <Text size="sm" c="dimmed">Connections</Text>
-          <Text size="xl" fw={700}>{serverInfo.connections}</Text>
-          <Text size="sm" c="dimmed" mt="xs">Max payload: {(serverInfo.maxPayload / 1024).toFixed(0)} KB</Text>
-        </Card>
+          <div>
+            <Text size="sm" c="dimmed">Connections</Text>
+            <Text size="xl" fw={700}>{serverInfo.connections}</Text>
+          </div>
 
-        <Card shadow="sm" padding="lg" radius="md" withBorder>
-          <Text size="sm" c="dimmed">JetStream</Text>
-          <Badge color={serverInfo.jetStreamEnabled ? 'green' : 'gray'} size="lg">
-            {serverInfo.jetStreamEnabled ? 'Enabled' : 'Disabled'}
-          </Badge>
-        </Card>
+          <div>
+            <Text size="sm" c="dimmed">JetStream</Text>
+            <Text fw={500}>
+              {serverInfo.jetStreamEnabled ? 'Enabled' : 'Disabled'}
+            </Text>
+          </div>
 
-        <Card shadow="sm" padding="lg" radius="md" withBorder>
-          <Text size="sm" c="dimmed">Messages In</Text>
-          <Text size="xl" fw={700}>{serverInfo.inMsgs.toLocaleString()}</Text>
-          <Text size="sm" c="dimmed" mt="xs">{(serverInfo.inBytes / 1024 / 1024).toFixed(1)} MB</Text>
-        </Card>
+          <div>
+            <Text size="sm" c="dimmed">Messages In</Text>
+            <Text size="xl" fw={700}>{serverInfo.inMsgs.toLocaleString()}</Text>
+            <Text size="sm" c="dimmed" mt="xs">{(serverInfo.inBytes / 1024 / 1024).toFixed(1)} MB</Text>
+          </div>
 
-        <Card shadow="sm" padding="lg" radius="md" withBorder>
-          <Text size="sm" c="dimmed">Messages Out</Text>
-          <Text size="xl" fw={700}>{serverInfo.outMsgs.toLocaleString()}</Text>
-          <Text size="sm" c="dimmed" mt="xs">{(serverInfo.outBytes / 1024 / 1024).toFixed(1)} MB</Text>
-        </Card>
-      </SimpleGrid>
+          <div>
+            <Text size="sm" c="dimmed">Messages Out</Text>
+            <Text size="xl" fw={700}>{serverInfo.outMsgs.toLocaleString()}</Text>
+            <Text size="sm" c="dimmed" mt="xs">{(serverInfo.outBytes / 1024 / 1024).toFixed(1)} MB</Text>
+          </div>
+        </SimpleGrid>
+      </Card>
 
       <Card shadow="sm" padding="lg" radius="md" withBorder>
         <Title order={4} mb="sm">Active Subjects</Title>
-        <SubjectBrowser environmentId={selectedEnvironmentId} />
+        <div style={{ minHeight: 302 }}>
+          <SubjectBrowser environmentId={selectedEnvironmentId} />
+        </div>
       </Card>
 
       <Card shadow="sm" padding="lg" radius="md" withBorder>
@@ -110,7 +111,7 @@ export default function CoreNatsPage() {
       </Card>
 
       <Modal opened={publishOpen} onClose={() => setPublishOpen(false)} title="Publish Message" size="lg">
-        <PublishMessageForm environmentId={selectedEnvironmentId} />
+        <PublishMessageForm maxPayload={serverInfo.maxPayload} environmentId={selectedEnvironmentId} />
       </Modal>
     </Stack>
   );

@@ -68,7 +68,7 @@ it('shows unavailable placeholder when monitoring not available', () => {
 
   renderWithProviders(<SubjectBrowser environmentId="env-1" />);
 
-  expect(screen.getByText(/monitoring endpoint not reachable/i)).toBeInTheDocument();
+  expect(screen.getByText(/monitoring endpoint is unreachable/i)).toBeInTheDocument();
 });
 
 it('shows no active subscriptions empty state when no subjects', () => {

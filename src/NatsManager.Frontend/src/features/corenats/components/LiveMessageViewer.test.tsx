@@ -85,10 +85,8 @@ it('shows active subscription feedback before messages arrive', () => {
 
   renderWithProviders(<LiveMessageViewer environmentId="env-1" />);
 
-  expect(screen.getByText(/creating subscription/i)).toBeInTheDocument();
-  expect(screen.getByText(/listening on/i)).toBeInTheDocument();
-  expect(screen.getByText('orders.>')).toBeInTheDocument();
-  expect(screen.getByText(/opening the live stream/i)).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('Subscribing');
+  expect(screen.getByLabelText(/subject pattern/i)).toHaveValue('orders.>');
 });
 
 it('message appears in table', () => {

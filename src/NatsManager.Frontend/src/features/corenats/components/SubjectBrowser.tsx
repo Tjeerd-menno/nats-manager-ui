@@ -1,7 +1,8 @@
+import { ResourceTable } from '../../../shared/ResourceTable';
+import { LoadingRows } from '../../../shared/LoadingRows';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { TextInput, Table, Alert, Text, Stack } from '@mantine/core';
 import { IconInfoCircle } from '@tabler/icons-react';
-import { LoadingState } from '../../../shared/LoadingState';
 import { EmptyState } from '../../../shared/EmptyState';
 import { useSubjects } from '../hooks/useCoreNats';
 
@@ -35,13 +36,10 @@ export function SubjectBrowser({ environmentId }: SubjectBrowserProps) {
     [data, debouncedFilter]
   );
 
-  if (isLoading) return <LoadingState message="Loading subjects…" />;
-
-  if (!isMonitoringAvailable) {
+  if (!isLoading && !isMonitoringAvailable) {
     return (
       <Alert icon={<IconInfoCircle size={16} />} title="Subject discovery unavailable" color="gray">
-        Subject discovery is unavailable — monitoring endpoint not reachable for this server
-        configuration. The rest of the page is still functional.
+        The monitoring endpoint is unreachable.
       </Alert>
     );
   }
@@ -55,33 +53,36 @@ export function SubjectBrowser({ environmentId }: SubjectBrowserProps) {
         aria-label="Filter subjects"
       />
 
-      {filtered.length === 0 ? (
+      {!isLoading && filtered.length === 0 ? (
         debouncedFilter ? (
           <EmptyState message="No subjects match your filter" />
         ) : (
           <EmptyState message="No active subscriptions found" />
         )
       ) : (
-        <Table striped highlightOnHover>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Subject</Table.Th>
-              <Table.Th>Subscriptions</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {filtered.map((s) => (
-              <Table.Tr key={s.subject}>
-                <Table.Td>
-                  <Text ff="monospace" size="sm">
-                    {s.subject}
-                  </Text>
-                </Table.Td>
-                <Table.Td>{s.subscriptions}</Table.Td>
+        <div style={{ maxHeight: 254, overflowY: 'auto' }}>
+          <ResourceTable minWidth={350}>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Subject</Table.Th>
+                <Table.Th>Subscriptions</Table.Th>
               </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
+            </Table.Thead>
+            <Table.Tbody>
+              {isLoading && <LoadingRows columns={2} message="Loading subjects…" />}
+              {filtered.map((s) => (
+                <Table.Tr key={s.subject} h={43}>
+                  <Table.Td>
+                    <Text ff="monospace" size="sm">
+                      {s.subject}
+                    </Text>
+                  </Table.Td>
+                  <Table.Td>{s.subscriptions}</Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </ResourceTable>
+        </div>
       )}
     </Stack>
   );

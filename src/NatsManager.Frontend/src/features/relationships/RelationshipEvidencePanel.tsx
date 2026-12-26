@@ -52,17 +52,13 @@ export function RelationshipEvidencePanel({
         <Stack gap="xs">
           <Group justify="space-between">
             <Title order={5}>{selectedNode.displayName}</Title>
-            <Badge color={statusColor[selectedNode.status] ?? 'gray'}>
-              {selectedNode.status}
-            </Badge>
+            {selectedNode.status === 'Healthy' ? <span>{selectedNode.status}</span> : <Badge color={statusColor[selectedNode.status] ?? 'gray'}>{selectedNode.status}</Badge>}
           </Group>
           <Text size="xs" c="dimmed">
             {selectedNode.resourceType} · {selectedNode.resourceId}
           </Text>
-          <Badge color={freshnessColor[selectedNode.freshness]} variant="dot">
-            {selectedNode.freshness}
-          </Badge>
-          {selectedNode.isFocal && <Badge color="blue">Focal</Badge>}
+          {selectedNode.freshness === 'Live' ? <span>{selectedNode.freshness}</span> : <Badge color={freshnessColor[selectedNode.freshness]} variant="dot">{selectedNode.freshness}</Badge>}
+          {selectedNode.isFocal && <Text size="sm">Focal</Text>}
           {onOpenDetails && (
             <OpenDetailsButton node={selectedNode} onOpenDetails={onOpenDetails} />
           )}
@@ -90,23 +86,17 @@ export function RelationshipEvidencePanel({
         <Stack gap="xs">
           <Group justify="space-between">
             <Title order={5}>{selectedEdge.relationshipType}</Title>
-            <Badge color={confidenceColor[selectedEdge.confidence] ?? 'gray'}>
-              {selectedEdge.confidence}
-            </Badge>
+            {selectedEdge.confidence === 'High' ? <span>{selectedEdge.confidence}</span> : <Badge color={confidenceColor[selectedEdge.confidence] ?? 'gray'}>{selectedEdge.confidence}</Badge>}
           </Group>
           <Text size="xs" c="dimmed">
             {selectedEdge.direction} · {selectedEdge.observationKind}
           </Text>
-          <Badge color={freshnessColor[selectedEdge.freshness]} variant="dot">
-            {selectedEdge.freshness}
-          </Badge>
+          {selectedEdge.freshness === 'Live' ? <span>{selectedEdge.freshness}</span> : <Badge color={freshnessColor[selectedEdge.freshness]} variant="dot">{selectedEdge.freshness}</Badge>}
           <Divider label={`Evidence (${selectedEdge.evidence.length})`} labelPosition="left" mt="xs" />
           {selectedEdge.evidence.map((ev) => (
             <Stack key={`${ev.sourceModule}-${ev.evidenceType}-${ev.observedAt}-${JSON.stringify(ev.safeFields)}`} gap={2}>
               <Group gap="xs">
-                <Badge size="xs" color={ev.observedAt ? 'blue' : 'gray'}>
-                  {ev.sourceModule}
-                </Badge>
+                <Text size="xs" fw={500}>{ev.sourceModule}</Text>
                 <Text size="xs">{ev.evidenceType}</Text>
               </Group>
               <Text size="xs" c="dimmed">

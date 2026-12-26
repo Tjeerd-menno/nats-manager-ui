@@ -53,10 +53,10 @@ export function KvBucketForm({ opened, onClose }: KvBucketFormProps) {
       <form onSubmit={handleSubmit}>
         <Stack>
           <TextInput label="Bucket Name" required description="Letters, numbers, dots, hyphens, and underscores only" {...form.getInputProps('bucketName')} />
-          <NumberInput label="History" description="Max historical entries per key" min={1} max={64} {...form.getInputProps('history')} />
-          <NumberInput label="Max Bytes" description="Max bucket size (-1 for unlimited)" {...form.getInputProps('maxBytes')} />
-          <NumberInput label="Max Value Size" description="Max value size per key (-1 for unlimited)" {...form.getInputProps('maxValueSize')} />
-          <NumberInput label="TTL (seconds)" description="Max age for entries (0 for no TTL)" min={0} {...form.getInputProps('ttl')} />
+          <NumberInput label="History" description="1–64 entries per key" min={1} max={64} {...form.getInputProps('history')} />
+          <NumberInput label="Max Bytes" description="-1 for unlimited" {...form.getInputProps('maxBytes')} />
+          <NumberInput label="Max Value Size" description="-1 for unlimited" {...form.getInputProps('maxValueSize')} />
+          <NumberInput label="TTL (seconds)" description="0 for no TTL" min={0} {...form.getInputProps('ttl')} />
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>Cancel</Button>
             <Button type="submit" loading={createBucket.isPending}>Create</Button>

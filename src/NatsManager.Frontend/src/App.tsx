@@ -32,7 +32,7 @@ function App() {
         <Route
           path="/dashboard"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="dashboard" route />}>
               <Dashboard />
             </Suspense>
           }
@@ -40,7 +40,7 @@ function App() {
         <Route
           path="/environments"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="environments" route />}>
               <Environments />
             </Suspense>
           }
@@ -48,7 +48,7 @@ function App() {
         <Route
           path="/environments/:id"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="environment" route />}>
               <Environments />
             </Suspense>
           }
@@ -56,7 +56,7 @@ function App() {
         <Route
           path="/jetstream/streams"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="streams" route />}>
               <JetStream />
             </Suspense>
           }
@@ -64,7 +64,7 @@ function App() {
         <Route
           path="/jetstream/streams/:streamName"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="stream" route />}>
               <JetStream />
             </Suspense>
           }
@@ -72,7 +72,7 @@ function App() {
         <Route
           path="/jetstream/streams/:streamName/consumers/:consumerName"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="consumer" route />}>
               <JetStream />
             </Suspense>
           }
@@ -80,7 +80,7 @@ function App() {
         <Route
           path="/kv/buckets"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="buckets" route />}>
               <Kv />
             </Suspense>
           }
@@ -88,7 +88,7 @@ function App() {
         <Route
           path="/kv/buckets/:bucketName"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="bucket" route />}>
               <Kv />
             </Suspense>
           }
@@ -96,7 +96,7 @@ function App() {
         <Route
           path="/kv/buckets/:bucketName/keys/:keyName"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="key" route />}>
               <Kv />
             </Suspense>
           }
@@ -104,7 +104,7 @@ function App() {
         <Route
           path="/objectstore/buckets"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="objectBuckets" route />}>
               <ObjectStore />
             </Suspense>
           }
@@ -112,7 +112,7 @@ function App() {
         <Route
           path="/objectstore/buckets/:bucketName"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="objects" route />}>
               <ObjectStore />
             </Suspense>
           }
@@ -120,7 +120,7 @@ function App() {
         <Route
           path="/objectstore/buckets/:bucketName/objects/:objectName"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="object" route />}>
               <ObjectStore />
             </Suspense>
           }
@@ -128,7 +128,7 @@ function App() {
         <Route
           path="/services"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="services" route />}>
               <Services />
             </Suspense>
           }
@@ -136,7 +136,7 @@ function App() {
         <Route
           path="/services/:serviceName"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="service" route />}>
               <Services />
             </Suspense>
           }
@@ -144,7 +144,7 @@ function App() {
         <Route
           path="/core-nats"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="core" route />}>
               <CoreNats />
             </Suspense>
           }
@@ -152,7 +152,7 @@ function App() {
         <Route
           path="/monitoring"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="monitoring" route />}>
               <Monitoring />
             </Suspense>
           }
@@ -160,7 +160,7 @@ function App() {
         <Route
           path="/environments/:envId/monitoring/cluster"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="cluster" route />}>
               <ClusterObservability />
             </Suspense>
           }
@@ -168,7 +168,7 @@ function App() {
         <Route
           path="/environments/:envId/relationships"
           element={
-            <Suspense fallback={<LoadingState />}>
+            <Suspense fallback={<LoadingState view="relationships" route />}>
               <ResourceRelationshipMap />
             </Suspense>
           }
@@ -177,7 +177,7 @@ function App() {
           path="/audit"
           element={
             <ProtectedRoute requiredRoles={['Administrator', 'Auditor']}>
-              <Suspense fallback={<LoadingState />}>
+              <Suspense fallback={<LoadingState view="audit" route />}>
                 <Audit />
               </Suspense>
             </ProtectedRoute>
@@ -187,7 +187,7 @@ function App() {
           path="/admin/users"
           element={
             <ProtectedRoute requiredRoles={['Administrator']}>
-              <Suspense fallback={<LoadingState />}>
+              <Suspense fallback={<LoadingState view="users" route />}>
                 <Users />
               </Suspense>
             </ProtectedRoute>

@@ -1,0 +1,8 @@
+.bookmark-row {
+  user-select: text;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.bookmark-row:hover {
+  background: var(--mantine-color-default-hover);
+}

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { TextInput, PasswordInput, Button, Paper, Title, Stack, Alert, Center, Text, Divider } from '@mantine/core';
+import { TextInput, PasswordInput, Button, Paper, Title, Stack, Alert, Center, Divider } from '@mantine/core';
 import { IconAlertCircle, IconLogin } from '@tabler/icons-react';
 import { useAuth } from './useAuth';
 import { extractProblemDetails } from '../../api/client';
@@ -30,11 +30,10 @@ export function LoginPage() {
   };
 
   return (
-    <Center mih="100vh" bg="gray.0" px="md">
+    <Center mih="100vh" px="md">
       <Paper shadow="lg" p="xl" radius="md" w="100%" maw={420} withBorder>
         <Stack align="center" mb="lg">
           <Title order={2} c="indigo">NATS Manager</Title>
-          <Text size="sm" c="dimmed">Sign in to manage your NATS infrastructure</Text>
         </Stack>
         <form onSubmit={handleSubmit}>
           <Stack>

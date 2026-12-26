@@ -21,7 +21,7 @@ describe('AuditPage', () => {
     } as unknown as ReturnType<typeof useAuditEvents>);
 
     const { container } = renderWithProviders(<AuditPage />);
-    expect(container.querySelector('.mantine-Loader-root')).toBeInTheDocument();
+    expect(container.querySelector('.mantine-Skeleton-root')).toBeInTheDocument();
   });
 
   it('renders audit event list', () => {

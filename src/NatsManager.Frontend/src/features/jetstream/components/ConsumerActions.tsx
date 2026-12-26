@@ -16,7 +16,7 @@ export function ConsumerActions({ streamName, consumerName, onDeleted }: Consume
   const handleDelete = () => {
     modals.openConfirmModal({
       title: 'Delete Consumer',
-      children: `Are you sure you want to delete consumer "${consumerName}" from stream "${streamName}"?`,
+      children: `Delete consumer "${consumerName}" from stream "${streamName}"?`,
       labels: { confirm: 'Delete', cancel: 'Cancel' },
       confirmProps: { color: 'red' },
       onConfirm: async () => {

@@ -24,7 +24,7 @@ export default function ClusterObservabilityPage() {
   }
 
   if (isLoading) {
-    return <LoadingState message="Loading cluster overview…" />;
+    return <LoadingState view="cluster" message="Loading cluster overview…" />;
   }
 
   if (isError) {

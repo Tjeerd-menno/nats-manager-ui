@@ -12,11 +12,13 @@ const colorMap = {
 } as const;
 
 export function DataFreshnessIndicator({ freshness, timestamp }: DataFreshnessIndicatorProps) {
+  const title = timestamp ? `Last updated: ${new Date(timestamp).toLocaleString()}` : undefined;
+  if (freshness === 'live') return <span title={title}>{freshness}</span>;
   return (
     <Badge
       color={colorMap[freshness]}
       variant="dot"
-      title={timestamp ? `Last updated: ${new Date(timestamp).toLocaleString()}` : undefined}
+      title={title}
     >
       {freshness}
     </Badge>

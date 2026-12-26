@@ -1,4 +1,4 @@
-import { Card, Group, Stack, Text, Title, Badge, SimpleGrid, Button, Loader } from '@mantine/core';
+import { Card, Group, Stack, Text, Title, Badge, SimpleGrid, Button } from '@mantine/core';
 import { IconPlugConnected } from '@tabler/icons-react';
 import { useEnvironment, useTestConnection } from '../hooks/useEnvironments';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
@@ -13,7 +13,7 @@ export function EnvironmentDetail({ environmentId }: EnvironmentDetailProps) {
   const testMutation = useTestConnection();
 
   if (isLoading || !environment) {
-    return <LoadingState message="Loading environment details..." />;
+    return <LoadingState view="environment" message="Loading environment details..." />;
   }
 
   return (
@@ -26,7 +26,7 @@ export function EnvironmentDetail({ environmentId }: EnvironmentDetailProps) {
           {!environment.isEnabled && <Badge color="gray" variant="light">Disabled</Badge>}
         </Group>
         <Button
-          leftSection={testMutation.isPending ? <Loader size={14} /> : <IconPlugConnected size={16} />}
+          leftSection={<IconPlugConnected size={16} />}
           variant="outline"
           onClick={() => testMutation.mutate(environmentId)}
           loading={testMutation.isPending}
@@ -76,9 +76,7 @@ export function EnvironmentDetail({ environmentId }: EnvironmentDetailProps) {
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <Group>
               <Text size="sm" c="dimmed">Reachable:</Text>
-              <Badge color={testMutation.data.reachable ? 'green' : 'red'}>
-                {testMutation.data.reachable ? 'Yes' : 'No'}
-              </Badge>
+              {testMutation.data.reachable ? 'Yes' : <Badge color="red">No</Badge>}
             </Group>
             {testMutation.data.latencyMs != null && (
               <Group>
@@ -94,9 +92,7 @@ export function EnvironmentDetail({ environmentId }: EnvironmentDetailProps) {
             )}
             <Group>
               <Text size="sm" c="dimmed">JetStream:</Text>
-              <Badge color={testMutation.data.jetStreamAvailable ? 'green' : 'gray'}>
-                {testMutation.data.jetStreamAvailable ? 'Available' : 'Not Available'}
-              </Badge>
+              {testMutation.data.jetStreamAvailable ? 'Available' : <Badge color="gray">Not Available</Badge>}
             </Group>
           </SimpleGrid>
         </Card>

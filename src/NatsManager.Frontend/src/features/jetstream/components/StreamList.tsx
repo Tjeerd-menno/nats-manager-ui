@@ -1,9 +1,11 @@
+import { ResourceTable } from '../../../shared/ResourceTable';
+import { LoadingRows } from '../../../shared/LoadingRows';
+import { ActionRow } from '../../../shared/ActionRow';
 import { useState } from 'react';
-import { Table, TextInput, Group, Text, Pagination, Stack, Badge, Button } from '@mantine/core';
+import { Table, TextInput, Group, Text, Pagination, Stack, Button } from '@mantine/core';
 import { IconSearch, IconPlus } from '@tabler/icons-react';
 import { useStreams } from '../hooks/useJetStream';
 import { useEnvironmentContext } from '../../environments/EnvironmentContext';
-import { LoadingState } from '../../../shared/LoadingState';
 import { EmptyState } from '../../../shared/EmptyState';
 import { StreamForm } from './StreamForm';
 import { formatBytes } from '../../../shared/formatting';
@@ -24,14 +26,10 @@ export function StreamList({ onSelect }: StreamListProps) {
     return <EmptyState message="Select an environment to view streams" />;
   }
 
-  if (isLoading) {
-    return <LoadingState message="Loading streams..." />;
-  }
-
   const streams = data?.items ?? [];
   const totalPages = data?.totalPages ?? 1;
 
-  if (streams.length === 0 && !search) {
+  if (!isLoading && streams.length === 0 && !search) {
     return (
       <Stack>
         <Group justify="flex-end">
@@ -62,7 +60,7 @@ export function StreamList({ onSelect }: StreamListProps) {
 
       <StreamForm opened={formOpened} onClose={() => setFormOpened(false)} />
 
-      <Table striped highlightOnHover>
+      <ResourceTable minWidth={720}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Name</Table.Th>
@@ -71,28 +69,26 @@ export function StreamList({ onSelect }: StreamListProps) {
             <Table.Th>Messages</Table.Th>
             <Table.Th>Size</Table.Th>
             <Table.Th>Consumers</Table.Th>
+            <Table.Th w={40} aria-label="Details" />
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
+          {isLoading && <LoadingRows columns={7} message="Loading streams..." />}
           {streams.map((stream) => (
-            <Table.Tr key={stream.name} style={{ cursor: 'pointer' }} onClick={() => onSelect(stream.name)}>
+            <ActionRow key={stream.name} label={`Open ${stream.name}`} onActivate={() => onSelect(stream.name)}>
               <Table.Td><Text fw={500}>{stream.name}</Text></Table.Td>
               <Table.Td>
-                <Group gap={4}>
-                  {stream.subjects.slice(0, 3).map((s) => (
-                    <Badge key={s} variant="light" size="xs">{s}</Badge>
-                  ))}
-                  {stream.subjects.length > 3 && <Badge variant="light" size="xs">+{stream.subjects.length - 3}</Badge>}
-                </Group>
+                {stream.subjects.slice(0, 3).join(', ')}
+                {stream.subjects.length > 3 && ` +${stream.subjects.length - 3}`}
               </Table.Td>
-              <Table.Td><Badge variant="outline" size="sm">{stream.retentionPolicy}</Badge></Table.Td>
+              <Table.Td>{stream.retentionPolicy}</Table.Td>
               <Table.Td>{stream.messages.toLocaleString()}</Table.Td>
               <Table.Td>{formatBytes(stream.bytes)}</Table.Td>
               <Table.Td>{stream.consumerCount}</Table.Td>
-            </Table.Tr>
+            </ActionRow>
           ))}
         </Table.Tbody>
-      </Table>
+      </ResourceTable>
 
       {totalPages > 1 && (
         <Group justify="center">

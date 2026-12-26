@@ -1,5 +1,7 @@
+import { ResourceTable } from '../../../shared/ResourceTable';
+import { ActionRow } from '../../../shared/ActionRow';
 import { useState } from 'react';
-import { Card, Group, Stack, Text, Title, Badge, SimpleGrid, Table, Button, Box } from '@mantine/core';
+import { Card, Group, Stack, Text, Title, SimpleGrid, Table, Button, Box } from '@mantine/core';
 import { IconPlus } from '@tabler/icons-react';
 import { useStream } from '../hooks/useJetStream';
 import { useEnvironmentContext } from '../../environments/EnvironmentContext';
@@ -26,7 +28,7 @@ export function StreamDetail({ streamName, onConsumerSelect, onDeleted }: Stream
   const [consumerFormOpened, setConsumerFormOpened] = useState(false);
 
   if (isLoading || !data) {
-    return <LoadingState message="Loading stream details..." />;
+    return <LoadingState view="stream" message="Loading stream details..." />;
   }
 
   const { info, config, consumers } = data;
@@ -35,8 +37,8 @@ export function StreamDetail({ streamName, onConsumerSelect, onDeleted }: Stream
     <Stack>
       <Group>
         <Title order={2}>{info.name}</Title>
-        <Badge variant="outline">{config.retentionPolicy}</Badge>
-        <Badge variant="outline">{config.storageType}</Badge>
+        <span>{config.retentionPolicy}</span>
+        <span>{config.storageType}</span>
         <Box flex={1} />
         {selectedEnvironmentId && (
           <OpenRelationshipMapButton
@@ -91,7 +93,7 @@ export function StreamDetail({ streamName, onConsumerSelect, onDeleted }: Stream
         </Button>
       </Group>
       <ConsumerForm opened={consumerFormOpened} onClose={() => setConsumerFormOpened(false)} streamName={streamName} />
-      <Table striped highlightOnHover>
+      <ResourceTable minWidth={920}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Name</Table.Th>
@@ -100,25 +102,26 @@ export function StreamDetail({ streamName, onConsumerSelect, onDeleted }: Stream
             <Table.Th>Pending</Table.Th>
             <Table.Th>Ack Pending</Table.Th>
             <Table.Th>Health</Table.Th>
-            <Table.Th>Actions</Table.Th>
+            <Table.Th w={92}>Actions</Table.Th>
+            <Table.Th w={40} aria-label="Details" />
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
           {consumers.map((consumer) => (
-            <Table.Tr key={consumer.name} style={{ cursor: 'pointer' }} onClick={() => onConsumerSelect(consumer.name)}>
+            <ActionRow key={consumer.name} label={`Open ${consumer.name}`} onActivate={() => onConsumerSelect(consumer.name)}>
               <Table.Td><Text fw={500}>{consumer.name}</Text></Table.Td>
               <Table.Td>{consumer.deliverPolicy}</Table.Td>
               <Table.Td>{consumer.ackPolicy}</Table.Td>
               <Table.Td>{consumer.numPending.toLocaleString()}</Table.Td>
               <Table.Td>{consumer.numAckPending.toLocaleString()}</Table.Td>
               <Table.Td><ConsumerHealthBadge isHealthy={consumer.isHealthy} /></Table.Td>
-              <Table.Td onClick={(e) => e.stopPropagation()}>
+              <Table.Td>
                 <ConsumerActions streamName={streamName} consumerName={consumer.name} />
               </Table.Td>
-            </Table.Tr>
+            </ActionRow>
           ))}
         </Table.Tbody>
-      </Table>
+      </ResourceTable>
 
       <MessageBrowser streamName={streamName} />
     </Stack>

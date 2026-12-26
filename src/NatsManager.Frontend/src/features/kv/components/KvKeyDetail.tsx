@@ -1,3 +1,4 @@
+import { LoadingRows } from '../../../shared/LoadingRows';
 import { Stack, Title, Group, Text, Card, Badge, Table, Button, Code } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { IconPencil, IconTrash } from '@tabler/icons-react';
@@ -32,7 +33,7 @@ export function KvKeyDetail({ bucketName, keyName }: KvKeyDetailProps) {
   const deleteKey = useDeleteKvKey(selectedEnvironmentId, bucketName);
 
   if (isLoading) {
-    return <LoadingState message="Loading key details..." />;
+    return <LoadingState view="key" message="Loading key details..." />;
   }
 
   if (!entry) {
@@ -42,7 +43,7 @@ export function KvKeyDetail({ bucketName, keyName }: KvKeyDetailProps) {
   const handleDelete = () => {
     modals.openConfirmModal({
       title: 'Delete Key',
-      children: <Text size="sm">Are you sure you want to delete key &quot;{keyName}&quot;? This action cannot be undone.</Text>,
+      children: <Text size="sm">Delete key &quot;{keyName}&quot;? This action cannot be undone.</Text>,
       labels: { confirm: 'Delete', cancel: 'Cancel' },
       confirmProps: { color: 'red' },
       onConfirm: () => deleteKey.mutate(keyName),
@@ -72,8 +73,8 @@ export function KvKeyDetail({ bucketName, keyName }: KvKeyDetailProps) {
 
       <Card withBorder p="md">
         <Stack gap="xs">
-          <Group><Text size="sm" c="dimmed" w={120}>Revision:</Text><Badge variant="light">{entry.revision}</Badge></Group>
-          <Group><Text size="sm" c="dimmed" w={120}>Operation:</Text><Badge variant="light" color={entry.operation === 'Put' ? 'green' : entry.operation === 'Del' ? 'red' : 'gray'}>{entry.operation}</Badge></Group>
+          <Group><Text size="sm" c="dimmed" w={120}>Revision:</Text><span>{entry.revision}</span></Group>
+          <Group><Text size="sm" c="dimmed" w={120}>Operation:</Text>{entry.operation === 'Put' ? 'Put' : <Badge variant="light" color={entry.operation === 'Del' ? 'red' : 'gray'}>{entry.operation}</Badge>}</Group>
           <Group><Text size="sm" c="dimmed" w={120}>Size:</Text><Text size="sm">{entry.size} bytes</Text></Group>
           <Group><Text size="sm" c="dimmed" w={120}>Updated:</Text><Text size="sm">{formatDateTime(entry.createdAt)}</Text></Group>
         </Stack>
@@ -86,30 +87,27 @@ export function KvKeyDetail({ bucketName, keyName }: KvKeyDetailProps) {
 
       <Stack gap="xs">
         <Text fw={500}>History</Text>
-        {historyLoading ? (
-          <LoadingState message="Loading history..." />
-        ) : (
-          <Table striped>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Revision</Table.Th>
-                <Table.Th>Operation</Table.Th>
-                <Table.Th>Size</Table.Th>
-                <Table.Th>Timestamp</Table.Th>
+        <Table striped>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>Revision</Table.Th>
+              <Table.Th>Operation</Table.Th>
+              <Table.Th>Size</Table.Th>
+              <Table.Th>Timestamp</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {historyLoading && <LoadingRows columns={4} />}
+            {(historyData?.items ?? []).map((history) => (
+              <Table.Tr key={history.revision}>
+                <Table.Td>{history.revision}</Table.Td>
+                <Table.Td>{history.operation === 'Put' ? 'Put' : <Badge variant="light" color={history.operation === 'Del' ? 'red' : 'gray'}>{history.operation}</Badge>}</Table.Td>
+                <Table.Td>{history.size} bytes</Table.Td>
+                <Table.Td>{formatDateTime(history.createdAt)}</Table.Td>
               </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {(historyData?.items ?? []).map((history) => (
-                <Table.Tr key={history.revision}>
-                  <Table.Td>{history.revision}</Table.Td>
-                  <Table.Td><Badge variant="light" size="sm" color={history.operation === 'Put' ? 'green' : history.operation === 'Del' ? 'red' : 'gray'}>{history.operation}</Badge></Table.Td>
-                  <Table.Td>{history.size} bytes</Table.Td>
-                  <Table.Td>{formatDateTime(history.createdAt)}</Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-        )}
+            ))}
+          </Table.Tbody>
+        </Table>
       </Stack>
     </Stack>
   );

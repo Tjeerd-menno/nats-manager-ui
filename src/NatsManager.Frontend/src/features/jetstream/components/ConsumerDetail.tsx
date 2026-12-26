@@ -1,4 +1,4 @@
-import { Card, Group, Stack, Text, Title, Badge, SimpleGrid } from '@mantine/core';
+import { Card, Group, Stack, Text, Title, SimpleGrid } from '@mantine/core';
 import { useConsumer } from '../hooks/useJetStream';
 import { useEnvironmentContext } from '../../environments/EnvironmentContext';
 import { ConsumerHealthBadge } from './ConsumerHealthBadge';
@@ -15,7 +15,7 @@ export function ConsumerDetail({ streamName, consumerName }: ConsumerDetailProps
   const { data: consumer, isLoading } = useConsumer(selectedEnvironmentId, streamName, consumerName);
 
   if (isLoading || !consumer) {
-    return <LoadingState message="Loading consumer details..." />;
+    return <LoadingState view="consumer" message="Loading consumer details..." />;
   }
 
   return (
@@ -58,8 +58,8 @@ export function ConsumerDetail({ streamName, consumerName }: ConsumerDetailProps
         <Title order={4} mb="sm">Configuration</Title>
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           <Group><Text size="sm" c="dimmed">Stream:</Text><Text size="sm">{consumer.streamName}</Text></Group>
-          <Group><Text size="sm" c="dimmed">Deliver Policy:</Text><Badge variant="outline" size="sm">{consumer.deliverPolicy}</Badge></Group>
-          <Group><Text size="sm" c="dimmed">Ack Policy:</Text><Badge variant="outline" size="sm">{consumer.ackPolicy}</Badge></Group>
+          <Group><Text size="sm" c="dimmed">Deliver Policy:</Text><span>{consumer.deliverPolicy}</span></Group>
+          <Group><Text size="sm" c="dimmed">Ack Policy:</Text><span>{consumer.ackPolicy}</span></Group>
           {consumer.filterSubject && <Group><Text size="sm" c="dimmed">Filter:</Text><Text size="sm">{consumer.filterSubject}</Text></Group>}
           <Group><Text size="sm" c="dimmed">Created:</Text><Text size="sm">{new Date(consumer.created).toLocaleString()}</Text></Group>
         </SimpleGrid>

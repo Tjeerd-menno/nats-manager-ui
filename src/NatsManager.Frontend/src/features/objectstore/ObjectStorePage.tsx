@@ -1,5 +1,10 @@
+import { IconTrash } from '@tabler/icons-react';
+import { ResourceTable } from '../../shared/ResourceTable';
+import { LoadingState } from '../../shared/LoadingState';
+import { LoadingRows } from '../../shared/LoadingRows';
+import { ActionRow } from '../../shared/ActionRow';
 import { useState, useRef } from 'react';
-import { Title, Text, Table, Badge, Card, Stack, Group, Button, TextInput, Modal, Loader, Center, ActionIcon, NumberInput } from '@mantine/core';
+import { Title, Text, Table, Card, Stack, Group, Button, TextInput, Modal, ActionIcon, NumberInput } from '@mantine/core';
 import { useObjectBuckets, useObjects, useObjectInfo, useCreateObjectBucket, useDeleteObjectBucket, useUploadObject, useDeleteObject } from './hooks/useObjectStore';
 import { useEnvironmentContext } from '../environments/EnvironmentContext';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -41,8 +46,6 @@ function BucketList({ environmentId }: { environmentId: string | null }) {
     );
   }
 
-  if (isLoading) return <Center h={200}><Loader /></Center>;
-
   const buckets = data?.items ?? [];
 
   const handleCreate = () => {
@@ -60,28 +63,30 @@ function BucketList({ environmentId }: { environmentId: string | null }) {
         <Title order={2}>Object Store</Title>
         <Button onClick={() => setCreateOpen(true)}>Create Bucket</Button>
       </Group>
-      <Table striped highlightOnHover>
+      <ResourceTable minWidth={540}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Bucket</Table.Th>
             <Table.Th>Objects</Table.Th>
             <Table.Th>Total Size</Table.Th>
-            <Table.Th>Actions</Table.Th>
+            <Table.Th w={92}>Actions</Table.Th>
+            <Table.Th w={40} aria-label="Details" />
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
+          {isLoading && <LoadingRows columns={5} />}
           {buckets.map((bucket) => (
-            <Table.Tr key={bucket.bucketName} style={{ cursor: 'pointer' }} onClick={() => navigate(`/objectstore/buckets/${bucket.bucketName}`)}>
+            <ActionRow key={bucket.bucketName} label={`Open ${bucket.bucketName}`} onActivate={() => navigate(`/objectstore/buckets/${bucket.bucketName}`)}>
               <Table.Td>{bucket.bucketName}</Table.Td>
               <Table.Td>{bucket.objectCount}</Table.Td>
               <Table.Td>{formatBytes(bucket.totalSize)}</Table.Td>
               <Table.Td>
-                <ActionIcon color="red" variant="subtle" onClick={(e) => { e.stopPropagation(); deleteMutation.mutate(bucket.bucketName); }}>🗑️</ActionIcon>
+                <ActionIcon aria-label={`Delete ${bucket.bucketName}`} color="red" variant="subtle" onClick={(e) => { e.stopPropagation(); deleteMutation.mutate(bucket.bucketName); }}><IconTrash size={16} /></ActionIcon>
               </Table.Td>
-            </Table.Tr>
+            </ActionRow>
           ))}
         </Table.Tbody>
-      </Table>
+      </ResourceTable>
 
       <Modal opened={createOpen} onClose={() => setCreateOpen(false)} title="Create Object Bucket">
         <Stack>
@@ -105,8 +110,6 @@ function ObjectList({ environmentId, bucketName }: { environmentId: string | nul
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const objectNameError = objectNameInput.length > 0 ? validateObjectName(objectNameInput) : null;
-
-  if (isLoading) return <Center h={200}><Loader /></Center>;
 
   const objects = data?.items ?? [];
 
@@ -133,30 +136,32 @@ function ObjectList({ environmentId, bucketName }: { environmentId: string | nul
           <Button onClick={() => setUploadOpen(true)}>Upload Object</Button>
         </Group>
       </Group>
-      <Table striped highlightOnHover>
+      <ResourceTable minWidth={650}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Name</Table.Th>
             <Table.Th>Size</Table.Th>
             <Table.Th>Type</Table.Th>
             <Table.Th>Chunks</Table.Th>
-            <Table.Th>Actions</Table.Th>
+            <Table.Th w={92}>Actions</Table.Th>
+            <Table.Th w={40} aria-label="Details" />
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
+          {isLoading && <LoadingRows columns={6} />}
           {objects.map((objectInfo) => (
-            <Table.Tr key={objectInfo.name} style={{ cursor: 'pointer' }} onClick={() => navigate(`/objectstore/buckets/${bucketName}/objects/${objectInfo.name}`)}>
+            <ActionRow key={objectInfo.name} label={`Open ${objectInfo.name}`} onActivate={() => navigate(`/objectstore/buckets/${bucketName}/objects/${objectInfo.name}`)}>
               <Table.Td>{objectInfo.name}</Table.Td>
               <Table.Td>{formatBytes(objectInfo.size)}</Table.Td>
-              <Table.Td><Badge size="sm">{objectInfo.contentType || 'unknown'}</Badge></Table.Td>
+              <Table.Td>{objectInfo.contentType || 'unknown'}</Table.Td>
               <Table.Td>{objectInfo.chunks}</Table.Td>
               <Table.Td>
-                <ActionIcon color="red" variant="subtle" onClick={(e) => { e.stopPropagation(); deleteMutation.mutate(objectInfo.name); }}>🗑️</ActionIcon>
+                <ActionIcon aria-label={`Delete ${objectInfo.name}`} color="red" variant="subtle" onClick={(e) => { e.stopPropagation(); deleteMutation.mutate(objectInfo.name); }}><IconTrash size={16} /></ActionIcon>
               </Table.Td>
-            </Table.Tr>
+            </ActionRow>
           ))}
         </Table.Tbody>
-      </Table>
+      </ResourceTable>
 
       <Modal opened={uploadOpen} onClose={closeUpload} title="Upload Object">
         <Stack>
@@ -167,6 +172,7 @@ function ObjectList({ environmentId, bucketName }: { environmentId: string | nul
             ref={fileRef}
             onChange={(event) => setSelectedFile(event.currentTarget.files?.[0] ?? null)}
           />
+          <Text size="sm" mih={22} role="status">{selectedFile && formatBytes(selectedFile.size)}</Text>
           <Button onClick={handleUpload} loading={uploadMutation.isPending} disabled={!objectNameInput || !!objectNameError || !selectedFile}>Upload</Button>
         </Stack>
       </Modal>
@@ -177,7 +183,7 @@ function ObjectList({ environmentId, bucketName }: { environmentId: string | nul
 function ObjectDetail({ environmentId, bucketName, objectName }: { environmentId: string | null; bucketName: string; objectName: string }) {
   const { data: objectInfo, isLoading } = useObjectInfo(environmentId, bucketName, objectName);
 
-  if (isLoading) return <Center h={200}><Loader /></Center>;
+  if (isLoading) return <LoadingState view="object" />;
   if (!objectInfo) return <Text c="red">Object not found</Text>;
 
   return (
