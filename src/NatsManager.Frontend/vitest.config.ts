@@ -6,6 +6,10 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
+    // Most of the run used to be spent starting jsdom and re-importing Mantine for each test
+    // file. VM threads reuse the worker and its loaded dependencies, and still give every file
+    // its own global scope and module graph, so mocks and DOM state do not leak between files.
+    pool: 'vmThreads',
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test-setup.ts'],
     coverage: {

@@ -6,16 +6,14 @@ using System.Text;
 namespace NatsManager.E2E.Tests.Infrastructure;
 
 /// <summary>
-/// Base class for E2E tests. Each test class creates its own Playwright browser instance
-/// and an isolated browser context + page per test.
+/// Base class for E2E tests. All tests share the Chromium process owned by
+/// <see cref="BrowserFixture"/>; each test gets its own isolated browser context + page.
 /// </summary>
 public abstract class E2ETestBase : IAsyncLifetime
 {
     /// <summary>Pause between login attempts while the Aspire backend finishes warming up.</summary>
     private static readonly TimeSpan ColdStartRetryDelay = TimeSpan.FromSeconds(1);
 
-    private IPlaywright? playwright;
-    private IBrowser? browser;
     private IBrowserContext? context;
 
     protected AppHostFixture Fixture { get; }
@@ -28,17 +26,7 @@ public abstract class E2ETestBase : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        int exitCode = Microsoft.Playwright.Program.Main(["install", "chromium"]);
-        if (exitCode != 0)
-        {
-            throw new Exception($"Playwright browser install failed with exit code {exitCode}");
-        }
-
-        playwright = await Playwright.CreateAsync();
-        browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
-        {
-            Headless = true,
-        });
+        var browser = await BrowserFixture.GetBrowserAsync();
         context = await browser.NewContextAsync(new BrowserNewContextOptions
         {
             IgnoreHTTPSErrors = true,
@@ -64,8 +52,6 @@ public abstract class E2ETestBase : IAsyncLifetime
     {
         if (Page is not null) await Page.CloseAsync();
         if (context is not null) await context.CloseAsync();
-        if (browser is not null) await browser.CloseAsync();
-        playwright?.Dispose();
     }
 
     /// <summary>
