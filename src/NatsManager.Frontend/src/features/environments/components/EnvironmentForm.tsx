@@ -205,7 +205,6 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
           />
           <Textarea
             label="Description"
-            placeholder="Optional description"
             {...form.getInputProps('description')}
           />
           <TextInput
@@ -223,7 +222,6 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
           {form.values.credentialType === 'Token' && (
             <TextInput
               label="Token"
-              placeholder="Authentication token"
               type="password"
               {...form.getInputProps('token')}
             />
@@ -237,7 +235,6 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
               />
               <TextInput
                 label="Password"
-                placeholder="Enter password"
                 type="password"
                 {...form.getInputProps('password')}
               />
@@ -265,7 +262,6 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
           {isEditing && (
             <Switch
               label="Enabled"
-              description="Disabled environments will not be connected"
               {...form.getInputProps('isEnabled', { type: 'checkbox' })}
             />
           )}
@@ -273,14 +269,14 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
           <TextInput
             label="Monitoring URL"
             placeholder="http://localhost:8222"
-            description={canSetMonitoringUrl ? 'NATS HTTP monitoring endpoint URL' : 'Only administrators can set the monitoring URL'}
+            description={canSetMonitoringUrl ? undefined : 'Only administrators can set the monitoring URL'}
             disabled={!canSetMonitoringUrl}
             {...form.getInputProps('monitoringUrl')}
           />
           <NumberInput
             label="Polling Interval (seconds)"
             placeholder="30"
-            description="Override default polling interval (5–300 seconds)"
+            description="5–300 seconds"
             min={5}
             max={300}
             {...form.getInputProps('monitoringPollingIntervalSeconds')}

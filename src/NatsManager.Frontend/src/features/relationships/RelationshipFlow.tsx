@@ -12,7 +12,7 @@ import {
   type NodeMouseHandler,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Badge, Box, Text } from '@mantine/core';
+import { Box, Text } from '@mantine/core';
 import type { RelationshipMap, ResourceNode } from './types';
 import { WarningOverlay } from './components/WarningOverlay';
 
@@ -127,7 +127,7 @@ export function RelationshipFlow(props: RelationshipFlowProps) {
     return (
       <Box py="xl" ta="center">
         <Text c="dimmed">No relationships found for this resource.</Text>
-        <Badge color="gray" mt="xs">{props.map.omittedCounts.filteredNodes} node(s) filtered out</Badge>
+        <Text size="sm" mt="xs">{props.map.omittedCounts.filteredNodes} node(s) filtered out</Text>
       </Box>
     );
   }

@@ -1,18 +1,19 @@
+import { ResourceTable } from '../../../shared/ResourceTable';
+import { ActionRow } from '../../../shared/ActionRow';
 import { useState } from 'react';
 import {
   Stack,
   Group,
   TextInput,
   Button,
+  ActionIcon,
   Badge,
   NumberInput,
   Table,
   Text,
   Alert,
-  ActionIcon,
-  Code,
 } from '@mantine/core';
-import { IconPlayerPlay, IconPlayerPause, IconTrash, IconChevronDown, IconChevronRight } from '@tabler/icons-react';
+import { IconPlayerPlay, IconPlayerPause, IconTrash } from '@tabler/icons-react';
 import { PayloadViewer } from '../../../shared/PayloadViewer';
 import { useLiveMessages } from '../hooks/useCoreNats';
 import type { NatsLiveMessage } from '../types';
@@ -64,15 +65,7 @@ function MessageRow({ msg }: { msg: NatsLiveMessage }) {
 
   return (
     <>
-      <Table.Tr
-        style={{ cursor: 'pointer' }}
-        onClick={() => setExpanded((e) => !e)}
-      >
-        <Table.Td>
-          <ActionIcon variant="subtle" size="xs">
-            {expanded ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
-          </ActionIcon>
-        </Table.Td>
+      <ActionRow label={`Toggle message for ${msg.subject}`} expanded={expanded} onActivate={() => setExpanded(!expanded)}>
         <Table.Td>
           <Text ff="monospace" size="sm">
             {msg.subject}
@@ -84,18 +77,14 @@ function MessageRow({ msg }: { msg: NatsLiveMessage }) {
           </Text>
         </Table.Td>
         <Table.Td>
-          <Text size="sm" style={{ maxWidth: 300, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <Text size="sm" style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {formatPayload(msg)}
           </Text>
         </Table.Td>
         <Table.Td>
-          {headerCount > 0 && (
-            <Badge size="xs" variant="light">
-              {headerCount}
-            </Badge>
-          )}
+          {headerCount || null}
         </Table.Td>
-      </Table.Tr>
+      </ActionRow>
 
       {expanded && (
         <Table.Tr>
@@ -142,20 +131,12 @@ function MessageRow({ msg }: { msg: NatsLiveMessage }) {
   );
 }
 
-function getSubscriptionBadge(status: string): { color: string; label: string } {
-  switch (status) {
-    case 'connecting': return { color: 'blue', label: 'Subscribing' };
-    case 'connected': return { color: 'green', label: 'Connected' };
-    case 'reconnecting': return { color: 'yellow', label: 'Reconnecting' };
-    default: return { color: 'gray', label: 'Disconnected' };
-  }
-}
-
-function getSubscriptionAlertProps(status: string): { color: string; title: string; message: string } {
-  if (status === 'connected') return { color: 'green', title: 'Subscription active', message: 'Waiting for live messages…' };
-  if (status === 'connecting') return { color: 'blue', title: 'Creating subscription', message: 'Opening the live stream…' };
-  return { color: 'yellow', title: 'Subscription reconnecting', message: 'Attempting to restore the live stream…' };
-}
+const subscriptionLabels = {
+  idle: 'Disconnected',
+  connecting: 'Subscribing',
+  connected: 'Connected',
+  reconnecting: 'Reconnecting',
+};
 
 interface LiveMessageViewerProps {
   environmentId: string;
@@ -197,15 +178,12 @@ export function LiveMessageViewer({ environmentId }: LiveMessageViewerProps) {
     unsubscribe();
   };
 
-  const subscriptionBadge = getSubscriptionBadge(subscriptionStatus);
-  const subscriptionAlert = getSubscriptionAlertProps(subscriptionStatus);
-
   return (
     <Stack>
       <Group gap="sm">
         <TextInput
           placeholder="Subject pattern, e.g. orders.>"
-          value={subjectInput}
+          value={activeSubject ?? subjectInput}
           onChange={(e) => {
             setSubjectInput(e.currentTarget.value);
             setSubjectError(undefined);
@@ -222,24 +200,8 @@ export function LiveMessageViewer({ environmentId }: LiveMessageViewerProps) {
         ) : (
           <Button onClick={handleSubscribe}>Subscribe</Button>
         )}
-        <Badge color={subscriptionBadge.color} variant="light">
-          {subscriptionBadge.label}
-        </Badge>
+        <Text size="sm" role="status">{subscriptionLabels[subscriptionStatus]}</Text>
       </Group>
-
-      {activeSubject && (
-        <Alert color={subscriptionAlert.color} title={subscriptionAlert.title}>
-          <Group gap="xs">
-            <Text size="sm">
-              Listening on
-            </Text>
-            <Code>{activeSubject}</Code>
-            <Text size="sm" c="dimmed">
-              {subscriptionAlert.message}
-            </Text>
-          </Group>
-        </Alert>
-      )}
 
       {subjectInput.includes(' ') && !activeSubject && (
         <Alert color="orange" title="Invalid subject">
@@ -290,17 +252,17 @@ export function LiveMessageViewer({ environmentId }: LiveMessageViewerProps) {
 
       {messages.length === 0 ? (
         <EmptyState
-          message={isConnected ? 'Waiting for messages…' : 'Subscribe to a subject to see live messages'}
+          message={isConnected || activeSubject ? 'Waiting for messages…' : 'No subscription'}
         />
       ) : (
-        <Table striped>
+        <ResourceTable minWidth={680}>
           <Table.Thead>
             <Table.Tr>
-              <Table.Th style={{ width: 32 }} />
               <Table.Th>Subject</Table.Th>
-              <Table.Th>Time</Table.Th>
+              <Table.Th w={125}>Time</Table.Th>
               <Table.Th>Payload Preview</Table.Th>
-              <Table.Th>Headers</Table.Th>
+              <Table.Th w={95}>Headers</Table.Th>
+              <Table.Th w={40} aria-label="Details" />
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -308,7 +270,7 @@ export function LiveMessageViewer({ environmentId }: LiveMessageViewerProps) {
               <MessageRow key={`${msg.receivedAt}-${i}`} msg={msg} />
             ))}
           </Table.Tbody>
-        </Table>
+        </ResourceTable>
       )}
     </Stack>
   );

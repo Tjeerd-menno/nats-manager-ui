@@ -54,7 +54,7 @@ describe('ClusterServerList', () => {
     expect(screen.getByText('12.3/s')).toBeInTheDocument();
     expect(screen.getByText('6.7/s')).toBeInTheDocument();
     expect(screen.getByText('45s ago')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Map' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /View relationships for/ })).toBeInTheDocument();
   });
 
   it('passes search text to the server query and shows filtered empty state', async () => {

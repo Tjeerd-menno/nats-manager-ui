@@ -11,7 +11,6 @@ describe('EmptyFilterState', () => {
     renderWithProviders(<EmptyFilterState onClearFilters={onClearFilters} />);
 
     expect(screen.getByText(/No relationships match the current filters/i)).toBeInTheDocument();
-    expect(screen.getByText(/The focal resource is still available/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
 

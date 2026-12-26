@@ -1,10 +1,12 @@
+import { ResourceTable } from '../../../shared/ResourceTable';
+import { LoadingRows } from '../../../shared/LoadingRows';
+import { ActionRow } from '../../../shared/ActionRow';
 import { useState } from 'react';
-import { Table, TextInput, Group, Text, Stack, Badge, Button, ActionIcon } from '@mantine/core';
+import { Table, TextInput, Group, Text, Stack, Button, ActionIcon } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { IconSearch, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useKvBuckets, useDeleteKvBucket } from '../hooks/useKv';
 import { useEnvironmentContext } from '../../environments/EnvironmentContext';
-import { LoadingState } from '../../../shared/LoadingState';
 import { EmptyState } from '../../../shared/EmptyState';
 import { KvBucketForm } from './KvBucketForm';
 import { formatBytes } from '../../../shared/formatting';
@@ -25,15 +27,11 @@ export function KvBucketList({ onSelect }: KvBucketListProps) {
     return <EmptyState message="Select an environment to view KV buckets" />;
   }
 
-  if (isLoading) {
-    return <LoadingState message="Loading buckets..." />;
-  }
-
   const filtered = (data?.items ?? []).filter(
     (bucket) => !search || bucket.bucketName.toLowerCase().includes(search.toLowerCase()),
   );
 
-  if (filtered.length === 0 && !search) {
+  if (!isLoading && filtered.length === 0 && !search) {
     return (
       <Stack>
         <Group>
@@ -50,7 +48,7 @@ export function KvBucketList({ onSelect }: KvBucketListProps) {
   const handleDelete = (bucketName: string) => {
     modals.openConfirmModal({
       title: 'Delete Bucket',
-      children: <Text size="sm">Are you sure you want to delete bucket &quot;{bucketName}&quot;? This action cannot be undone.</Text>,
+      children: <Text size="sm">Delete bucket &quot;{bucketName}&quot;? This action cannot be undone.</Text>,
       labels: { confirm: 'Delete', cancel: 'Cancel' },
       confirmProps: { color: 'red' },
       onConfirm: () => deleteBucket.mutate(bucketName),
@@ -74,7 +72,7 @@ export function KvBucketList({ onSelect }: KvBucketListProps) {
 
       <KvBucketForm opened={formOpened} onClose={() => setFormOpened(false)} />
 
-      <Table striped highlightOnHover>
+      <ResourceTable minWidth={680}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Name</Table.Th>
@@ -82,29 +80,26 @@ export function KvBucketList({ onSelect }: KvBucketListProps) {
             <Table.Th>Size</Table.Th>
             <Table.Th>History</Table.Th>
             <Table.Th>TTL</Table.Th>
-            <Table.Th>Actions</Table.Th>
+            <Table.Th w={92}>Actions</Table.Th>
+            <Table.Th w={40} aria-label="Details" />
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
+          {isLoading && <LoadingRows columns={7} message="Loading buckets..." />}
           {filtered.map((bucket) => (
-            <Table.Tr
-              key={bucket.bucketName}
-              onClick={() => onSelect(bucket.bucketName)}
-              style={{ cursor: 'pointer' }}
-            >
+            <ActionRow key={bucket.bucketName} label={`Open ${bucket.bucketName}`} onActivate={() => onSelect(bucket.bucketName)}>
               <Table.Td>
                 <Text fw={500}>{bucket.bucketName}</Text>
               </Table.Td>
               <Table.Td>{bucket.keyCount}</Table.Td>
               <Table.Td>{formatBytes(bucket.byteCount)}</Table.Td>
-              <Table.Td>
-                <Badge variant="light" size="sm">{bucket.history}</Badge>
-              </Table.Td>
+              <Table.Td>{bucket.history}</Table.Td>
               <Table.Td>
                 {bucket.ttl ? `${bucket.ttl}s` : <Text c="dimmed" size="sm">None</Text>}
               </Table.Td>
               <Table.Td>
                 <ActionIcon
+                  aria-label={`Delete ${bucket.bucketName}`}
                   variant="subtle"
                   color="red"
                   onClick={(e) => { e.stopPropagation(); handleDelete(bucket.bucketName); }}
@@ -112,10 +107,10 @@ export function KvBucketList({ onSelect }: KvBucketListProps) {
                   <IconTrash size={16} />
                 </ActionIcon>
               </Table.Td>
-            </Table.Tr>
+            </ActionRow>
           ))}
         </Table.Tbody>
-      </Table>
+      </ResourceTable>
     </Stack>
   );
 }

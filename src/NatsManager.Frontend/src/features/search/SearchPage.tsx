@@ -1,17 +1,19 @@
-import { useState } from 'react';
+import { IconChevronRight, IconX } from '@tabler/icons-react';
+import { useState, type ReactNode } from 'react';
+import { useRowActivation } from '../../shared/useRowActivation';
 import { useNavigate } from 'react-router-dom';
 import {
   TextInput,
   Text,
   Group,
-  Badge,
   Stack,
   ActionIcon,
   UnstyledButton,
   Popover,
   ScrollArea,
-  Loader,
+  Skeleton,
 } from '@mantine/core';
+import './SearchPage.css';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useSearch, useBookmarks, useDeleteBookmark } from './hooks/useSearch';
 import type { BookmarkDto, SearchResult } from './types';
@@ -58,6 +60,15 @@ function bookmarkToSearchResult(bookmark: BookmarkDto): SearchResult {
   };
 }
 
+function BookmarkRow({ children, onSelect }: { children: ReactNode; onSelect: () => void }) {
+  const activation = useRowActivation(onSelect);
+  return (
+    <UnstyledButton className="bookmark-row" flex={1} p="xs" {...activation}>
+      {children}
+    </UnstyledButton>
+  );
+}
+
 export function GlobalSearch() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
@@ -82,35 +93,32 @@ export function GlobalSearch() {
             setOpened(true);
           }}
           onFocus={() => query.length >= 2 && setOpened(true)}
-          rightSection={isLoading ? <Loader size="xs" /> : undefined}
           size="sm"
           style={{ width: 300 }}
         />
       </Popover.Target>
       <Popover.Dropdown>
         <ScrollArea.Autosize mah={400}>
-          {results && results.length > 0 ? (
+          {isLoading || query !== debouncedQuery ? <BookmarkPlaceholder /> : results && results.length > 0 ? (
             <Stack gap="xs">
               {results.map((r, i) => (
-                <UnstyledButton
+                <BookmarkRow
                   key={`${r.resourceType}-${r.resourceId}-${i}`}
-                  onClick={() => handleSelect(buildNavigationUrl(r))}
-                  p="xs"
-                  style={{ borderRadius: 4 }}
+                  onSelect={() => handleSelect(buildNavigationUrl(r))}
                 >
                   <Group justify="space-between">
                     <div>
                       <Text size="sm" fw={500}>{r.displayName}</Text>
-                      {r.description && <Text size="xs" c="dimmed">{r.description}</Text>}
+                      {r.description && r.description !== r.displayName && <Text size="xs" c="dimmed">{r.description}</Text>}
                     </div>
-                    <Badge size="sm" variant="light">{r.resourceType}</Badge>
+                    <Group gap="xs"><Text size="xs" c="dimmed">{r.resourceType}</Text><IconChevronRight size={14} /></Group>
                   </Group>
-                </UnstyledButton>
+                </BookmarkRow>
               ))}
             </Stack>
           ) : (
             <Text size="sm" c="dimmed" ta="center" py="md">
-              {debouncedQuery.length >= 2 ? 'No bookmarks match' : 'Type to search bookmarks...'}
+              No bookmarks match
             </Text>
           )}
         </ScrollArea.Autosize>
@@ -119,12 +127,22 @@ export function GlobalSearch() {
   );
 }
 
+function BookmarkPlaceholder() {
+  return (
+    <Group gap="xs" role="status" aria-label="Loading bookmarks" h={42} px="xs">
+      <Skeleton height={14} width="50%" />
+      <Skeleton height={14} width="20%" />
+      <Skeleton height={22} width={22} ml="auto" />
+    </Group>
+  );
+}
+
 export function BookmarkList() {
   const navigate = useNavigate();
   const { data: bookmarks, isLoading } = useBookmarks();
   const deleteBookmark = useDeleteBookmark();
 
-  if (isLoading) return <Loader size="sm" />;
+  if (isLoading) return <BookmarkPlaceholder />;
 
   if (!bookmarks || bookmarks.length === 0) {
     return <Text size="sm" c="dimmed">No bookmarks yet</Text>;
@@ -134,20 +152,22 @@ export function BookmarkList() {
     <Stack gap="xs">
       {bookmarks.map((b) => (
         <Group key={b.id} justify="space-between">
-          <UnstyledButton onClick={() => navigate(buildNavigationUrl(bookmarkToSearchResult(b)))}>
+          <BookmarkRow onSelect={() => navigate(buildNavigationUrl(bookmarkToSearchResult(b)))}>
             <Group gap="xs">
               <Text size="sm">{b.displayName}</Text>
-              <Badge size="xs" variant="light">{b.resourceType}</Badge>
+              <Text size="xs" c="dimmed">{b.resourceType}</Text>
+              <IconChevronRight size={14} style={{ marginLeft: 'auto' }} />
             </Group>
-          </UnstyledButton>
+          </BookmarkRow>
           <ActionIcon
             size="sm"
             variant="subtle"
             color="red"
+            aria-label={`Delete bookmark ${b.displayName}`}
             onClick={() => deleteBookmark.mutate(b.id)}
             loading={deleteBookmark.isPending}
           >
-            ✕
+            <IconX size={14} />
           </ActionIcon>
         </Group>
       ))}

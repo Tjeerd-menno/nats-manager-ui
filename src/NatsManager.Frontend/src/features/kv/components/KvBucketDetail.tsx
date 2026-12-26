@@ -1,3 +1,6 @@
+import { LoadingRows } from '../../../shared/LoadingRows';
+import { ResourceTable } from '../../../shared/ResourceTable';
+import { ActionRow } from '../../../shared/ActionRow';
 import { useState } from 'react';
 import { Stack, Title, Group, Text, Table, TextInput, Badge, Card, Grid, Button } from '@mantine/core';
 import { IconSearch, IconPlus } from '@tabler/icons-react';
@@ -21,8 +24,8 @@ export function KvBucketDetail({ bucketName, onKeySelect }: KvBucketDetailProps)
   const { data: bucket, isLoading: bucketLoading } = useKvBucket(selectedEnvironmentId, bucketName);
   const { data: keysData, isLoading: keysLoading } = useKvKeys(selectedEnvironmentId, bucketName, search || undefined);
 
-  if (bucketLoading || keysLoading) {
-    return <LoadingState message="Loading bucket details..." />;
+  if (bucketLoading) {
+    return <LoadingState view="bucket" message="Loading bucket details..." />;
   }
 
   const keys = keysData?.items ?? [];
@@ -62,7 +65,7 @@ export function KvBucketDetail({ bucketName, onKeySelect }: KvBucketDetailProps)
 
       <KvKeyEditor opened={editorOpened} onClose={() => setEditorOpened(false)} bucketName={bucketName} />
 
-      <Table striped highlightOnHover>
+      <ResourceTable minWidth={720}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Key</Table.Th>
@@ -70,24 +73,24 @@ export function KvBucketDetail({ bucketName, onKeySelect }: KvBucketDetailProps)
             <Table.Th>Operation</Table.Th>
             <Table.Th>Size</Table.Th>
             <Table.Th>Updated</Table.Th>
+            <Table.Th w={40} aria-label="Details" />
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
+          {keysLoading && <LoadingRows columns={6} message="Loading keys…" />}
           {keys.map((entry) => (
-            <Table.Tr key={entry.key} onClick={() => onKeySelect(entry.key)} style={{ cursor: 'pointer' }}>
+            <ActionRow key={entry.key} label={`Open ${entry.key}`} onActivate={() => onKeySelect(entry.key)}>
               <Table.Td><Text fw={500}>{entry.key}</Text></Table.Td>
               <Table.Td>{entry.revision}</Table.Td>
               <Table.Td>
-                <Badge variant="light" size="sm" color={entry.operation === 'Put' ? 'green' : entry.operation === 'Del' ? 'red' : 'gray'}>
-                  {entry.operation}
-                </Badge>
+                {entry.operation === 'Put' ? 'Put' : <Badge variant="light" color={entry.operation === 'Del' ? 'red' : 'gray'}>{entry.operation}</Badge>}
               </Table.Td>
               <Table.Td>{formatBytes(entry.size)}</Table.Td>
               <Table.Td><Text size="sm" c="dimmed">{formatDateTime(entry.createdAt)}</Text></Table.Td>
-            </Table.Tr>
+            </ActionRow>
           ))}
         </Table.Tbody>
-      </Table>
+      </ResourceTable>
     </Stack>
   );
 }

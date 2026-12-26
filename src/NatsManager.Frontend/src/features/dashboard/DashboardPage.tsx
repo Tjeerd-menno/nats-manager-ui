@@ -1,9 +1,6 @@
-import { Title, Text, SimpleGrid, Card, Badge, Group, Stack, Alert, ThemeIcon } from '@mantine/core';
+import { Title, Text, SimpleGrid, Card, Badge, Group, Stack, Alert } from '@mantine/core';
 import {
   IconPlugConnected,
-  IconBolt,
-  IconKey,
-  IconMail,
   IconAlertTriangle,
 } from '@tabler/icons-react';
 import { useDashboard } from './hooks/useDashboard';
@@ -28,7 +25,7 @@ export default function DashboardPage() {
   }
 
   if (isLoading) {
-    return <LoadingState message="Loading dashboard…" />;
+    return <LoadingState view="dashboard" message="Loading dashboard…" />;
   }
 
   if (error || !data) {
@@ -49,57 +46,37 @@ export default function DashboardPage() {
     <Stack>
       <Title order={2}>Dashboard</Title>
 
-      <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
-        <Card shadow="sm" padding="lg" radius="md" withBorder>
-          <Group justify="space-between" mb="xs">
+      <Card withBorder mih={118}>
+        <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
+          <div>
             <Text size="sm" c="dimmed" fw={500}>Connection Status</Text>
-            <ThemeIcon variant="light" color={connectionStatus === 'Available' ? 'green' : 'red'} size="md" radius="md">
-              <IconPlugConnected size={16} />
-            </ThemeIcon>
-          </Group>
-          <Badge color={connectionStatus === 'Available' ? 'green' : 'red'} size="lg" variant="light">
-            {connectionStatus}
-          </Badge>
-        </Card>
+            {connectionStatus === 'Available' ? <Text fw={500}>{connectionStatus}</Text> : <Badge color="red">{connectionStatus}</Badge>}
+          </div>
 
-        <Card shadow="sm" padding="lg" radius="md" withBorder>
-          <Group justify="space-between" mb="xs">
-            <Text size="sm" c="dimmed" fw={500}>JetStream Streams</Text>
-            <ThemeIcon variant="light" color="violet" size="md" radius="md">
-              <IconBolt size={16} />
-            </ThemeIcon>
-          </Group>
-          <Text size="xl" fw={700}>{jetStream.streamCount}</Text>
-          <Group gap="xs" mt="xs">
-            <Text size="sm" c="dimmed">{jetStream.consumerCount} consumers</Text>
-            {jetStream.unhealthyConsumers > 0 && (
-              <Badge color="red" size="sm" variant="light">{jetStream.unhealthyConsumers} unhealthy</Badge>
-            )}
-          </Group>
-        </Card>
+          <div>
+            <Text size="sm" c="dimmed" fw={500}>Streams</Text>
+            <Text size="xl" fw={700}>{jetStream.streamCount}</Text>
+            <Group gap="xs" mt="xs">
+              <Text size="sm" c="dimmed">{jetStream.consumerCount} consumers</Text>
+              {jetStream.unhealthyConsumers > 0 && (
+                <Badge color="red" size="sm" variant="light">{jetStream.unhealthyConsumers} unhealthy</Badge>
+              )}
+            </Group>
+          </div>
 
-        <Card shadow="sm" padding="lg" radius="md" withBorder>
-          <Group justify="space-between" mb="xs">
-            <Text size="sm" c="dimmed" fw={500}>Key-Value Buckets</Text>
-            <ThemeIcon variant="light" color="teal" size="md" radius="md">
-              <IconKey size={16} />
-            </ThemeIcon>
-          </Group>
-          <Text size="xl" fw={700}>{data.keyValue.bucketCount}</Text>
-          <Text size="sm" c="dimmed" mt="xs">{data.keyValue.totalKeys} total keys</Text>
-        </Card>
+          <div>
+            <Text size="sm" c="dimmed" fw={500}>KV Buckets</Text>
+            <Text size="xl" fw={700}>{data.keyValue.bucketCount}</Text>
+            <Text size="sm" c="dimmed" mt="xs">{data.keyValue.totalKeys} total keys</Text>
+          </div>
 
-        <Card shadow="sm" padding="lg" radius="md" withBorder>
-          <Group justify="space-between" mb="xs">
+          <div>
             <Text size="sm" c="dimmed" fw={500}>Total Messages</Text>
-            <ThemeIcon variant="light" color="blue" size="md" radius="md">
-              <IconMail size={16} />
-            </ThemeIcon>
-          </Group>
-          <Text size="xl" fw={700}>{jetStream.totalMessages.toLocaleString()}</Text>
-          <Text size="sm" c="dimmed" mt="xs">{(jetStream.totalBytes / 1024 / 1024).toFixed(1)} MB</Text>
-        </Card>
-      </SimpleGrid>
+            <Text size="xl" fw={700}>{jetStream.totalMessages.toLocaleString()}</Text>
+            <Text size="sm" c="dimmed" mt="xs">{(jetStream.totalBytes / 1024 / 1024).toFixed(1)} MB</Text>
+          </div>
+        </SimpleGrid>
+      </Card>
 
       {data.alerts.length > 0 && (
         <Stack gap="xs">

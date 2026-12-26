@@ -47,7 +47,7 @@ describe('ConsumerForm', () => {
     renderWithProviders(<ConsumerForm {...defaultProps} />);
 
     await user.type(screen.getByPlaceholderText('my-consumer'), 'consumer#bad');
-    await user.type(screen.getByPlaceholderText('Optional subject filter'), 'orders with spaces');
+    await user.type(screen.getByLabelText('Filter Subject'), 'orders with spaces');
     await user.click(screen.getByRole('button', { name: 'Create' }));
 
     expect(await screen.findByText('Consumer name can only contain letters, numbers, dots, hyphens, and underscores')).toBeInTheDocument();

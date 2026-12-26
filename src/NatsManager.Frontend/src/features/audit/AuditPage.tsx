@@ -1,5 +1,7 @@
+import { ResourceTable } from '../../shared/ResourceTable';
+import { LoadingRows } from '../../shared/LoadingRows';
 import { useState } from 'react';
-import { Title, Table, Badge, Stack, Group, Select, Pagination, Text, Loader, Center, Code } from '@mantine/core';
+import { Title, Table, Badge, Stack, Group, Select, Pagination, Text, Center, Code } from '@mantine/core';
 import { useAuditEvents } from './hooks/useAudit';
 import { formatDateTime } from '../../shared/formatting';
 
@@ -27,42 +29,37 @@ export default function AuditPage() {
         <Select placeholder="Resource type" data={RESOURCE_TYPES} value={resourceType} onChange={setResourceType} clearable style={{ width: 200 }} />
       </Group>
 
-      {isLoading ? (
-        <Center h={200}><Loader /></Center>
-      ) : (
-        <>
-          <Table striped highlightOnHover>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Timestamp</Table.Th>
-                <Table.Th>Actor</Table.Th>
-                <Table.Th>Action</Table.Th>
-                <Table.Th>Resource</Table.Th>
-                <Table.Th>Target</Table.Th>
-                <Table.Th>Outcome</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {data?.items.map((event) => (
-                <Table.Tr key={event.id}>
-                  <Table.Td><Text size="sm">{formatDateTime(event.timestamp)}</Text></Table.Td>
-                  <Table.Td>{event.actorName}</Table.Td>
-                  <Table.Td><Badge size="sm" variant="light">{event.actionType}</Badge></Table.Td>
-                  <Table.Td><Badge size="sm" variant="outline">{event.resourceType}</Badge></Table.Td>
-                  <Table.Td><Code>{event.resourceName}</Code></Table.Td>
-                  <Table.Td><Badge size="sm" color={event.outcome === 'Success' ? 'green' : event.outcome === 'Failure' ? 'red' : 'yellow'}>{event.outcome}</Badge></Table.Td>
-                </Table.Tr>
-              ))}
-              {data?.items.length === 0 && <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" ta="center">No audit events found</Text></Table.Td></Table.Tr>}
-            </Table.Tbody>
-          </Table>
+      <ResourceTable minWidth={840}>
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Timestamp</Table.Th>
+            <Table.Th>Actor</Table.Th>
+            <Table.Th>Action</Table.Th>
+            <Table.Th>Resource</Table.Th>
+            <Table.Th>Target</Table.Th>
+            <Table.Th>Outcome</Table.Th>
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {isLoading && <LoadingRows columns={6} />}
+          {data?.items.map((event) => (
+            <Table.Tr key={event.id}>
+              <Table.Td><Text size="sm">{formatDateTime(event.timestamp)}</Text></Table.Td>
+              <Table.Td>{event.actorName}</Table.Td>
+              <Table.Td>{event.actionType}</Table.Td>
+              <Table.Td>{event.resourceType}</Table.Td>
+              <Table.Td><Code>{event.resourceName}</Code></Table.Td>
+              <Table.Td>{event.outcome === 'Success' ? event.outcome : <Badge size="sm" color={event.outcome === 'Failure' ? 'red' : 'yellow'}>{event.outcome}</Badge>}</Table.Td>
+            </Table.Tr>
+          ))}
+          {data?.items.length === 0 && <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" ta="center">No audit events found</Text></Table.Td></Table.Tr>}
+        </Table.Tbody>
+      </ResourceTable>
 
-          {data && data.totalCount > data.pageSize && (
-            <Center>
-              <Pagination total={Math.ceil(data.totalCount / data.pageSize)} value={page} onChange={setPage} />
-            </Center>
-          )}
-        </>
+      {data && data.totalCount > data.pageSize && (
+        <Center>
+          <Pagination total={Math.ceil(data.totalCount / data.pageSize)} value={page} onChange={setPage} />
+        </Center>
       )}
     </Stack>
   );

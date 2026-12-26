@@ -14,6 +14,8 @@ const statusConfig = {
 
 export function MonitoringStatusBadge({ status }: Props) {
   const config = statusConfig[status];
+  if (status === 'connected') return <span>{config.label}</span>;
+
   return (
     <Group gap="xs">
       <Badge color={config.color} variant="light">

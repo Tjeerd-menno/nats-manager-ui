@@ -4,7 +4,7 @@ import { ClusterOverviewCard } from './ClusterOverviewCard';
 import type { ClusterObservation } from '../types';
 
 describe('ClusterOverviewCard', () => {
-  it('renders cluster summary metrics and status badges', () => {
+  it('renders cluster summary metrics and status', () => {
     const observation = clusterObservation({
       status: 'Healthy',
       freshness: 'Live',
@@ -21,7 +21,7 @@ describe('ClusterOverviewCard', () => {
     expect(screen.getByText('Cluster Overview')).toBeInTheDocument();
     expect(screen.getByText('Healthy')).toBeInTheDocument();
     expect(screen.getByText('Live')).toBeInTheDocument();
-    expect(screen.getByText('Observed')).toBeInTheDocument();
+    expect(screen.getByText(/Last observed:/)).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
     expect(screen.getByText('Enabled')).toBeInTheDocument();

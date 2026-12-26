@@ -69,7 +69,7 @@ describe('ObjectStorePage', () => {
     } as unknown as ReturnType<typeof useObjectBuckets>);
 
     const { container } = renderWithProviders(<ObjectStorePage />);
-    expect(container.querySelector('.mantine-Loader-root')).toBeInTheDocument();
+    expect(container.querySelector('.mantine-Skeleton-root')).toBeInTheDocument();
   });
 
   it('renders bucket list with data', () => {

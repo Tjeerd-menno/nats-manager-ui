@@ -5,9 +5,11 @@ interface ConsumerHealthBadgeProps {
 }
 
 export function ConsumerHealthBadge({ isHealthy }: ConsumerHealthBadgeProps) {
+  if (isHealthy) return <span>Healthy</span>;
+
   return (
-    <Badge color={isHealthy ? 'green' : 'red'} variant="filled" size="sm">
-      {isHealthy ? 'Healthy' : 'Unhealthy'}
+    <Badge color="red" variant="filled" size="sm">
+      Unhealthy
     </Badge>
   );
 }

@@ -1,7 +1,5 @@
 import { Card, Stack, Group, Text, Badge, SimpleGrid, Divider } from '@mantine/core';
 import { IconServer, IconActivity, IconPlugConnected } from '@tabler/icons-react';
-import { DataFreshnessIndicator } from '../../../../shared/DataFreshnessIndicator';
-import { DataSourceBadge } from '../../../../shared/DataSourceBadge';
 import { ClusterFreshnessBadge } from './ClusterFreshnessBadge';
 import type { ClusterObservation, ClusterStatus } from '../types';
 
@@ -16,16 +14,6 @@ const clusterStatusConfig: Record<ClusterStatus, { color: string; label: string 
   Unknown: { color: 'gray', label: 'Unknown' },
 };
 
-function freshnessToIndicator(freshness: ClusterObservation['freshness']): 'live' | 'recent' | 'stale' {
-  switch (freshness) {
-    case 'Live': return 'live';
-    case 'Stale':
-    case 'Partial':
-      return 'stale';
-    default: return 'stale';
-  }
-}
-
 function formatRate(value: number | null): string {
   if (value === null) return '—';
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M/s`;
@@ -39,21 +27,14 @@ export function ClusterOverviewCard({ observation }: ClusterOverviewCardProps) {
   return (
     <Card shadow="sm" padding="lg" radius="md" withBorder>
       <Stack gap="md">
-        <Group justify="space-between" wrap="nowrap">
+        <Group justify="space-between">
           <Group gap="xs">
             <IconActivity size={20} stroke={1.5} />
             <Text fw={600} size="lg">Cluster Overview</Text>
           </Group>
           <Group gap="xs">
-            <Badge color={statusConfig.color} variant="light">
-              {statusConfig.label}
-            </Badge>
+            {observation.status === 'Healthy' ? <span>{statusConfig.label}</span> : <Badge color={statusConfig.color} variant="light">{statusConfig.label}</Badge>}
             <ClusterFreshnessBadge freshness={observation.freshness} />
-            <DataFreshnessIndicator
-              freshness={freshnessToIndicator(observation.freshness)}
-              timestamp={observation.observedAt}
-            />
-            <DataSourceBadge source="observed" />
           </Group>
         </Group>
 
@@ -84,13 +65,7 @@ export function ClusterOverviewCard({ observation }: ClusterOverviewCardProps) {
             {observation.jetStreamAvailable === null ? (
               <Badge color="gray" variant="light" size="sm">Unknown</Badge>
             ) : (
-              <Badge
-                color={observation.jetStreamAvailable ? 'green' : 'gray'}
-                variant="light"
-                size="sm"
-              >
-                {observation.jetStreamAvailable ? 'Enabled' : 'Disabled'}
-              </Badge>
+              <Text>{observation.jetStreamAvailable ? 'Enabled' : 'Disabled'}</Text>
             )}
           </Stack>
 

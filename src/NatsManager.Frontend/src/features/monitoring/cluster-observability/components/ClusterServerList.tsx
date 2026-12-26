@@ -1,9 +1,12 @@
+import { ResourceTable } from '../../../../shared/ResourceTable';
+import { LoadingRows } from '../../../../shared/LoadingRows';
+import { ActionRow } from '../../../../shared/ActionRow';
 import { useState } from 'react';
-import { Table, Badge, Text, TextInput, Stack, LoadingOverlay, Box } from '@mantine/core';
+import { Table, Badge, Text, TextInput, Stack, Box } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
 import type { ServerStatus } from '../types';
 import { useClusterServers } from '../hooks/useClusterServers';
-import { OpenRelationshipMapButton } from '../../../relationships/components/OpenRelationshipMapButton';
+import { useNavigate } from 'react-router-dom';
 
 function statusColor(s: ServerStatus): string {
   switch (s) {
@@ -44,19 +47,25 @@ interface ClusterServerListProps {
 }
 
 export function ClusterServerList({ envId }: ClusterServerListProps) {
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const { servers, isLoading } = useClusterServers(envId, { search });
 
   const rows = servers.map(s => (
-    <Table.Tr key={s.serverId}>
+    <ActionRow
+      key={s.serverId}
+      label={`View relationships for ${s.serverName ?? s.serverId}`}
+      onActivate={() => {
+        const params = new URLSearchParams({ resourceType: 'Server', resourceId: s.serverId });
+        navigate(`/environments/${envId}/relationships?${params}`);
+      }}
+    >
       <Table.Td>
-        <Badge color={statusColor(s.status)} variant="light">
-          {s.status}
-        </Badge>
+        {s.status === 'Healthy' ? <span>{s.status}</span> : <Badge color={statusColor(s.status)} variant="light">{s.status}</Badge>}
       </Table.Td>
       <Table.Td>
         <Text size="sm" fw={500}>{s.serverName ?? s.serverId}</Text>
-        {s.serverName && (
+        {s.serverName && s.serverName !== s.serverId && (
           <Text size="xs" c="dimmed">{s.serverId}</Text>
         )}
       </Table.Td>
@@ -67,15 +76,7 @@ export function ClusterServerList({ envId }: ClusterServerListProps) {
       <Table.Td>{formatRate(s.inMsgsPerSecond)}</Table.Td>
       <Table.Td>{formatRate(s.outMsgsPerSecond)}</Table.Td>
       <Table.Td>{formatDate(s.lastObservedAt)}</Table.Td>
-      <Table.Td>
-        <OpenRelationshipMapButton
-          environmentId={envId}
-          resourceId={s.serverId}
-          resourceType="Server"
-          label="Map"
-        />
-      </Table.Td>
-    </Table.Tr>
+    </ActionRow>
   ));
 
   return (
@@ -85,20 +86,19 @@ export function ClusterServerList({ envId }: ClusterServerListProps) {
         leftSection={<IconSearch size={14} />}
         value={search}
         onChange={e => setSearch(e.currentTarget.value)}
-        w={320}
+        w="100%" maw={320}
       />
       <Box pos="relative">
-        <LoadingOverlay visible={isLoading} />
         {!isLoading && servers.length === 0 ? (
           <Text c="dimmed" ta="center" py="xl">
             {search ? 'No servers match your search.' : 'No servers available.'}
           </Text>
         ) : (
-          <Table striped highlightOnHover withTableBorder withColumnBorders>
+          <ResourceTable minWidth={1170} borders>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>Status</Table.Th>
-                <Table.Th>Name / ID</Table.Th>
+                <Table.Th w={185}>Name / ID</Table.Th>
                 <Table.Th>Version</Table.Th>
                 <Table.Th>Connections</Table.Th>
                 <Table.Th>Slow Consumers</Table.Th>
@@ -106,11 +106,14 @@ export function ClusterServerList({ envId }: ClusterServerListProps) {
                 <Table.Th>In Msgs/s</Table.Th>
                 <Table.Th>Out Msgs/s</Table.Th>
                 <Table.Th>Last Observed</Table.Th>
-                <Table.Th>Relationships</Table.Th>
+                <Table.Th aria-label="Relationships" w={40} />
               </Table.Tr>
             </Table.Thead>
-            <Table.Tbody>{rows}</Table.Tbody>
-          </Table>
+            <Table.Tbody>
+              {isLoading && <LoadingRows columns={10} secondaryColumn={1} />}
+              {rows}
+            </Table.Tbody>
+          </ResourceTable>
         )}
       </Box>
     </Stack>

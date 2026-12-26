@@ -1,5 +1,9 @@
+import { ResourceTable } from '../../shared/ResourceTable';
+import { LoadingState } from '../../shared/LoadingState';
+import { LoadingRows } from '../../shared/LoadingRows';
+import { ActionRow } from '../../shared/ActionRow';
 import { useState } from 'react';
-import { Title, Text, Table, Badge, Card, Stack, Group, Button, TextInput, Modal, Textarea, Loader, Center, Code } from '@mantine/core';
+import { Title, Text, Table, Badge, Card, Stack, Group, Button, TextInput, Modal, Textarea, Code } from '@mantine/core';
 import { useServices, useService, useTestService } from './hooks/useServices';
 import { useEnvironmentContext } from '../environments/EnvironmentContext';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -30,12 +34,10 @@ function ServiceList({ environmentId }: { environmentId: string | null }) {
     );
   }
 
-  if (isLoading) return <Center h={200}><Loader /></Center>;
-
   return (
     <Stack>
       <Title order={2}>Services</Title>
-      <Table striped highlightOnHover>
+      <ResourceTable minWidth={780}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Name</Table.Th>
@@ -44,28 +46,30 @@ function ServiceList({ environmentId }: { environmentId: string | null }) {
             <Table.Th>Endpoints</Table.Th>
             <Table.Th>Requests</Table.Th>
             <Table.Th>Errors</Table.Th>
+            <Table.Th w={40} aria-label="Details" />
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
+          {isLoading && <LoadingRows columns={7} />}
           {services?.map((svc) => (
-            <Table.Tr key={svc.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`/services/${svc.name}`)}>
+            <ActionRow key={svc.id} label={`Open ${svc.name}`} onActivate={() => navigate(`/services/${svc.name}`)}>
               <Table.Td>{svc.name}</Table.Td>
               <Table.Td><Code>{svc.id}</Code></Table.Td>
-              <Table.Td><Badge size="sm">{svc.version}</Badge></Table.Td>
+              <Table.Td>{svc.version}</Table.Td>
               <Table.Td>{svc.endpoints.length}</Table.Td>
               <Table.Td>{svc.stats?.numRequests ?? '—'}</Table.Td>
               <Table.Td>
                 {svc.stats
-                  ? <Badge color={svc.stats.numErrors > 0 ? 'red' : 'green'}>{svc.stats.numErrors}</Badge>
+                  ? (svc.stats.numErrors > 0 ? <Badge color="red">{svc.stats.numErrors}</Badge> : 0)
                   : '—'}
               </Table.Td>
-            </Table.Tr>
+            </ActionRow>
           ))}
           {services?.length === 0 && (
-            <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" ta="center">No services discovered</Text></Table.Td></Table.Tr>
+            <Table.Tr><Table.Td colSpan={7}><Text c="dimmed" ta="center">No services discovered</Text></Table.Td></Table.Tr>
           )}
         </Table.Tbody>
-      </Table>
+      </ResourceTable>
     </Stack>
   );
 }
@@ -78,7 +82,7 @@ function ServiceDetail({ environmentId, serviceName }: { environmentId: string |
   const [testPayload, setTestPayload] = useState('');
   const subjectError = testSubject.length > 0 ? validateNatsSubject(testSubject, 'Subject') : null;
 
-  if (isLoading) return <Center h={200}><Loader /></Center>;
+  if (isLoading) return <LoadingState view="service" />;
 
   if (!service) {
     return <Text c="red">Service not found</Text>;
@@ -111,7 +115,7 @@ function ServiceDetail({ environmentId, serviceName }: { environmentId: string |
         <Group>
           <div>
             <Text size="sm" c="dimmed">Version</Text>
-            <Badge>{service.version}</Badge>
+            <span>{service.version}</span>
           </div>
           <div>
             <Text size="sm" c="dimmed">Total Requests</Text>

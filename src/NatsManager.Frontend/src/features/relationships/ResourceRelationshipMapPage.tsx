@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { useSearchParams, useParams } from 'react-router-dom';
-import { Stack, Title, Grid, Alert, Text, Badge, Group } from '@mantine/core';
+import { Stack, Title, Grid, Alert, Text, Group } from '@mantine/core';
 import { IconShare2, IconAlertTriangle } from '@tabler/icons-react';
 import { useResourceRelationshipMap } from './hooks/useResourceRelationshipMap';
 import { RelationshipFlow } from './RelationshipFlow';
@@ -138,7 +138,7 @@ export default function ResourceRelationshipMapPage() {
           </Group>
         </Title>
         <EmptyState
-          message="Select a resource to view its relationship map. Use the 'View Relationships' button on any resource detail page."
+          message="Select View Relationships on a resource detail page."
           icon={IconShare2}
         />
       </Stack>
@@ -146,7 +146,7 @@ export default function ResourceRelationshipMapPage() {
   }
 
   if (isLoading) {
-    return <LoadingState message="Building relationship map…" />;
+    return <LoadingState view="relationships" message="Building relationship map…" />;
   }
 
   if (isError) {
@@ -184,7 +184,7 @@ export default function ResourceRelationshipMapPage() {
           </Group>
         </Title>
         <Group gap="xs">
-          <Badge color="blue">{data.focalResource.resourceType}</Badge>
+          <Text size="sm">{data.focalResource.resourceType}</Text>
           <Text fw={600}>{data.focalResource.displayName}</Text>
           <Text size="xs" c="dimmed">
             {data.nodes.length} node(s) · {data.edges.length} edge(s)

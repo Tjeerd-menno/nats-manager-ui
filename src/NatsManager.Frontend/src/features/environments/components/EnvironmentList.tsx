@@ -1,3 +1,6 @@
+import { ResourceTable } from '../../../shared/ResourceTable';
+import { LoadingRows } from '../../../shared/LoadingRows';
+import { ActionRow } from '../../../shared/ActionRow';
 import { useState } from 'react';
 import {
   Table,
@@ -14,7 +17,6 @@ import {
 import { IconSearch, IconPlus, IconDotsVertical, IconTrash, IconEdit, IconPlugConnected, IconPlayerPlay, IconPlayerPause } from '@tabler/icons-react';
 import { useEnvironments, useDeleteEnvironment, useTestConnection, useEnableDisableEnvironment } from '../hooks/useEnvironments';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
-import { LoadingState } from '../../../shared/LoadingState';
 import { EmptyState } from '../../../shared/EmptyState';
 import type { EnvironmentListItem } from '../types';
 
@@ -34,14 +36,10 @@ export function EnvironmentList({ onEdit, onCreate, onSelect }: EnvironmentListP
   const testMutation = useTestConnection();
   const enableDisableMutation = useEnableDisableEnvironment();
 
-  if (isLoading) {
-    return <LoadingState message="Loading environments..." />;
-  }
-
   const environments = data?.data.items ?? [];
   const totalPages = data?.data.totalPages ?? 1;
 
-  if (environments.length === 0 && !search) {
+  if (!isLoading && environments.length === 0 && !search) {
     return (
       <EmptyState
         message="No environments registered yet"
@@ -68,20 +66,22 @@ export function EnvironmentList({ onEdit, onCreate, onSelect }: EnvironmentListP
         </Button>
       </Group>
 
-      <Table striped highlightOnHover>
+      <ResourceTable minWidth={850}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Name</Table.Th>
             <Table.Th>Description</Table.Th>
             <Table.Th>Status</Table.Th>
             <Table.Th>Type</Table.Th>
-            <Table.Th>Last Contact</Table.Th>
-            <Table.Th>Actions</Table.Th>
+            <Table.Th w={210}>Last Contact</Table.Th>
+            <Table.Th w={92}>Actions</Table.Th>
+            <Table.Th w={40} aria-label="Details" />
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
+          {isLoading && <LoadingRows columns={7} message="Loading environments..." />}
           {environments.map((env) => (
-            <Table.Tr key={env.id} style={{ cursor: 'pointer' }} onClick={() => onSelect(env)}>
+            <ActionRow key={env.id} label={`Open ${env.name}`} onActivate={() => onSelect(env)}>
               <Table.Td>
                 <Text fw={500}>{env.name}</Text>
               </Table.Td>
@@ -104,10 +104,10 @@ export function EnvironmentList({ onEdit, onCreate, onSelect }: EnvironmentListP
                     : 'Never'}
                 </Text>
               </Table.Td>
-              <Table.Td onClick={(e) => e.stopPropagation()}>
+              <Table.Td>
                 <Menu position="bottom-end" withArrow>
                   <Menu.Target>
-                    <ActionIcon variant="subtle">
+                    <ActionIcon variant="subtle" aria-label={`Actions for ${env.name}`}>
                       <IconDotsVertical size={16} />
                     </ActionIcon>
                   </Menu.Target>
@@ -141,10 +141,10 @@ export function EnvironmentList({ onEdit, onCreate, onSelect }: EnvironmentListP
                   </Menu.Dropdown>
                 </Menu>
               </Table.Td>
-            </Table.Tr>
+            </ActionRow>
           ))}
         </Table.Tbody>
-      </Table>
+      </ResourceTable>
 
       {totalPages > 1 && (
         <Group justify="center">

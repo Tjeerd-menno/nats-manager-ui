@@ -48,7 +48,7 @@ describe('DashboardPage', () => {
     } as unknown as ReturnType<typeof useDashboard>);
 
     const { container } = renderWithProviders(<DashboardPage />);
-    expect(container.querySelector('.mantine-Loader-root')).toBeInTheDocument();
+    expect(container.querySelector('.mantine-Skeleton-root')).toBeInTheDocument();
     expect(screen.getByText('Loading dashboard…')).toBeInTheDocument();
   });
 

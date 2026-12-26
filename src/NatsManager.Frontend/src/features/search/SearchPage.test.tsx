@@ -89,7 +89,7 @@ describe('BookmarkList', () => {
     navigate.mockReset();
   });
 
-  it('shows a loader while bookmarks are loading', () => {
+  it('shows a skeleton while bookmarks are loading', () => {
     mockUseBookmarks.mockReturnValue({
       data: undefined,
       isLoading: true,
@@ -97,7 +97,7 @@ describe('BookmarkList', () => {
 
     const { container } = renderWithProviders(<BookmarkList />);
 
-    expect(container.querySelector('.mantine-Loader-root')).toBeInTheDocument();
+    expect(container.querySelector('.mantine-Skeleton-root')).toBeInTheDocument();
   });
 
   it('shows an empty state when no bookmarks exist', () => {
@@ -136,8 +136,8 @@ describe('BookmarkList', () => {
 
     renderWithProviders(<BookmarkList />);
 
-    await user.click(screen.getByRole('button', { name: /customer 42/i }));
-    await user.click(screen.getByRole('button', { name: '✕' }));
+    await user.click(screen.getByRole('button', { name: /^customer 42/i }));
+    await user.click(screen.getByRole('button', { name: 'Delete bookmark Customer 42' }));
 
     expect(navigate).toHaveBeenCalledWith('/kv/buckets/orders-bucket/keys/customer%2F42');
     expect(deleteBookmark).toHaveBeenCalledWith('bookmark-1');

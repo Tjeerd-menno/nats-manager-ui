@@ -29,7 +29,7 @@ describe('UsersPage', () => {
     } as ReturnType<typeof useUsers>);
 
     const { container } = renderWithProviders(<UsersPage />);
-    expect(container.querySelector('.mantine-Loader-root')).toBeInTheDocument();
+    expect(container.querySelector('.mantine-Skeleton-root')).toBeInTheDocument();
   });
 
   it('renders user list with data', () => {

@@ -30,7 +30,7 @@ export default function MonitoringPage() {
   }
 
   if (connectionStatus === 'connecting' && snapshots.length === 0) {
-    return <LoadingState message="Connecting to monitoring…" />;
+    return <LoadingState view="monitoring" message="Connecting to monitoring…" />;
   }
 
   if (isNotConfigured) {
@@ -55,9 +55,7 @@ export default function MonitoringPage() {
         <Title order={2}>Monitoring</Title>
         <Group>
           {healthBadge && (
-            <Badge color={healthBadge.color} variant="light">
-              Health: {healthBadge.label}
-            </Badge>
+            latestSnapshot?.healthStatus === 'Ok' ? <span>Health: {healthBadge.label}</span> : <Badge color={healthBadge.color} variant="light">Health: {healthBadge.label}</Badge>
           )}
           <MonitoringStatusBadge status={connectionStatus} />
           {latestSnapshot && (

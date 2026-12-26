@@ -61,7 +61,7 @@ describe('ServicesPage', () => {
     } as unknown as ReturnType<typeof useServices>);
 
     const { container } = renderWithProviders(<ServicesPage />);
-    expect(container.querySelector('.mantine-Loader-root')).toBeInTheDocument();
+    expect(container.querySelector('.mantine-Skeleton-root')).toBeInTheDocument();
   });
 
   it('renders service list with data', () => {

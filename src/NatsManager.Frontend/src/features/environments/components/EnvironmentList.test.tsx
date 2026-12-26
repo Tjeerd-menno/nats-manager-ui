@@ -42,6 +42,9 @@ describe('EnvironmentList', () => {
 
     renderWithProviders(<EnvironmentList {...defaultProps} />);
     expect(screen.getByText('Loading environments...')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search environments...')).toBeEnabled();
+    expect(screen.getAllByRole('columnheader')).toHaveLength(7);
+    expect(screen.getAllByRole('cell')).toHaveLength(35);
   });
 
   it('shows empty state when no environments exist', () => {
