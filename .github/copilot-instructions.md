@@ -28,6 +28,13 @@ specs/                           # Feature specifications (plain documentation)
 
 ## Commands
 
+### Check everything before pushing
+```bash
+python3 .github/scripts/verify.py                      # every pull request gate except dotnet format
+python3 .github/scripts/verify.py --skip-integration   # without the tests that need a container runtime
+```
+Use this instead of running the test projects one after another: it builds once and runs the rest side by side. While you work on one area, run only that area's command below.
+
 ### Frontend
 ```bash
 cd src/NatsManager.Frontend
