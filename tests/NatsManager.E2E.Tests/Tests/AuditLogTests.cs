@@ -6,6 +6,7 @@ namespace NatsManager.E2E.Tests.Tests;
 /// <summary>
 /// E2E tests for the Audit Log page.
 /// </summary>
+[Collection(SerialCollection.Name)]
 public sealed class AuditLogTests(AppHostFixture fixture) : E2ETestBase(fixture)
 {
     [Fact]
