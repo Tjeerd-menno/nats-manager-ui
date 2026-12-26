@@ -37,14 +37,15 @@ jobs:
           tar -xzf actionlint.tar.gz actionlint
           ./actionlint -color -shellcheck= -pyflakes=
 
-  validate:
+  # The jobs below used to be one serial job. They do not depend on each other, so they run side
+  # by side, and "validate" at the end reports the single required check for all of them.
+  frontend:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     env:
       DOTNET_NOLOGO: true
       CI: true
-
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,6 +54,82 @@ jobs:
 
       - name: Check agent guidance for stale paths and versions
         run: python3 .github/scripts/check-agent-guidance.py
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/NatsManager.Frontend/package-lock.json
+
+      # Node 22 bundles npm 10, which rejects the lockfiles Dependabot writes with a newer npm.
+      - name: Install npm 12
+        run: npm install --global --ignore-scripts npm@12.2.3
+
+      - name: Install frontend dependencies
+        working-directory: src/NatsManager.Frontend
+        run: npm ci --ignore-scripts
+
+      # Lint and format are listed as contribution gates in the README; they are enforced
+      # here so the documented gate and the enforced gate are the same thing.
+      - name: Lint frontend
+        working-directory: src/NatsManager.Frontend
+        run: npm run lint
+
+      # Type-checks src and the test files (tsconfig.test.json), then bundles.
+      - name: Build frontend
+        working-directory: src/NatsManager.Frontend
+        run: npm run build
+
+      - name: Run frontend tests
+        working-directory: src/NatsManager.Frontend
+        run: npm test
+
+  dotnet-format:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_NOLOGO: true
+      CI: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore .NET dependencies
+        run: dotnet restore NatsManager.slnx
+
+      # Formatting only. The third `dotnet format` pass, `analyzers`, is deliberately not
+      # part of this gate: it auto-applies fixes for any analyzer diagnostic at warning
+      # level, which currently means rewriting ~125 test call sites for xUnit1051. That
+      # rule is intentionally visible rather than silenced (see the xUnit1051 notes in
+      # tests/NatsManager.Web.Tests/NatsManager.Web.Tests.csproj),
+      # and migrating those call sites is its own change — not something a formatting gate
+      # should block on.
+      - name: Verify .NET formatting
+        run: |
+          dotnet format whitespace NatsManager.slnx --verify-no-changes
+          dotnet format style NatsManager.slnx --verify-no-changes
+
+  dotnet-tests:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DOTNET_NOLOGO: true
+      CI: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -77,45 +154,38 @@ jobs:
         working-directory: src/NatsManager.Frontend
         run: npm ci --ignore-scripts
 
-      # Lint and format are listed as contribution gates in the README; they are enforced
-      # here so the documented gate and the enforced gate are the same thing.
-      - name: Lint frontend
-        working-directory: src/NatsManager.Frontend
-        run: npm run lint
-
-      # Type-checks src and the test files (tsconfig.test.json), then bundles.
-      - name: Build frontend
-        working-directory: src/NatsManager.Frontend
-        run: npm run build
-
-      - name: Run frontend tests
-        working-directory: src/NatsManager.Frontend
-        run: npm test
-
-      # Formatting only. The third `dotnet format` pass, `analyzers`, is deliberately not
-      # part of this gate: it auto-applies fixes for any analyzer diagnostic at warning
-      # level, which currently means rewriting ~125 test call sites for xUnit1051. That
-      # rule is intentionally visible rather than silenced (see the xUnit1051 notes in
-      # tests/NatsManager.Web.Tests/NatsManager.Web.Tests.csproj),
-      # and migrating those call sites is its own change — not something a formatting gate
-      # should block on.
-      - name: Verify .NET formatting
-        run: |
-          dotnet format whitespace NatsManager.slnx --verify-no-changes
-          dotnet format style NatsManager.slnx --verify-no-changes
-
       - name: Build .NET solution
         run: dotnet build NatsManager.slnx --configuration Release --no-restore
 
       - name: Run .NET unit tests
         run: |
-          dotnet test --project tests/NatsManager.Domain.Tests/NatsManager.Domain.Tests.csproj --configuration Release --no-restore --verbosity minimal
-          dotnet test --project tests/NatsManager.Application.Tests/NatsManager.Application.Tests.csproj --configuration Release --no-restore --verbosity minimal
-          dotnet test --project tests/NatsManager.Infrastructure.Tests/NatsManager.Infrastructure.Tests.csproj --configuration Release --no-restore --verbosity minimal
-          dotnet test --project tests/NatsManager.Web.Tests/NatsManager.Web.Tests.csproj --configuration Release --no-restore --verbosity minimal
+          dotnet test --project tests/NatsManager.Domain.Tests/NatsManager.Domain.Tests.csproj --configuration Release --no-build --verbosity minimal
+          dotnet test --project tests/NatsManager.Application.Tests/NatsManager.Application.Tests.csproj --configuration Release --no-build --verbosity minimal
+          dotnet test --project tests/NatsManager.Infrastructure.Tests/NatsManager.Infrastructure.Tests.csproj --configuration Release --no-build --verbosity minimal
+          dotnet test --project tests/NatsManager.Web.Tests/NatsManager.Web.Tests.csproj --configuration Release --no-build --verbosity minimal
 
       # NatsManager.Integration.Tests starts the Aspire AppHost and a real NATS container.
       # It fails loudly rather than skipping when the container cannot start, so a green
       # run here means the adapters were genuinely exercised against a NATS server.
       - name: Run .NET integration tests
-        run: dotnet test --project tests/NatsManager.Integration.Tests/NatsManager.Integration.Tests.csproj --configuration Release --no-restore --verbosity minimal
+        run: dotnet test --project tests/NatsManager.Integration.Tests/NatsManager.Integration.Tests.csproj --configuration Release --no-build --verbosity minimal
+
+  # The ruleset on main requires a check named "validate". GitHub counts a skipped required check
+  # as passed, so this job must run, and fail, when a job it needs did not succeed.
+  validate:
+    needs: [frontend, dotnet-format, dotnet-tests]
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to have succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: ${RESULTS}"
+          for result in ${RESULTS}; do
+            if [ "${result}" != "success" ]; then
+              echo "::error::A job that validate depends on ended as '${result}'."
+              exit 1
+            fi
+          done
