@@ -154,6 +154,15 @@ public sealed class DatabaseInitializerPostgresTests : IAsyncLifetime
         await DatabaseInitializerTests.VerifyScopedAssignmentDeletionAsync(context, "20260429104720_InitialCreate");
     }
 
+    [Fact]
+    public async Task GetPagedAsync_OnPostgres_FiltersBeforeCountingAndPaging()
+    {
+        Assert.SkipWhen(_skipReason is not null, _skipReason ?? string.Empty);
+
+        await using var context = CreatePostgresContext(_container.GetConnectionString());
+        await AuditEventRepositoryTests.VerifyFilteredPagesAsync(context);
+    }
+
     private static AppDbContext CreatePostgresContext(string connectionString)
         => new(new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(connectionString)

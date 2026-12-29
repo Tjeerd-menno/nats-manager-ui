@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { useMonitoringHub } from './useMonitoringHub';
 
 const signalRMocks = vi.hoisted(() => ({
@@ -73,6 +73,76 @@ describe('useMonitoringHub', () => {
     expect(result.current.connectionStatus).toBe('disconnected');
     expect(result.current.snapshots).toEqual([]);
     expect(signalRMocks.builder).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes a missing environment from disabled monitoring without starting a hub', async () => {
+    vi.mocked(apiClient.get).mockRejectedValueOnce({ isAxiosError: true, response: { status: 404 } });
+
+    const { result } = renderHook(() => useMonitoringHub('missing'));
+
+    await waitFor(() => expect(result.current.error).toBe('Environment not found.'));
+    expect(result.current.connectionStatus).toBe('disconnected');
+    expect(result.current.isNotConfigured).toBe(false);
+    expect(signalRMocks.builder).not.toHaveBeenCalled();
+  });
+
+  it('keeps live monitoring available after a history outage and resubscribes after reconnect', async () => {
+    vi.mocked(apiClient.get).mockRejectedValueOnce({ isAxiosError: true, response: { status: 503 } });
+    const { result } = renderHook(() => useMonitoringHub('live'));
+    await waitFor(() => expect(signalRMocks.invoke).toHaveBeenCalledWith('SubscribeToEnvironment', 'live'));
+
+    act(signalRMocks.onReconnecting.mock.calls[0]![0]);
+    expect(result.current.connectionStatus).toBe('reconnecting');
+    act(signalRMocks.onReconnected.mock.calls[0]![0]);
+    expect(result.current.connectionStatus).toBe('connected');
+    expect(signalRMocks.invoke).toHaveBeenNthCalledWith(2, 'SubscribeToEnvironment', 'live');
+
+    const snapshot = {
+      environmentId: 'live', timestamp: '2026-01-01T00:01:00Z', server: server(),
+      jetStream: null, status: 'Ok', healthStatus: 'Ok',
+    };
+    expect(signalRMocks.on).toHaveBeenCalledWith('ReceiveMonitoringSnapshot', expect.any(Function));
+    act(() => { signalRMocks.on.mock.calls[0]![1](snapshot); });
+    expect(result.current.latestSnapshot).toEqual(snapshot);
+
+    act(signalRMocks.onClose.mock.calls[0]![0]);
+    expect(result.current.connectionStatus).toBe('disconnected');
+    expect(result.current.error).toMatch(/connection lost/i);
+    expect(result.current.latestSnapshot).toEqual(snapshot);
+  });
+
+  it('stops the old hub even if unsubscribe fails and ignores its late callbacks', async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { snapshots: [] } })
+      .mockResolvedValueOnce({ data: { snapshots: [] } });
+    const { result, rerender } = renderHook(id => useMonitoringHub(id), { initialProps: 'old' });
+    await waitFor(() => expect(signalRMocks.invoke).toHaveBeenCalledWith('SubscribeToEnvironment', 'old'));
+    const [reconnected] = signalRMocks.onReconnected.mock.calls[0]!;
+    const [closed] = signalRMocks.onClose.mock.calls[0]!;
+    signalRMocks.invoke.mockRejectedValueOnce(new Error('Already disconnected'));
+
+    rerender('current');
+    await waitFor(() => expect(signalRMocks.invoke).toHaveBeenCalledWith('SubscribeToEnvironment', 'current'));
+    expect(signalRMocks.invoke).toHaveBeenCalledWith('UnsubscribeFromEnvironment', 'old');
+    expect(signalRMocks.stop).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      reconnected();
+      closed();
+    });
+    expect(signalRMocks.invoke).toHaveBeenCalledTimes(3);
+    expect(result.current.connectionStatus).toBe('connected');
+    expect(result.current.error).toBeNull();
+  });
+
+  it('reports a failed handshake without subscribing', async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { snapshots: [] } });
+    signalRMocks.start.mockRejectedValueOnce(new Error('Hub unavailable'));
+
+    const { result } = renderHook(() => useMonitoringHub('offline'));
+
+    await waitFor(() => expect(result.current.error).toBe('Hub unavailable'));
+    expect(result.current.connectionStatus).toBe('disconnected');
+    expect(signalRMocks.invoke).not.toHaveBeenCalled();
   });
 
   it('loads history and subscribes to monitoring hub', async () => {
