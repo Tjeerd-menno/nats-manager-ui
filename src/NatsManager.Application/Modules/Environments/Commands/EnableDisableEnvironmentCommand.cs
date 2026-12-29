@@ -32,7 +32,7 @@ public sealed class EnableDisableEnvironmentCommandHandler(
     INatsConnectionFactory natsConnectionFactory,
     IAuditTrail auditTrail) : IUseCase<EnableDisableEnvironmentCommand, Unit>
 {
-    public async Task ExecuteAsync(EnableDisableEnvironmentCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(EnableDisableEnvironmentCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         var environment = await environmentRepository.GetByIdAsync(request.Id, cancellationToken);
         if (environment is null)

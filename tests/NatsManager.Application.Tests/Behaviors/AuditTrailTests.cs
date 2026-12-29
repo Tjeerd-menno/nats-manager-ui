@@ -27,10 +27,7 @@ public sealed class AuditTrailTests
     {
         await _auditTrail.RecordAsync(
             ActionType.Login,
-            ResourceType.User,
-            "user-1",
-            "user-1",
-            environmentId: null,
+            new AuditTarget(ResourceType.User, "user-1", "user-1", null),
             Outcome.Success,
             details: null,
             AuditSource.UserInitiated,
@@ -47,10 +44,7 @@ public sealed class AuditTrailTests
 
         var act = async () => await _auditTrail.RecordAsync(
             ActionType.Login,
-            ResourceType.User,
-            "user-1",
-            "user-1",
-            environmentId: null,
+            new AuditTarget(ResourceType.User, "user-1", "user-1", null),
             Outcome.Failure,
             details: null,
             AuditSource.UserInitiated,
@@ -88,10 +82,7 @@ public sealed class AuditTrailTests
 
         var act = async () => await _auditTrail.RecordAsync(
             ActionType.Login,
-            ResourceType.User,
-            "user-1",
-            "user-1",
-            environmentId: null,
+            new AuditTarget(ResourceType.User, "user-1", "user-1", null),
             Outcome.Success,
             details: null,
             AuditSource.UserInitiated,

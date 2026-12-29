@@ -33,6 +33,19 @@ export function useMonitoringHub(environmentId: string | null): UseMonitoringHub
 
     let cancelled = false;
 
+    const isTerminalHistoryError = (err: unknown) => {
+      const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+      if (status !== 400 && status !== 404) return false;
+
+      const notConfigured = status === 400;
+      const message = notConfigured ? 'Monitoring is not configured for this environment.' : 'Environment not found.';
+      setLocalIsNotConfigured(notConfigured);
+      setLocalConnectionStatus('disconnected');
+      setLocalError(message);
+      writeMonitoringState(environmentId, 'Disconnected', message, notConfigured);
+      return true;
+    };
+
     const start = async () => {
       setLocalConnectionStatus('connecting');
       setLocalIsNotConfigured(false);
@@ -48,24 +61,7 @@ export function useMonitoringHub(environmentId: string | null): UseMonitoringHub
           writeMonitoringHistory(environmentId, response.data.snapshots);
         }
       } catch (err) {
-        if (axios.isAxiosError(err) && err.response?.status === 400) {
-          if (!cancelled) {
-            setLocalIsNotConfigured(true);
-            setLocalConnectionStatus('disconnected');
-            setLocalError('Monitoring is not configured for this environment.');
-            writeMonitoringState(environmentId, 'Disconnected', 'Monitoring is not configured for this environment.', true);
-          }
-          return;
-        }
-
-        if (axios.isAxiosError(err) && err.response?.status === 404) {
-          if (!cancelled) {
-            setLocalConnectionStatus('disconnected');
-            setLocalError('Environment not found.');
-            writeMonitoringState(environmentId, 'Disconnected', 'Environment not found.', false);
-          }
-          return;
-        }
+        if (cancelled || isTerminalHistoryError(err)) return;
       }
 
       if (cancelled) return;

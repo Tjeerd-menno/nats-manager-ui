@@ -27,10 +27,7 @@ public sealed partial class NatsHealthChecker(
         return await CheckHealthCoreAsync(environment.ServerUrl, environment.CredentialType, decryptedCredential, cancellationToken);
     }
 
-    public async Task<TestConnectionResult> CheckHealthAsync(string serverUrl, string? credentialReference, CancellationToken cancellationToken = default)
-    {
-        return await CheckHealthCoreAsync(serverUrl, CredentialType.None, null, cancellationToken);
-    }
+    public async Task<TestConnectionResult> CheckHealthAsync(string serverUrl, string? credentialReference, CancellationToken cancellationToken = default) => await CheckHealthCoreAsync(serverUrl, CredentialType.None, null, cancellationToken);
     private async Task<TestConnectionResult> CheckHealthCoreAsync(string serverUrl, CredentialType credentialType, string? credential, CancellationToken cancellationToken)
     {
         var sw = Stopwatch.StartNew();

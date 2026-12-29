@@ -21,7 +21,7 @@ interface StreamDetailProps {
   onDeleted?: () => void;
 }
 
-export function StreamDetail({ streamName, onConsumerSelect, onDeleted }: StreamDetailProps) {
+export function StreamDetail({ streamName, onConsumerSelect, onDeleted }: Readonly<StreamDetailProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const { data, isLoading } = useStream(selectedEnvironmentId, streamName);
   const [editFormOpened, setEditFormOpened] = useState(false);

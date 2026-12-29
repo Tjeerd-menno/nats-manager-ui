@@ -15,7 +15,7 @@ export function OpenRelationshipMapButton({
   resourceType,
   resourceId,
   label = 'View Relationships',
-}: OpenRelationshipMapButtonProps) {
+}: Readonly<OpenRelationshipMapButtonProps>) {
   const navigate = useAppNavigate();
 
   const handleClick = () => {

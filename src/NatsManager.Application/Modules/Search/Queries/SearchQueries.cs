@@ -63,7 +63,7 @@ public sealed record GetBookmarksQuery(Guid UserId);
 
 public sealed class GetBookmarksQueryHandler(IBookmarkRepository repository) : IUseCase<GetBookmarksQuery, IReadOnlyList<BookmarkDto>>
 {
-    public async Task ExecuteAsync(GetBookmarksQuery request, IOutputPort<IReadOnlyList<BookmarkDto>> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(GetBookmarksQuery request, IOutputPort<IReadOnlyList<BookmarkDto>> outputPort, CancellationToken cancellationToken = default)
     {
         var bookmarks = await repository.GetByUserAsync(request.UserId, cancellationToken);
         outputPort.Success([.. bookmarks.Select(b => new BookmarkDto(b.Id, b.UserId, b.ResourceType, b.ResourceId, b.DisplayName, b.EnvironmentId, b.CreatedAt))]);
@@ -74,7 +74,7 @@ public sealed record GetUserPreferencesQuery(Guid UserId);
 
 public sealed class GetUserPreferencesQueryHandler(IUserPreferenceRepository repository) : IUseCase<GetUserPreferencesQuery, Dictionary<string, string>>
 {
-    public async Task ExecuteAsync(GetUserPreferencesQuery request, IOutputPort<Dictionary<string, string>> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(GetUserPreferencesQuery request, IOutputPort<Dictionary<string, string>> outputPort, CancellationToken cancellationToken = default)
     {
         var prefs = await repository.GetByUserAsync(request.UserId, cancellationToken);
         outputPort.Success(prefs.ToDictionary(p => p.Key, p => p.Value));

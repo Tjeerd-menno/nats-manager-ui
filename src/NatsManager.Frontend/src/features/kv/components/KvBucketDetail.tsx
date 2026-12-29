@@ -16,7 +16,7 @@ interface KvBucketDetailProps {
   onKeySelect: (key: string) => void;
 }
 
-export function KvBucketDetail({ bucketName, onKeySelect }: KvBucketDetailProps) {
+export function KvBucketDetail({ bucketName, onKeySelect }: Readonly<KvBucketDetailProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const [search, setSearch] = useState('');
   const [editorOpened, setEditorOpened] = useState(false);

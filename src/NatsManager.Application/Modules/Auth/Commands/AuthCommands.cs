@@ -2,6 +2,7 @@ using FluentValidation;
 using NatsManager.Application.Behaviors;
 using NatsManager.Application.Common;
 using NatsManager.Application.Modules.Auth.Ports;
+using NatsManager.Domain.Modules.Audit;
 using NatsManager.Domain.Modules.Auth;
 using NatsManager.Domain.Modules.Common;
 
@@ -29,7 +30,7 @@ public sealed class LoginCommandHandler(
     // whether the username exists or whether an account is locked/disabled.
     private const string GenericFailureMessage = "Invalid credentials.";
 
-    public async Task ExecuteAsync(LoginCommand request, IOutputPort<LoginResult> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(LoginCommand request, IOutputPort<LoginResult> outputPort, CancellationToken cancellationToken = default)
     {
         var user = await userRepository.GetByUsernameAsync(request.Username, cancellationToken);
         if (user is null)
@@ -74,10 +75,7 @@ public sealed class LoginCommandHandler(
 
         await auditTrail.RecordAsync(
             ActionType.Login,
-            ResourceType.User,
-            user.Id.ToString(),
-            user.Username,
-            environmentId: null,
+            new AuditTarget(ResourceType.User, user.Id.ToString(), user.Username, null),
             Outcome.Success,
             details: null,
             AuditSource.UserInitiated,
@@ -96,10 +94,7 @@ public sealed class LoginCommandHandler(
         var safeUsername = string.IsNullOrWhiteSpace(username) ? "unknown" : username;
         return auditTrail.RecordAsync(
             ActionType.Login,
-            ResourceType.User,
-            resourceId: safeUsername,
-            resourceName: safeUsername,
-            environmentId: null,
+            new AuditTarget(ResourceType.User, safeUsername, safeUsername, null),
             Outcome.Failure,
             details: details,
             AuditSource.UserInitiated,
@@ -139,7 +134,7 @@ public sealed class CreateUserCommandValidator : AbstractValidator<CreateUserCom
 
 public sealed class CreateUserCommandHandler(IUserRepository userRepository, IPasswordHasher passwordHasher, IAuditTrail auditTrail) : IUseCase<CreateUserCommand, Guid>
 {
-    public async Task ExecuteAsync(CreateUserCommand request, IOutputPort<Guid> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(CreateUserCommand request, IOutputPort<Guid> outputPort, CancellationToken cancellationToken = default)
     {
         var existing = await userRepository.GetByUsernameAsync(request.Username, cancellationToken);
         if (existing is not null)
@@ -170,7 +165,7 @@ public sealed class UpdateUserCommand : IAuditableCommand
 
 public sealed class UpdateUserCommandHandler(IUserRepository userRepository, IAuditTrail auditTrail) : IUseCase<UpdateUserCommand, Unit>
 {
-    public async Task ExecuteAsync(UpdateUserCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(UpdateUserCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         var user = await userRepository.GetByIdAsync(request.UserId, cancellationToken);
         if (user is null)
@@ -199,7 +194,7 @@ public sealed class DeactivateUserCommand : IAuditableCommand
 
 public sealed class DeactivateUserCommandHandler(IUserRepository userRepository, IAuditTrail auditTrail) : IUseCase<DeactivateUserCommand, Unit>
 {
-    public async Task ExecuteAsync(DeactivateUserCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(DeactivateUserCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         var user = await userRepository.GetByIdAsync(request.UserId, cancellationToken);
         if (user is null)
@@ -231,7 +226,7 @@ public sealed class AssignRoleCommand : IAuditableCommand
 
 public sealed class AssignRoleCommandHandler(IUserRepository userRepository, IAuditTrail auditTrail) : IUseCase<AssignRoleCommand, Unit>
 {
-    public async Task ExecuteAsync(AssignRoleCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(AssignRoleCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         var assignment = UserRoleAssignment.Create(request.UserId, request.RoleId, request.EnvironmentId, request.AssignedBy);
         await userRepository.AddRoleAssignmentAsync(assignment, cancellationToken);
@@ -254,7 +249,7 @@ public sealed class RevokeRoleCommand : IAuditableCommand
 
 public sealed class RevokeRoleCommandHandler(IUserRepository userRepository, IAuditTrail auditTrail) : IUseCase<RevokeRoleCommand, Unit>
 {
-    public async Task ExecuteAsync(RevokeRoleCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(RevokeRoleCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         var assignments = await userRepository.GetUserRoleAssignmentsAsync(request.UserId, cancellationToken);
         if (!assignments.Any(a => a.Id == request.AssignmentId))

@@ -24,7 +24,7 @@ public sealed record EnvironmentDetailResult(
 public sealed class GetEnvironmentDetailQueryHandler(
     IEnvironmentRepository environmentRepository) : IUseCase<GetEnvironmentDetailQuery, EnvironmentDetailResult>
 {
-    public async Task ExecuteAsync(GetEnvironmentDetailQuery request, IOutputPort<EnvironmentDetailResult> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(GetEnvironmentDetailQuery request, IOutputPort<EnvironmentDetailResult> outputPort, CancellationToken cancellationToken = default)
     {
         var environment = await environmentRepository.GetByIdAsync(request.Id, cancellationToken);
         if (environment is null) { outputPort.NotFound("Environment", request.Id.ToString()); return; }

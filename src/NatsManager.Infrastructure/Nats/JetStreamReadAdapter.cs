@@ -15,18 +15,12 @@ public sealed class JetStreamReadAdapter(INatsConnectionFactory connectionFactor
     {
         var connection = (NatsConnection)await connectionFactory.GetConnectionAsync(environmentId, cancellationToken);
         var js = new NatsJSContext(connection);
-        var streams = new List<StreamInfo>();
-
-        await foreach (var stream in js.ListStreamsAsync(cancellationToken: cancellationToken))
-        {
-            var name = stream.Info.Config.Name ?? string.Empty;
-            if (name.StartsWith("KV_", StringComparison.Ordinal) || name.StartsWith("OBJ_", StringComparison.Ordinal))
-                continue;
-
-            streams.Add(JetStreamModelMapper.MapStreamInfo(stream.Info));
-        }
-
-        return streams;
+        return await js.ListStreamsAsync(cancellationToken: cancellationToken)
+            .Select(stream => stream.Info)
+            .Where(info => info.Config.Name is not { } name
+                || (!name.StartsWith("KV_", StringComparison.Ordinal) && !name.StartsWith("OBJ_", StringComparison.Ordinal)))
+            .Select(JetStreamModelMapper.MapStreamInfo)
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<StreamInfo?> GetStreamAsync(Guid environmentId, string streamName, CancellationToken cancellationToken = default)

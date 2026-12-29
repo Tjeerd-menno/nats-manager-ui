@@ -44,10 +44,8 @@ public static class ObjectStoreEndpoints
         return presenter.IsSuccess ? Results.Ok(new ListResponse<ObjectBucketInfo>(presenter.Value!)) : presenter.ToResult();
     }
 
-    private static async Task<IResult> GetBucketDetail(Guid envId, string bucket, IUseCase<GetObjectBucketDetailQuery, ObjectBucketInfo> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new GetObjectBucketDetailQuery(envId, bucket), cancellationToken);
-    }
+    private static Task<IResult> GetBucketDetail(Guid envId, string bucket, IUseCase<GetObjectBucketDetailQuery, ObjectBucketInfo> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new GetObjectBucketDetailQuery(envId, bucket), cancellationToken);
 
     private static async Task<IResult> CreateBucket(
         Guid envId,
@@ -67,12 +65,10 @@ public static class ObjectStoreEndpoints
         return presenter.ToCreatedResult($"/api/environments/{envId}/objectstore/buckets/{request.BucketName}");
     }
 
-    private static async Task<IResult> DeleteBucket(
+    private static Task<IResult> DeleteBucket(
         Guid envId, string bucket,
-        IUseCase<DeleteObjectBucketCommand, Unit> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToNoContentResultAsync(new DeleteObjectBucketCommand { EnvironmentId = envId, BucketName = bucket }, cancellationToken);
-    }
+        IUseCase<DeleteObjectBucketCommand, Unit> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToNoContentResultAsync(new DeleteObjectBucketCommand { EnvironmentId = envId, BucketName = bucket }, cancellationToken);
 
     private static async Task<IResult> GetObjects(Guid envId, string bucket, IUseCase<GetObjectsQuery, IReadOnlyList<ObjectInfo>> useCase, CancellationToken cancellationToken)
     {
@@ -81,10 +77,8 @@ public static class ObjectStoreEndpoints
         return presenter.IsSuccess ? Results.Ok(new ListResponse<ObjectInfo>(presenter.Value!)) : presenter.ToResult();
     }
 
-    private static async Task<IResult> GetObjectDetail(Guid envId, string bucket, string objectName, IUseCase<GetObjectDetailQuery, ObjectInfo> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new GetObjectDetailQuery(envId, bucket, objectName), cancellationToken);
-    }
+    private static Task<IResult> GetObjectDetail(Guid envId, string bucket, string objectName, IUseCase<GetObjectDetailQuery, ObjectInfo> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new GetObjectDetailQuery(envId, bucket, objectName), cancellationToken);
 
     private static async Task<IResult> DownloadObject(
         Guid envId,
@@ -113,19 +107,15 @@ public static class ObjectStoreEndpoints
 
         var presenter = new Presenter<byte[]?>();
         await downloadUseCase.ExecuteAsync(new DownloadObjectQuery(envId, bucket, objectName), presenter, cancellationToken);
-        if (presenter.IsSuccess && presenter.Value is not null)
+        return presenter switch
         {
-            if (presenter.Value.LongLength > maxDownloadBytes)
-            {
-                return Results.Problem(
-                    title: "Object download too large",
-                    detail: $"Object downloads are limited to {maxDownloadBytes} bytes.",
-                    statusCode: StatusCodes.Status413PayloadTooLarge);
-            }
-
-            return Results.File(presenter.Value, "application/octet-stream", objectName);
-        }
-        return presenter.ToResult();
+            { IsSuccess: true, Value: { } data } when data.LongLength > maxDownloadBytes => Results.Problem(
+                title: "Object download too large",
+                detail: $"Object downloads are limited to {maxDownloadBytes} bytes.",
+                statusCode: StatusCodes.Status413PayloadTooLarge),
+            { IsSuccess: true, Value: { } data } => Results.File(data, "application/octet-stream", objectName),
+            _ => presenter.ToResult()
+        };
     }
 
     private static async Task<IResult> UploadObject(
@@ -157,27 +147,18 @@ public static class ObjectStoreEndpoints
         return presenter.ToCreatedResult($"/api/environments/{envId}/objectstore/buckets/{bucket}/objects/{Uri.EscapeDataString(objectName)}");
     }
 
-    private static async Task<IResult> DeleteObject(
+    private static Task<IResult> DeleteObject(
         Guid envId, string bucket, string objectName,
-        IUseCase<DeleteObjectCommand, Unit> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToNoContentResultAsync(new DeleteObjectCommand { EnvironmentId = envId, BucketName = bucket, ObjectName = objectName }, cancellationToken);
-    }
+        IUseCase<DeleteObjectCommand, Unit> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToNoContentResultAsync(new DeleteObjectCommand { EnvironmentId = envId, BucketName = bucket, ObjectName = objectName }, cancellationToken);
 
-    private static async Task<byte[]?> ReadBoundedBodyAsync(HttpRequest request, long maxBytes, CancellationToken cancellationToken)
-    {
-        if (request.ContentLength is > 0 and var contentLength)
+    private static async Task<byte[]?> ReadBoundedBodyAsync(HttpRequest request, long maxBytes, CancellationToken cancellationToken) =>
+        request.ContentLength switch
         {
-            if (contentLength > maxBytes)
-            {
-                return null;
-            }
-
-            return await ReadKnownLengthBodyAsync(request.Body, (int)contentLength, cancellationToken);
-        }
-
-        return await ReadUnknownLengthBodyAsync(request.Body, maxBytes, cancellationToken);
-    }
+            > 0 and var length when length > maxBytes => null,
+            > 0 and var length => await ReadKnownLengthBodyAsync(request.Body, (int)length, cancellationToken),
+            _ => await ReadUnknownLengthBodyAsync(request.Body, maxBytes, cancellationToken)
+        };
 
     private static async Task<byte[]> ReadKnownLengthBodyAsync(Stream body, int contentLength, CancellationToken cancellationToken)
     {

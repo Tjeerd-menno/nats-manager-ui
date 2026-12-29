@@ -11,7 +11,7 @@ const sourceConfig: Record<DataSourceBadgeProps['source'], { color: string; labe
   inferred: { color: 'gray', label: 'Inferred' },
 };
 
-export function DataSourceBadge({ source, ...rest }: DataSourceBadgeProps) {
+export function DataSourceBadge({ source, ...rest }: Readonly<DataSourceBadgeProps>) {
   const config = sourceConfig[source] ?? sourceConfig.inferred;
   return (
     <Badge size="xs" variant="light" color={config.color} {...rest}>

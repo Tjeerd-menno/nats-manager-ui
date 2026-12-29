@@ -126,22 +126,18 @@ public static class EnvironmentEndpoints
     private static string? NormalizeMonitoringUrl(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static async Task<IResult> DeleteEnvironment(
+    private static Task<IResult> DeleteEnvironment(
         Guid id,
         IUseCase<DeleteEnvironmentCommand, Unit> useCase,
-        CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToNoContentResultAsync(
+        CancellationToken cancellationToken) =>
+        useCase.ExecuteToNoContentResultAsync(
             new DeleteEnvironmentCommand { Id = id }, cancellationToken);
-    }
 
-    private static async Task<IResult> TestConnection(
+    private static Task<IResult> TestConnection(
         Guid id,
         IUseCase<TestConnectionCommand, TestConnectionResult> useCase,
-        CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new TestConnectionCommand { Id = id }, cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new TestConnectionCommand { Id = id }, cancellationToken);
 
     private static async Task<IResult> EnableDisableEnvironment(
         Guid id,

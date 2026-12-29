@@ -5,6 +5,8 @@ namespace NatsManager.E2E.Tests.Tests;
 
 public sealed class EnvironmentNavigationTests(AppHostFixture fixture) : E2ETestBase(fixture)
 {
+    private static readonly string[] OrderSubjects = ["orders"];
+
     [Fact]
     public async Task BackToAnotherEnvironment_DismissesStreamPurge()
     {
@@ -104,12 +106,12 @@ public sealed class EnvironmentNavigationTests(AppHostFixture fixture) : E2ETest
             {
                 Json = new
                 {
-                    info = new { name = "orders", subjects = new[] { "orders" }, messages = 0, bytes = 0, consumerCount = 0 },
+                    info = new { name = "orders", subjects = OrderSubjects, messages = 0, bytes = 0, consumerCount = 0 },
                     config = new
                     {
                         name = "orders",
                         description,
-                        subjects = new[] { "orders" },
+                        subjects = OrderSubjects,
                         replicas = 1,
                         retentionPolicy = "Limits",
                         storageType = "File",

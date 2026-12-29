@@ -39,13 +39,13 @@ public static class ClusterHealthDerivation
             }
         }
 
-        if (allUnavailable)
-            return ClusterStatus.Unavailable;
-        if (hasDegraded)
-            return ClusterStatus.Degraded;
-        if (hasHealthy)
-            return ClusterStatus.Healthy;
-        return ClusterStatus.Unknown;
+        return (allUnavailable, hasDegraded, hasHealthy) switch
+        {
+            (true, _, _) => ClusterStatus.Unavailable,
+            (_, true, _) => ClusterStatus.Degraded,
+            (_, _, true) => ClusterStatus.Healthy,
+            _ => ClusterStatus.Unknown
+        };
     }
 
     /// <summary>

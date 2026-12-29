@@ -9,6 +9,12 @@ import type { RelationshipEdge } from './types';
 import { resourceNode } from './test-fixtures';
 
 describe('RelationshipEvidencePanel', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(SVGElement.prototype, 'getBBox');
+  });
+
   it('prompts users to select a relationship item when nothing is selected', () => {
     renderWithProviders(<RelationshipEvidencePanel selectedNode={null} selectedEdge={null} />);
 
@@ -45,12 +51,6 @@ describe('RelationshipEvidencePanel', () => {
     await user.click(screen.getByRole('button', { name: 'Open details' }));
 
     expect(onOpenDetails).toHaveBeenCalledWith(node);
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-    Reflect.deleteProperty(SVGElement.prototype, 'getBBox');
   });
 
   it('shows evidence after selecting an edge on the relationship map', async () => {

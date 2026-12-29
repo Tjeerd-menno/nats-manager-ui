@@ -9,7 +9,7 @@ interface ClusterUnavailableStateProps {
 export function ClusterUnavailableState({
   message = 'Cluster observability data is currently unavailable.',
   onRetry,
-}: ClusterUnavailableStateProps) {
+}: Readonly<ClusterUnavailableStateProps>) {
   return (
     <Center h={300}>
       <Stack align="center" gap="sm">

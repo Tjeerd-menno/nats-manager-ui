@@ -39,7 +39,7 @@ const discardOptions = [
   { value: 'New', label: 'New' },
 ];
 
-export function StreamForm({ opened, onClose, existingConfig }: StreamFormProps) {
+export function StreamForm({ opened, onClose, existingConfig }: Readonly<StreamFormProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const createMutation = useCreateStream(selectedEnvironmentId);
   const updateMutation = useUpdateStream(selectedEnvironmentId);

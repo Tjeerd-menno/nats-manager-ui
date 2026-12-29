@@ -79,7 +79,10 @@ def main() -> int:
             results += [backend.submit(dotnet_tests, suite) for suite in suites]
         else:
             print("skip .NET tests, because the build failed", flush=True)
-        passed = all([result.result() for result in results]) and built
+        passed = built
+        for result in results:
+            if not result.result():
+                passed = False
 
     print(f"{'All gates passed' if passed else 'Some gates failed'}. Full output: {logs}")
     return 0 if passed else 1

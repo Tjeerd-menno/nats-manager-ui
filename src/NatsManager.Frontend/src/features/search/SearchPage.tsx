@@ -70,7 +70,7 @@ function useResourceNavigation<T extends SearchResult>(results: T[] = []) {
   });
 }
 
-function BookmarkRow({ children, onSelect }: { children: ReactNode; onSelect: (() => void) | undefined }) {
+function BookmarkRow({ children, onSelect }: { readonly children: ReactNode; readonly onSelect: (() => void) | undefined }) {
   const activation = useRowActivation(() => onSelect?.());
   return (
     <UnstyledButton className="bookmark-row" disabled={!onSelect} flex={1} p="xs" {...activation}>
@@ -85,6 +85,7 @@ export function GlobalSearch() {
   const [debouncedQuery] = useDebouncedValue(query, 300);
   const { data: results, isLoading } = useSearch(debouncedQuery);
   const links = useResourceNavigation(results);
+  const placeholder = isLoading || query !== debouncedQuery;
 
   return (
     <Popover opened={opened && query.length >= 2} onChange={setOpened} width={400} position="bottom-start">
@@ -103,7 +104,8 @@ export function GlobalSearch() {
       </Popover.Target>
       <Popover.Dropdown>
         <ScrollArea.Autosize mah={400}>
-          {isLoading || query !== debouncedQuery ? <BookmarkPlaceholder /> : links.length > 0 ? (
+          {placeholder && <BookmarkPlaceholder />}
+          {!placeholder && links.length > 0 && (
             <Stack gap="xs">
               {links.map(({ result: r, label, open }, i) => (
                 <BookmarkRow
@@ -125,7 +127,8 @@ export function GlobalSearch() {
                 </BookmarkRow>
               ))}
             </Stack>
-          ) : (
+          )}
+          {!placeholder && links.length === 0 && (
             <Text size="sm" c="dimmed" ta="center" py="md">
               No bookmarks match
             </Text>

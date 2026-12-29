@@ -24,33 +24,26 @@ public static class AccessControlEndpoints
         group.MapGet("/roles", GetRoles);
     }
 
-    private static async Task<IResult> GetUsers(IUseCase<GetUsersQuery, IReadOnlyList<UserDto>> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new GetUsersQuery(), cancellationToken);
-    }
+    private static Task<IResult> GetUsers(IUseCase<GetUsersQuery, IReadOnlyList<UserDto>> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new GetUsersQuery(), cancellationToken);
 
     private static async Task<IResult> CreateUser(CreateUserCommand command, IUseCase<CreateUserCommand, Guid> useCase, CancellationToken cancellationToken)
     {
         var presenter = new Presenter<Guid>();
         await useCase.ExecuteAsync(command, presenter, cancellationToken);
-        if (presenter.IsSuccess) return Results.Created($"/api/access-control/users/{presenter.Value}", new { Id = presenter.Value });
-        return presenter.ToResult();
+        return presenter.IsSuccess
+            ? Results.Created($"/api/access-control/users/{presenter.Value}", new { Id = presenter.Value })
+            : presenter.ToResult();
     }
 
-    private static async Task<IResult> UpdateUser(Guid userId, UpdateUserRequest request, IUseCase<UpdateUserCommand, Unit> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToNoContentResultAsync(new UpdateUserCommand { UserId = userId, DisplayName = request.DisplayName }, cancellationToken);
-    }
+    private static Task<IResult> UpdateUser(Guid userId, UpdateUserRequest request, IUseCase<UpdateUserCommand, Unit> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToNoContentResultAsync(new UpdateUserCommand { UserId = userId, DisplayName = request.DisplayName }, cancellationToken);
 
-    private static async Task<IResult> DeactivateUser(Guid userId, IUseCase<DeactivateUserCommand, Unit> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToNoContentResultAsync(new DeactivateUserCommand { UserId = userId }, cancellationToken);
-    }
+    private static Task<IResult> DeactivateUser(Guid userId, IUseCase<DeactivateUserCommand, Unit> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToNoContentResultAsync(new DeactivateUserCommand { UserId = userId }, cancellationToken);
 
-    private static async Task<IResult> GetUserRoles(Guid userId, IUseCase<GetUserRolesQuery, IReadOnlyList<UserRoleDto>> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new GetUserRolesQuery(userId), cancellationToken);
-    }
+    private static Task<IResult> GetUserRoles(Guid userId, IUseCase<GetUserRolesQuery, IReadOnlyList<UserRoleDto>> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new GetUserRolesQuery(userId), cancellationToken);
 
     private static async Task<IResult> AssignRole(Guid userId, AssignRoleRequest request, IUseCase<AssignRoleCommand, Unit> useCase, HttpContext httpContext, CancellationToken cancellationToken)
     {
@@ -71,15 +64,11 @@ public static class AccessControlEndpoints
         return presenter.ToNoContentResult();
     }
 
-    private static async Task<IResult> RevokeRole(Guid userId, Guid assignmentId, IUseCase<RevokeRoleCommand, Unit> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToNoContentResultAsync(new RevokeRoleCommand { UserId = userId, AssignmentId = assignmentId }, cancellationToken);
-    }
+    private static Task<IResult> RevokeRole(Guid userId, Guid assignmentId, IUseCase<RevokeRoleCommand, Unit> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToNoContentResultAsync(new RevokeRoleCommand { UserId = userId, AssignmentId = assignmentId }, cancellationToken);
 
-    private static async Task<IResult> GetRoles(IUseCase<GetRolesQuery, IReadOnlyList<RoleDto>> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new GetRolesQuery(), cancellationToken);
-    }
+    private static Task<IResult> GetRoles(IUseCase<GetRolesQuery, IReadOnlyList<RoleDto>> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new GetRolesQuery(), cancellationToken);
 }
 
 public sealed record UpdateUserRequest(string DisplayName);

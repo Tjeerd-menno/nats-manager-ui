@@ -143,16 +143,10 @@ public sealed partial class CoreNatsAdapter(
 
             var json = await httpClient.GetStringAsync($"{BuildMonitoringBaseUrl(connection)}/connz", cts.Token);
             using var doc = JsonDocument.Parse(json);
-            if (!doc.RootElement.TryGetProperty("connections", out var connections)
-                || connections.ValueKind != JsonValueKind.Array)
-            {
-                return [];
-            }
-
-            return [.. connections
-                .EnumerateArray()
-                .Select(ParseClientInfo)
-                .OrderBy(client => client.Id)];
+            return !doc.RootElement.TryGetProperty("connections", out var connections)
+                || connections.ValueKind != JsonValueKind.Array
+                ? []
+                : [.. connections.EnumerateArray().Select(ParseClientInfo).OrderBy(client => client.Id)];
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -174,7 +168,7 @@ public sealed partial class CoreNatsAdapter(
     {
         var id = GetInt64(client, "cid", "id");
         var name = GetString(client, "name") ?? $"unnamed-client-{id}";
-        string? account = GetString(client, "account", "acc");
+        var account = GetString(client, "account", "acc");
         var ip = GetString(client, "ip") ?? string.Empty;
         var port = GetInt32(client, "port");
         var uptimeSeconds = NatsMonitoringUptimeParser.ParseSeconds(GetString(client, "uptime"));
@@ -289,22 +283,15 @@ public sealed partial class CoreNatsAdapter(
 
     private static string ExtractHost(NatsConnection connection)
     {
-        try
-        {
-            var opts = connection.Opts;
-            var uri = new Uri(opts.Url ?? "nats://localhost:4222");
+        var url = connection.Opts.Url;
+        if (url is null)
+            return "localhost";
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
             return uri.Host;
-        }
-        catch (UriFormatException)
-        {
-            // Multi-server URLs and other non-URI forms fall through to ServerInfo below.
-        }
 
+        // Multi-server URLs and other non-URI forms fall through to ServerInfo.
         var serverInfo = connection.ServerInfo;
-        if (serverInfo?.Host is { Length: > 0 } host)
-            return host;
-
-        return "localhost";
+        return serverInfo?.Host is { Length: > 0 } host ? host : "localhost";
     }
 
     private static bool IsValidUtf8(byte[] bytes)
@@ -322,6 +309,11 @@ public sealed partial class CoreNatsAdapter(
         }
     }
 
+    private static string GetServerField(JsonElement server, string name, string alias) =>
+        server.TryGetProperty(name, out var value) || server.TryGetProperty(alias, out value)
+            ? value.GetString() ?? string.Empty
+            : string.Empty;
+
     private static NatsServerInfo? ParseServerInfo(string json)
     {
         try
@@ -333,12 +325,9 @@ public sealed partial class CoreNatsAdapter(
             var stats = data.TryGetProperty("statsz", out var st) ? st : server;
 
             return new NatsServerInfo(
-                ServerId: server.TryGetProperty("server_id", out var sid) ? sid.GetString() ?? ""
-                        : server.TryGetProperty("id", out var id) ? id.GetString() ?? "" : "",
-                ServerName: server.TryGetProperty("server_name", out var sn) ? sn.GetString() ?? ""
-                          : server.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "",
-                Version: server.TryGetProperty("version", out var v) ? v.GetString() ?? ""
-                       : server.TryGetProperty("ver", out var vr) ? vr.GetString() ?? "" : "",
+                ServerId: GetServerField(server, "server_id", "id"),
+                ServerName: GetServerField(server, "server_name", "name"),
+                Version: GetServerField(server, "version", "ver"),
                 Host: server.TryGetProperty("host", out var h) ? h.GetString() ?? "" : "",
                 Port: server.TryGetProperty("port", out var p) ? p.GetInt32() : 0,
                 MaxPayload: server.TryGetProperty("max_payload", out var mp) ? mp.GetInt32() : 0,
@@ -349,7 +338,7 @@ public sealed partial class CoreNatsAdapter(
                 OutBytes: stats.TryGetProperty("out_bytes", out var ob) ? ob.GetInt64() : 0,
                 Uptime: TimeSpan.Zero,
                 JetStreamEnabled: server.TryGetProperty("jetstream", out var js)
-                    && (js.ValueKind == JsonValueKind.True || js.ValueKind == JsonValueKind.Object));
+                    && js.ValueKind is JsonValueKind.True or JsonValueKind.Object);
         }
         catch
         {

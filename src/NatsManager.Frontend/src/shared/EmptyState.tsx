@@ -9,7 +9,7 @@ interface EmptyStateProps {
   icon?: Icon;
 }
 
-export function EmptyState({ message = 'No items found', action, icon: IconComponent = IconInbox }: EmptyStateProps) {
+export function EmptyState({ message = 'No items found', action, icon: IconComponent = IconInbox }: Readonly<EmptyStateProps>) {
   return (
     <Center h={200}>
       <Stack align="center" gap="sm">

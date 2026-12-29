@@ -8,7 +8,7 @@ interface StreamActionsProps {
   onDeleted?: () => void;
 }
 
-export function StreamActions({ streamName, onDeleted }: StreamActionsProps) {
+export function StreamActions({ streamName, onDeleted }: Readonly<StreamActionsProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const deleteMutation = useDeleteStream(selectedEnvironmentId);
   const purgeMutation = usePurgeStream(selectedEnvironmentId);

@@ -94,7 +94,7 @@ public sealed class KvStoreAdapterTests(NatsFixture fixture) : NatsIntegrationTe
 
         var keys = await adapter.ListKeysAsync(EnvironmentId, bucketName, null, ct);
 
-        keys.Count().ShouldBe(2);
+        keys.Count.ShouldBe(2);
         keys.Select(k => k.Key).ShouldContain("key-a");
         keys.Select(k => k.Key).ShouldContain("key-b");
     }
@@ -111,7 +111,7 @@ public sealed class KvStoreAdapterTests(NatsFixture fixture) : NatsIntegrationTe
 
         var keys = await adapter.ListKeysAsync(EnvironmentId, bucketName, "user", ct);
 
-        keys.Select(k => k.Key).ShouldBe(new[] { "user.name" });
+        keys.ShouldHaveSingleItem().Key.ShouldBe("user.name");
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public sealed class KvStoreAdapterTests(NatsFixture fixture) : NatsIntegrationTe
 
         var history = await adapter.GetKeyHistoryAsync(EnvironmentId, bucketName, "versioned", ct);
 
-        history.Count().ShouldBe(3);
+        history.Count.ShouldBe(3);
         history.Select(h => h.Revision).ToList().ShouldBe(history.Select(h => h.Revision).OrderBy(r => r).ToList());
     }
 

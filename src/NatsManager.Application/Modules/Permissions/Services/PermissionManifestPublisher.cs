@@ -29,7 +29,7 @@ public sealed class PermissionManifestPublisher(
 
     private readonly IPermissionManifestValidator validator = validator;
     private readonly ILogger<PermissionManifestPublisher> logger = logger;
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private PermissionManifestPublicationState state =
         new(null, null, null, PermissionManifestPublicationStatus.InvalidNoFallback);
 
@@ -89,22 +89,15 @@ public sealed class PermissionManifestPublisher(
     {
         lock (gate)
         {
-            if (state.Status == PermissionManifestPublicationStatus.Valid
-                && state.LastValidManifest is not null)
+            return (state.Status, state.LastValidManifest) switch
             {
-                return ManifestRetrievalResult.Current(state.LastValidManifest);
-            }
-
-            if (state.Status == PermissionManifestPublicationStatus.InvalidWithFallback
-                && state.LastValidManifest is not null)
-            {
-                return ManifestRetrievalResult.LastValid(
-                    state.LastValidManifest,
-                    state.LastFailureReason);
-            }
-
-            return ManifestRetrievalResult.Failure(
-                state.LastFailureReason ?? "No valid permission manifest is currently available.");
+                (PermissionManifestPublicationStatus.Valid, { } manifest) =>
+                    ManifestRetrievalResult.Current(manifest),
+                (PermissionManifestPublicationStatus.InvalidWithFallback, { } manifest) =>
+                    ManifestRetrievalResult.LastValid(manifest, state.LastFailureReason),
+                _ => ManifestRetrievalResult.Failure(
+                    state.LastFailureReason ?? "No valid permission manifest is currently available.")
+            };
         }
     }
 }

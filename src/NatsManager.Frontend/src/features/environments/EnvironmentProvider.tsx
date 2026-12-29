@@ -1,8 +1,8 @@
-import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import { EnvironmentContext, SELECTED_ENVIRONMENT_KEY } from './EnvironmentContext';
 
-export function EnvironmentProvider({ children }: { children: ReactNode }) {
+export function EnvironmentProvider({ children }: { readonly children: ReactNode }) {
   const { key, state } = useLocation();
   const navigationType = useNavigationType();
   // BrowserRouter gives every direct visit the same "default" key, even across documents.
@@ -32,8 +32,13 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
     }
   }, [key, entry, entryKey, selectedEnvironmentId]);
 
+  const value = useMemo(
+    () => ({ selectedEnvironmentId, selectEnvironment }),
+    [selectedEnvironmentId, selectEnvironment],
+  );
+
   return (
-    <EnvironmentContext.Provider value={{ selectedEnvironmentId, selectEnvironment }}>
+    <EnvironmentContext.Provider value={value}>
       {children}
     </EnvironmentContext.Provider>
   );

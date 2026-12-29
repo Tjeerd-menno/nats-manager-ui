@@ -12,7 +12,7 @@ const severityConfig: Record<ClusterWarning['severity'], { color: string }> = {
   Critical: { color: 'red' },
 };
 
-export function ClusterWarningList({ warnings }: ClusterWarningListProps) {
+export function ClusterWarningList({ warnings }: Readonly<ClusterWarningListProps>) {
   if (warnings.length === 0) {
     return null;
   }

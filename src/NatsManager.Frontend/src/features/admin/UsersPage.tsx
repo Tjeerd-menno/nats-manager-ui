@@ -114,7 +114,7 @@ export default function UsersPage() {
   );
 }
 
-function UserRoleManager({ user, roles, onClose }: { user: User; roles: Role[]; onClose: () => void }) {
+function UserRoleManager({ user, roles, onClose }: { readonly user: User; readonly roles: Role[]; readonly onClose: () => void }) {
   const userId = user.id;
   const { data: userRoles, isLoading } = useUserRoles(userId);
   const assignMutation = useAssignRole();

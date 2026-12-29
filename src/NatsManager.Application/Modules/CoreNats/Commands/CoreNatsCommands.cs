@@ -61,7 +61,7 @@ public sealed class PublishMessageCommandHandler(ICoreNatsAdapter adapter, IAudi
 {
     public async Task ExecuteAsync(PublishMessageCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
     {
-        byte[] data = request.Payload is null
+        var data = request.Payload is null
             ? []
             : request.PayloadFormat switch
             {

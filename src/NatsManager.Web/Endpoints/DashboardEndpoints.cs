@@ -18,8 +18,6 @@ public static class DashboardEndpoints
         return app;
     }
 
-    private static async Task<IResult> GetDashboard(Guid envId, IUseCase<GetDashboardQuery, DashboardSummary> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new GetDashboardQuery(envId), cancellationToken);
-    }
+    private static Task<IResult> GetDashboard(Guid envId, IUseCase<GetDashboardQuery, DashboardSummary> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new GetDashboardQuery(envId), cancellationToken);
 }

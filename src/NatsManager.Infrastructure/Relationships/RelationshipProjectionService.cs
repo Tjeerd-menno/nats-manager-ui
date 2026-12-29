@@ -85,15 +85,7 @@ public sealed partial class RelationshipProjectionService(
                 CollapsedEdges: 0,
                 UnsafeRelationships: expansion.UnsafeCount));
 
-        LogProjectionCompleted(
-            focal.EnvironmentId,
-            finalNodes.Count,
-            includedEdges.Count,
-            relationshipMap.OmittedCounts.FilteredNodes,
-            relationshipMap.OmittedCounts.FilteredEdges,
-            relationshipMap.OmittedCounts.CollapsedNodes,
-            relationshipMap.OmittedCounts.CollapsedEdges,
-            relationshipMap.OmittedCounts.UnsafeRelationships);
+        LogProjectionCompleted(focal.EnvironmentId, finalNodes.Count, includedEdges.Count, relationshipMap.OmittedCounts);
 
         return relationshipMap;
     }
@@ -308,6 +300,6 @@ public sealed partial class RelationshipProjectionService(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Node resolution failed for source {Module} in environment {EnvironmentId}.")]
     private partial void LogNodeResolutionFailed(Guid environmentId, RelationshipSourceModule module);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Relationship map built for environment {EnvironmentId}: {NodeCount} node(s), {EdgeCount} edge(s), omitted filtered nodes {FilteredNodes}, filtered edges {FilteredEdges}, collapsed nodes {CollapsedNodes}, collapsed edges {CollapsedEdges}, unsafe relationships {UnsafeRelationships}.")]
-    private partial void LogProjectionCompleted(Guid environmentId, int nodeCount, int edgeCount, int filteredNodes, int filteredEdges, int collapsedNodes, int collapsedEdges, int unsafeRelationships);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Relationship map built for environment {EnvironmentId}: {NodeCount} node(s), {EdgeCount} edge(s), omissions {OmittedCounts}.")]
+    private partial void LogProjectionCompleted(Guid environmentId, int nodeCount, int edgeCount, OmittedCounts omittedCounts);
 }

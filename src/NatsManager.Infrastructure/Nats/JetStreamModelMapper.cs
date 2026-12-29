@@ -1,3 +1,4 @@
+using System.Globalization;
 using NATS.Client.JetStream.Models;
 using AppStreamState = NatsManager.Application.Modules.JetStream.Models.StreamState;
 using ConsumerInfo = NatsManager.Application.Modules.JetStream.Models.ConsumerInfo;
@@ -9,30 +10,27 @@ namespace NatsManager.Infrastructure.Nats;
 
 internal static class JetStreamModelMapper
 {
-    public static StreamInfo MapStreamInfo(NATS.Client.JetStream.Models.StreamInfo info)
-    {
-        return new StreamInfo(
+    public static StreamInfo MapStreamInfo(NATS.Client.JetStream.Models.StreamInfo info) =>
+        new(
             Name: info.Config.Name ?? string.Empty,
             Description: info.Config.Description ?? string.Empty,
             Subjects: info.Config.Subjects?.ToList() ?? [],
             RetentionPolicy: info.Config.Retention.ToString(),
             StorageType: info.Config.Storage.ToString(),
-            Messages: (long)info.State.Messages,
-            Bytes: (long)info.State.Bytes,
+            Messages: info.State.Messages,
+            Bytes: info.State.Bytes,
             ConsumerCount: (int)info.State.ConsumerCount,
             Created: info.Created,
             State: new AppStreamState(
-                Messages: (long)info.State.Messages,
-                Bytes: (long)info.State.Bytes,
+                Messages: info.State.Messages,
+                Bytes: info.State.Bytes,
                 FirstTimestamp: ParseTimestamp(info.State.FirstTs),
                 LastTimestamp: ParseTimestamp(info.State.LastTs),
                 FirstSeq: (long)info.State.FirstSeq,
                 LastSeq: (long)info.State.LastSeq));
-    }
 
-    public static StreamConfig MapStreamConfig(NATS.Client.JetStream.Models.StreamConfig config)
-    {
-        return new StreamConfig(
+    public static StreamConfig MapStreamConfig(NATS.Client.JetStream.Models.StreamConfig config) =>
+        new(
             Name: config.Name ?? string.Empty,
             Description: config.Description,
             Subjects: config.Subjects?.ToList() ?? [],
@@ -47,7 +45,6 @@ internal static class JetStreamModelMapper
             DenyDelete: config.DenyDelete,
             DenyPurge: config.DenyPurge,
             AllowRollup: config.AllowRollupHdrs);
-    }
 
     public static ConsumerInfo MapConsumerInfo(string streamName, NATS.Client.JetStream.Models.ConsumerInfo info)
     {
@@ -75,11 +72,6 @@ internal static class JetStreamModelMapper
                 NumRedelivered: redelivered));
     }
 
-    private static DateTimeOffset? ParseTimestamp(string? timestamp)
-    {
-        if (string.IsNullOrEmpty(timestamp))
-            return null;
-
-        return DateTimeOffset.TryParse(timestamp, out var result) ? result : null;
-    }
+    private static DateTimeOffset? ParseTimestamp(string? timestamp) =>
+        DateTimeOffset.TryParse(timestamp, CultureInfo.InvariantCulture, out var result) ? result : null;
 }

@@ -55,12 +55,9 @@ public sealed partial class NatsMonitoringHttpAdapter(
             ct,
             async (response, cancellationToken) =>
             {
-                if (!response.IsSuccessStatusCode)
-                {
-                    return MonitoringHttpResult<NatsHealthzResponse>.Success(new NatsHealthzResponse("degraded"));
-                }
-
-                return await response.ReadJsonResultAsync<NatsHealthzResponse>(cancellationToken);
+                return !response.IsSuccessStatusCode
+                    ? MonitoringHttpResult<NatsHealthzResponse>.Success(new NatsHealthzResponse("degraded"))
+                    : await response.ReadJsonResultAsync<NatsHealthzResponse>(cancellationToken);
             });
 
         await Task.WhenAll(jszTask, healthzTask);
@@ -100,17 +97,13 @@ public sealed partial class NatsMonitoringHttpAdapter(
 
     private static MonitoringSnapshot? CreateVarzFailureSnapshot(
         Guid environmentId,
-        MonitoringHttpResult<NatsVarzResponse> varzResult)
-    {
-        if (varzResult.IsSuccess)
+        MonitoringHttpResult<NatsVarzResponse> varzResult) =>
+        varzResult.FailureKind switch
         {
-            return null;
-        }
-
-        return varzResult.FailureKind == MonitoringFailureKind.Json
-            ? NatsMonitoringStateFactory.CreateSnapshot(environmentId, MonitoringStatus.Degraded, MonitoringStatus.Unavailable)
-            : NatsMonitoringStateFactory.CreateSnapshot(environmentId, MonitoringStatus.Unavailable, MonitoringStatus.Unavailable);
-    }
+            MonitoringFailureKind.None => null,
+            MonitoringFailureKind.Json => NatsMonitoringStateFactory.CreateSnapshot(environmentId, MonitoringStatus.Degraded, MonitoringStatus.Unavailable),
+            _ => NatsMonitoringStateFactory.CreateSnapshot(environmentId, MonitoringStatus.Unavailable, MonitoringStatus.Unavailable)
+        };
 
     private static MonitoringStatus GetHealthStatus(MonitoringHttpResult<NatsHealthzResponse> healthzResult) =>
         healthzResult.FailureKind switch

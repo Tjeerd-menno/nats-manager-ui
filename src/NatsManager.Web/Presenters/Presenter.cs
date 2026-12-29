@@ -1,4 +1,5 @@
 using NatsManager.Application.Common;
+using NatsManager.Web.Endpoints;
 
 namespace NatsManager.Web.Presenters;
 
@@ -53,63 +54,33 @@ public sealed class Presenter<T> : IOutputPort<T>
         ErrorMessage = message;
     }
 
-    public IResult ToResult()
+    public IResult ToResult() => this switch
     {
-        if (IsSuccess)
-            return typeof(T) == typeof(Unit) ? Results.Ok() : Results.Ok(Value);
+        { IsSuccess: true } => typeof(T) == typeof(Unit) ? Results.Ok() : Results.Ok(Value),
+        { IsNotFound: true } => ApiProblemResults.Problem(
+            statusCode: StatusCodes.Status404NotFound,
+            title: "Not Found",
+            detail: ErrorMessage,
+            type: "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+            extensions: new Dictionary<string, object?>
+            {
+                ["resourceType"] = ResourceType,
+                ["resourceId"] = ResourceId
+            }),
+        { IsConflict: true } => ApiProblemResults.Conflict(ErrorMessage ?? "The request conflicts with the current resource state."),
+        { IsUnauthorized: true } => ApiProblemResults.Unauthorized(ErrorMessage ?? "Authentication is required."),
+        { IsForbidden: true } => ApiProblemResults.Forbidden(ErrorMessage ?? "The current user is not allowed to perform this action."),
+        { IsUnavailable: true } => ApiProblemResults.Problem(
+            statusCode: StatusCodes.Status503ServiceUnavailable,
+            title: "Service Unavailable",
+            detail: ErrorMessage ?? "The requested resource is temporarily unavailable.",
+            type: "https://tools.ietf.org/html/rfc9110#section-15.6.4"),
+        _ => Results.Problem("An unexpected error occurred.")
+    };
 
-        if (IsNotFound)
-            return NatsManager.Web.Endpoints.ApiProblemResults.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Not Found",
-                detail: ErrorMessage,
-                type: "https://tools.ietf.org/html/rfc9110#section-15.5.5",
-                extensions: new Dictionary<string, object?>
-                {
-                    ["resourceType"] = ResourceType,
-                    ["resourceId"] = ResourceId
-                });
+    public IResult ToCreatedResult(string uri) => IsSuccess ? Results.Created(uri, Value) : ToResult();
 
-        if (IsConflict)
-            return NatsManager.Web.Endpoints.ApiProblemResults.Conflict(ErrorMessage ?? "The request conflicts with the current resource state.");
+    public IResult ToCreatedResult(Func<T, string> uriFactory) => IsSuccess ? Results.Created(uriFactory(Value!), Value) : ToResult();
 
-        if (IsUnauthorized)
-            return NatsManager.Web.Endpoints.ApiProblemResults.Unauthorized(ErrorMessage ?? "Authentication is required.");
-
-        if (IsForbidden)
-            return NatsManager.Web.Endpoints.ApiProblemResults.Forbidden(ErrorMessage ?? "The current user is not allowed to perform this action.");
-
-        if (IsUnavailable)
-            return NatsManager.Web.Endpoints.ApiProblemResults.Problem(
-                statusCode: StatusCodes.Status503ServiceUnavailable,
-                title: "Service Unavailable",
-                detail: ErrorMessage ?? "The requested resource is temporarily unavailable.",
-                type: "https://tools.ietf.org/html/rfc9110#section-15.6.4");
-
-        return Results.Problem("An unexpected error occurred.");
-    }
-
-    public IResult ToCreatedResult(string uri)
-    {
-        if (IsSuccess)
-            return Results.Created(uri, Value);
-
-        return ToResult();
-    }
-
-    public IResult ToCreatedResult(Func<T, string> uriFactory)
-    {
-        if (IsSuccess)
-            return Results.Created(uriFactory(Value!), Value);
-
-        return ToResult();
-    }
-
-    public IResult ToNoContentResult()
-    {
-        if (IsSuccess)
-            return Results.NoContent();
-
-        return ToResult();
-    }
+    public IResult ToNoContentResult() => IsSuccess ? Results.NoContent() : ToResult();
 }

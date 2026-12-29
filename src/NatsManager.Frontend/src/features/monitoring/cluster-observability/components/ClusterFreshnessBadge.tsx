@@ -12,7 +12,7 @@ const freshnessConfig: Record<ObservationFreshness, { color: string; label: stri
   Unavailable: { color: 'red', label: 'Unavailable' },
 };
 
-export function ClusterFreshnessBadge({ freshness }: ClusterFreshnessBadgeProps) {
+export function ClusterFreshnessBadge({ freshness }: Readonly<ClusterFreshnessBadgeProps>) {
   const config = freshnessConfig[freshness] ?? freshnessConfig.Unavailable;
   if (freshness === 'Live') return <span>{config.label}</span>;
 

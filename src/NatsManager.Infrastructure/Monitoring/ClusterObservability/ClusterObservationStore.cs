@@ -25,7 +25,9 @@ public sealed class ClusterObservationStore(IOptions<MonitoringOptions> options)
         if (latest.Freshness is not (ObservationFreshness.Live or ObservationFreshness.Partial)
             || ClusterHealthDerivation.DeriveServerFreshness(latest.ObservedAt, DateTimeOffset.UtcNow,
                 options.Value.StaleThresholdSeconds) != ObservationFreshness.Stale)
+        {
             return latest;
+        }
 
         var warnings = latest.Warnings.ToList();
         var servers = latest.Servers.Select(server =>

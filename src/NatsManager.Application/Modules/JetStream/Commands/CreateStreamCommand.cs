@@ -41,7 +41,7 @@ public sealed class CreateStreamCommandHandler(
     IJetStreamWriteAdapter writeAdapter,
     IAuditTrail auditTrail) : IUseCase<CreateStreamCommand, Unit>
 {
-    public async Task ExecuteAsync(CreateStreamCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(CreateStreamCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         await writeAdapter.CreateStreamAsync(
             new CreateStreamSpec

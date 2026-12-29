@@ -1,6 +1,5 @@
 import axios from 'axios';
-import type { ProblemDetails } from './types';
-import type { DataFreshness } from './types';
+import type { DataFreshness, ProblemDetails } from './types';
 
 export const apiClient = axios.create({
   baseURL: '/api',

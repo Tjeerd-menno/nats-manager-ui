@@ -32,7 +32,7 @@ public sealed class CreateObjectBucketCommandValidator : AbstractValidator<Creat
 
 public sealed class CreateObjectBucketCommandHandler(IObjectStoreAdapter adapter, IAuditTrail auditTrail) : IUseCase<CreateObjectBucketCommand, Unit>
 {
-    public async Task ExecuteAsync(CreateObjectBucketCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(CreateObjectBucketCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         await adapter.CreateBucketAsync(request.EnvironmentId, request.BucketName, request.Description, request.MaxBucketSize, request.MaxChunkSize, cancellationToken);
         await auditTrail.RecordAsync(request, cancellationToken);
@@ -53,7 +53,7 @@ public sealed class DeleteObjectBucketCommand : IAuditableCommand
 
 public sealed class DeleteObjectBucketCommandHandler(IObjectStoreAdapter adapter, IAuditTrail auditTrail) : IUseCase<DeleteObjectBucketCommand, Unit>
 {
-    public async Task ExecuteAsync(DeleteObjectBucketCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(DeleteObjectBucketCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         await adapter.DeleteBucketAsync(request.EnvironmentId, request.BucketName, cancellationToken);
         await auditTrail.RecordAsync(request, cancellationToken);
@@ -86,7 +86,7 @@ public sealed class UploadObjectCommandValidator : AbstractValidator<UploadObjec
 
 public sealed class UploadObjectCommandHandler(IObjectStoreAdapter adapter, IAuditTrail auditTrail) : IUseCase<UploadObjectCommand, Unit>
 {
-    public async Task ExecuteAsync(UploadObjectCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(UploadObjectCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         await adapter.UploadObjectAsync(request.EnvironmentId, request.BucketName, request.ObjectName, request.Data, request.ContentType, cancellationToken);
         await auditTrail.RecordAsync(request, cancellationToken);
@@ -108,7 +108,7 @@ public sealed class DeleteObjectCommand : IAuditableCommand
 
 public sealed class DeleteObjectCommandHandler(IObjectStoreAdapter adapter, IAuditTrail auditTrail) : IUseCase<DeleteObjectCommand, Unit>
 {
-    public async Task ExecuteAsync(DeleteObjectCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(DeleteObjectCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         await adapter.DeleteObjectAsync(request.EnvironmentId, request.BucketName, request.ObjectName, cancellationToken);
         await auditTrail.RecordAsync(request, cancellationToken);

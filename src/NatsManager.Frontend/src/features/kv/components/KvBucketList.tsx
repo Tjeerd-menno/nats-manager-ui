@@ -15,7 +15,7 @@ interface KvBucketListProps {
   onSelect: (bucketName: string) => void;
 }
 
-export function KvBucketList({ onSelect }: KvBucketListProps) {
+export function KvBucketList({ onSelect }: Readonly<KvBucketListProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const [search, setSearch] = useState('');
   const [formOpened, setFormOpened] = useState(false);

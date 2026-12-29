@@ -21,7 +21,7 @@ public sealed class TestServiceRequestCommandValidator : AbstractValidator<TestS
 
 public sealed class TestServiceRequestCommandHandler(IServiceDiscoveryAdapter adapter) : IUseCase<TestServiceRequestCommand, string>
 {
-    public async Task ExecuteAsync(TestServiceRequestCommand request, IOutputPort<string> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(TestServiceRequestCommand request, IOutputPort<string> outputPort, CancellationToken cancellationToken = default)
     {
         var result = await adapter.TestServiceRequestAsync(request.EnvironmentId, request.Subject, request.Payload, cancellationToken);
         outputPort.Success(result);

@@ -7,8 +7,11 @@ namespace NatsManager.E2E.Tests.Tests;
 /// E2E tests for the Audit Log page.
 /// </summary>
 [Collection(SerialCollection.Name)]
-public sealed class AuditLogTests(AppHostFixture fixture) : E2ETestBase(fixture)
+public sealed partial class AuditLogTests(AppHostFixture fixture) : E2ETestBase(fixture)
 {
+    [System.Text.RegularExpressions.GeneratedRegex(".*/audit")]
+    private static partial System.Text.RegularExpressions.Regex AuditUrl();
+
     [Fact]
     public async Task AuditPage_ShowsLoginEvent()
     {
@@ -99,7 +102,7 @@ public sealed class AuditLogTests(AppHostFixture fixture) : E2ETestBase(fixture)
 
         // Navigate to audit log via sidebar (SPA navigation)
         await Page.GetByText("Audit Log", new PageGetByTextOptions { Exact = true }).ClickAsync();
-        await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex(".*\\/audit"),
+        await Expect(Page).ToHaveURLAsync(AuditUrl(),
             new() { Timeout = 10_000 });
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Audit Log" }))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });

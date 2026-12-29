@@ -10,7 +10,7 @@ interface ConsumerDetailProps {
   consumerName: string;
 }
 
-export function ConsumerDetail({ streamName, consumerName }: ConsumerDetailProps) {
+export function ConsumerDetail({ streamName, consumerName }: Readonly<ConsumerDetailProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const { data: consumer, isLoading } = useConsumer(selectedEnvironmentId, streamName, consumerName);
 

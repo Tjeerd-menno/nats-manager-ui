@@ -52,26 +52,27 @@ public sealed partial class ClusterObservationPoller(
         var environmentRepository = scope.ServiceProvider.GetRequiredService<IEnvironmentRepository>();
         var clusterMonitoringAdapter = scope.ServiceProvider.GetRequiredService<IClusterMonitoringAdapter>();
         var environments = await environmentRepository.GetEnabledAsync(ct);
-        var monitorableEnvironments = environments
+        var monitorableIds = environments
             .Where(e => e.MonitoringUrl is not null)
+            .Select(e => e.Id)
             .ToArray();
 
         var now = DateTimeOffset.UtcNow;
         var intervalSecs = options.Value.ClusterPollingIntervalSeconds;
 
-        foreach (var env in monitorableEnvironments)
+        foreach (var environmentId in monitorableIds)
         {
-            if (_nextPollTimes.TryGetValue(env.Id, out var next) && now < next)
+            if (_nextPollTimes.TryGetValue(environmentId, out var next) && now < next)
                 continue;
 
-            _nextPollTimes[env.Id] = now.AddSeconds(intervalSecs);
+            _nextPollTimes[environmentId] = now.AddSeconds(intervalSecs);
 
             try
             {
-                LogPollingEnvironment(env.Id);
-                var observation = await clusterMonitoringAdapter.GetClusterObservationAsync(env.Id, ct);
+                LogPollingEnvironment(environmentId);
+                var observation = await clusterMonitoringAdapter.GetClusterObservationAsync(environmentId, ct);
                 observationStore.StoreObservation(observation);
-                LogPolledEnvironment(env.Id, observation.Status);
+                LogPolledEnvironment(environmentId, observation.Status);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -79,7 +80,7 @@ public sealed partial class ClusterObservationPoller(
             }
             catch (Exception ex)
             {
-                LogEnvironmentPollFailed(env.Id, ex);
+                LogEnvironmentPollFailed(environmentId, ex);
             }
         }
     }

@@ -9,7 +9,7 @@ public sealed record GetConsumerDetailQuery(Guid EnvironmentId, string StreamNam
 public sealed class GetConsumerDetailQueryHandler(
     IJetStreamAdapter jetStreamAdapter) : IUseCase<GetConsumerDetailQuery, ConsumerInfo>
 {
-    public async Task ExecuteAsync(GetConsumerDetailQuery request, IOutputPort<ConsumerInfo> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(GetConsumerDetailQuery request, IOutputPort<ConsumerInfo> outputPort, CancellationToken cancellationToken = default)
     {
         var consumer = await jetStreamAdapter.GetConsumerAsync(request.EnvironmentId, request.StreamName, request.ConsumerName, cancellationToken);
         if (consumer is null) { outputPort.NotFound("Consumer", request.ConsumerName); return; }

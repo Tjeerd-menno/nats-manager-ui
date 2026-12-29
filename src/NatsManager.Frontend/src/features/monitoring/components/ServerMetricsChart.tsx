@@ -24,7 +24,7 @@ function formatByteRate(value: number): string {
   return `${value.toFixed(0)}B/s`;
 }
 
-export function ServerMetricsChart({ snapshots }: Props) {
+export function ServerMetricsChart({ snapshots }: Readonly<Props>) {
   const availableSnapshots = snapshots.filter(snapshot => snapshot.status !== 'Unavailable');
 
   if (availableSnapshots.length === 0) {

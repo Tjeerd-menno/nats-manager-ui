@@ -3,7 +3,7 @@ using NatsManager.Application.Modules.JetStream.Ports;
 
 namespace NatsManager.Application.Modules.JetStream.Queries;
 
-public sealed record GetStreamsQuery : PaginatedQuery<StreamListItem>
+public sealed record GetStreamsQuery : PaginatedQuery
 {
     public required Guid EnvironmentId { get; init; }
 }

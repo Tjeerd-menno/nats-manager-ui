@@ -21,7 +21,7 @@ export function ConfirmActionDialog({
   resourceName,
   confirmLabel = 'Delete',
   isLoading = false,
-}: ConfirmActionDialogProps) {
+}: Readonly<ConfirmActionDialogProps>) {
   const [confirmation, setConfirmation] = useState('');
   const isConfirmed = confirmation === resourceName;
 

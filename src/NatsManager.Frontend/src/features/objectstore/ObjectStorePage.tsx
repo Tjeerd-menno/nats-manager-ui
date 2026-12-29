@@ -27,7 +27,7 @@ function confirmDelete(message: string, onConfirm: () => void) {
 
 function objectNameFromPath(pathname: string) {
   // React Router turns even a literal "%2F" into "/" in params. Decode the raw segment once.
-  const segment = pathname.split('/').filter(Boolean).at(-1);
+  const segment = pathname.split('/').findLast(Boolean);
   try {
     return decodeURIComponent(segment ?? '');
   } catch {
@@ -51,7 +51,7 @@ export default function ObjectStorePage() {
   return <BucketList environmentId={selectedEnvironmentId} />;
 }
 
-function BucketList({ environmentId }: { environmentId: string | null }) {
+function BucketList({ environmentId }: { readonly environmentId: string | null }) {
   const navigate = useNavigate();
   const { data, isLoading } = useObjectBuckets(environmentId);
   const createMutation = useCreateObjectBucket(environmentId);
@@ -138,7 +138,7 @@ function BucketList({ environmentId }: { environmentId: string | null }) {
   );
 }
 
-function ObjectList({ environmentId, bucketName }: { environmentId: string | null; bucketName: string }) {
+function ObjectList({ environmentId, bucketName }: { readonly environmentId: string | null; readonly bucketName: string }) {
   const navigate = useNavigate();
   const { data, isLoading } = useObjects(environmentId, bucketName);
   const uploadMutation = useUploadObject(environmentId, bucketName);
@@ -248,7 +248,7 @@ function ObjectList({ environmentId, bucketName }: { environmentId: string | nul
   );
 }
 
-function ObjectDetail({ environmentId, bucketName, objectName }: { environmentId: string | null; bucketName: string; objectName: string }) {
+function ObjectDetail({ environmentId, bucketName, objectName }: { readonly environmentId: string | null; readonly bucketName: string; readonly objectName: string }) {
   const { data: objectInfo, isLoading, error } = useObjectInfo(environmentId, bucketName, objectName);
 
   if (isLoading) return <LoadingState view="object" />;

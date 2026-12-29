@@ -48,7 +48,7 @@ public sealed class RegisterEnvironmentCommandHandler(
     INatsHealthChecker healthChecker,
     IAuditTrail auditTrail) : IUseCase<RegisterEnvironmentCommand, RegisterEnvironmentResult>
 {
-    public async Task ExecuteAsync(RegisterEnvironmentCommand request, IOutputPort<RegisterEnvironmentResult> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(RegisterEnvironmentCommand request, IOutputPort<RegisterEnvironmentResult> outputPort, CancellationToken cancellationToken = default)
     {
         if (await environmentRepository.ExistsWithNameAsync(request.Name, cancellationToken: cancellationToken))
         {

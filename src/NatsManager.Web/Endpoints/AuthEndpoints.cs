@@ -52,12 +52,9 @@ public static class AuthEndpoints
         return presenter.ToResult();
     }
 
-    private static IResult GetAuthConfig(IOptions<OidcOptions> options)
-    {
-        return Results.Ok(new AuthConfigResponse(
+    private static IResult GetAuthConfig(IOptions<OidcOptions> options) => Results.Ok(new AuthConfigResponse(
             OidcEnabled: options.Value.Enabled,
             OidcLoginPath: "/api/auth/oidc/login"));
-    }
 
     private static IResult LoginWithOidc([FromQuery] string? returnUrl, IOptions<OidcOptions> options)
     {
@@ -78,12 +75,9 @@ public static class AuthEndpoints
     {
         httpContext.Session.Clear();
         var redirectUri = GetSafeReturnUrl(returnUrl, options.Value);
-        if (!options.Value.Enabled)
-        {
-            return Results.Redirect(redirectUri);
-        }
-
-        return Results.SignOut(
+        return !options.Value.Enabled
+            ? Results.Redirect(redirectUri)
+            : Results.SignOut(
             new AuthenticationProperties { RedirectUri = redirectUri },
             [NatsManagerAuthenticationSchemes.OidcCookie, OpenIdConnectDefaults.AuthenticationScheme]);
     }
@@ -126,25 +120,8 @@ public static class AuthEndpoints
             return "/";
         }
 
-        static bool IsLocalUrl(string url)
-        {
-            if (string.IsNullOrEmpty(url))
-            {
-                return false;
-            }
-
-            if (url[0] == '/')
-            {
-                return url.Length == 1 || (url[1] != '/' && url[1] != '\\');
-            }
-
-            if (url[0] == '~' && url.Length > 1 && url[1] == '/')
-            {
-                return url.Length == 2 || (url[2] != '/' && url[2] != '\\');
-            }
-
-            return false;
-        }
+        static bool IsLocalUrl(string url) =>
+            url is "/" or "~/" or ['/', not ('/' or '\\'), ..] or ['~', '/', not ('/' or '\\'), ..];
 
         foreach (var origin in options.AllowedRedirectOrigins)
         {

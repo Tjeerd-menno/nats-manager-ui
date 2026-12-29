@@ -52,6 +52,7 @@ public abstract class E2ETestBase : IAsyncLifetime
     {
         if (Page is not null) await Page.CloseAsync();
         if (context is not null) await context.CloseAsync();
+        GC.SuppressFinalize(this);
     }
 
     /// <summary>

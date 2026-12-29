@@ -49,26 +49,21 @@ public sealed class PasswordHasher : IPasswordHasher
         }
 
         var testHash = Rfc2898DeriveBytes.Pbkdf2(
-            password, parsed.Salt, parsed.Iterations, parsed.Algorithm, parsed.Hash.Length);
+            password, parsed.Salt, parsed.Iterations, parsed.Algorithm, parsed.Digest.Length);
 
-        return CryptographicOperations.FixedTimeEquals(parsed.Hash, testHash);
+        return CryptographicOperations.FixedTimeEquals(parsed.Digest, testHash);
     }
 
     /// <summary>
     /// Returns true when the supplied hash should be re-computed with current parameters
     /// (legacy/unparseable format, weaker algorithm, or fewer iterations than current).
     /// </summary>
-    public static bool NeedsRehash(string passwordHash)
-    {
-        if (string.IsNullOrWhiteSpace(passwordHash) || !TryParse(passwordHash, out var parsed))
-        {
-            return true;
-        }
-
-        return !parsed.IsCurrentFormat
-            || parsed.Algorithm != CurrentAlgorithm
-            || parsed.Iterations < CurrentIterations;
-    }
+    public static bool NeedsRehash(string passwordHash) =>
+        string.IsNullOrWhiteSpace(passwordHash)
+        || !TryParse(passwordHash, out var parsed)
+        || !parsed.IsCurrentFormat
+        || parsed.Algorithm != CurrentAlgorithm
+        || parsed.Iterations < CurrentIterations;
 
     private static bool TryParse(string passwordHash, out ParsedHash parsed)
     {
@@ -149,7 +144,7 @@ public sealed class PasswordHasher : IPasswordHasher
 
     private readonly record struct ParsedHash(
         byte[] Salt,
-        byte[] Hash,
+        byte[] Digest,
         int Iterations,
         HashAlgorithmName Algorithm,
         bool IsCurrentFormat);

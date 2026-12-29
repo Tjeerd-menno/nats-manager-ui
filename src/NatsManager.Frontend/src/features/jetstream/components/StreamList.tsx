@@ -14,7 +14,7 @@ interface StreamListProps {
   onSelect: (streamName: string) => void;
 }
 
-export function StreamList({ onSelect }: StreamListProps) {
+export function StreamList({ onSelect }: Readonly<StreamListProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);

@@ -36,7 +36,7 @@ public sealed class GetStreamsQueryTests
         await _handler.ExecuteAsync(query, outputPort, CancellationToken.None);
 
         outputPort.IsSuccess.ShouldBeTrue();
-        outputPort.Value!.Items.Count().ShouldBe(2);
+        outputPort.Value!.Items.Count.ShouldBe(2);
         outputPort.Value!.TotalCount.ShouldBe(2);
     }
 
@@ -59,7 +59,7 @@ public sealed class GetStreamsQueryTests
         await _handler.ExecuteAsync(query, outputPort, CancellationToken.None);
 
         outputPort.IsSuccess.ShouldBeTrue();
-        outputPort.Value!.Items.Count().ShouldBe(1);
+        outputPort.Value!.Items.Count.ShouldBe(1);
         outputPort.Value!.Items[0].Name.ShouldBe("orders");
     }
 

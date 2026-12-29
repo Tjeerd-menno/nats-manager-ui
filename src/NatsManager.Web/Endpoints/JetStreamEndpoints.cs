@@ -60,23 +60,20 @@ public static class JetStreamEndpoints
         return await useCase.ExecuteToResultAsync(query, cancellationToken);
     }
 
-    private static async Task<IResult> GetStreamDetail(
+    private static Task<IResult> GetStreamDetail(
         Guid envId,
         string streamName,
         IUseCase<GetStreamDetailQuery, StreamDetailResult> useCase,
-        CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new GetStreamDetailQuery(envId, streamName), cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new GetStreamDetailQuery(envId, streamName), cancellationToken);
 
-    private static async Task<IResult> GetConsumers(
+    private static Task<IResult> GetConsumers(
         Guid envId,
         string streamName,
         [AsParameters] PagedQueryParams queryParams,
         IUseCase<GetConsumersQuery, PaginatedResult<ConsumerInfo>> useCase,
-        CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new GetConsumersQuery(envId, streamName)
+        CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new GetConsumersQuery(envId, streamName)
         {
             Page = queryParams.Page ?? 1,
             PageSize = queryParams.PageSize ?? 25,
@@ -84,17 +81,14 @@ public static class JetStreamEndpoints
             SortDescending = string.Equals(queryParams.SortOrder, "desc", StringComparison.OrdinalIgnoreCase),
             Search = queryParams.Search
         }, cancellationToken);
-    }
 
-    private static async Task<IResult> GetConsumerDetail(
+    private static Task<IResult> GetConsumerDetail(
         Guid envId,
         string streamName,
         string consumerName,
         IUseCase<GetConsumerDetailQuery, ConsumerInfo> useCase,
-        CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new GetConsumerDetailQuery(envId, streamName, consumerName), cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new GetConsumerDetailQuery(envId, streamName, consumerName), cancellationToken);
 
     private static async Task<IResult> GetStreamMessages(
         Guid envId,
@@ -105,12 +99,9 @@ public static class JetStreamEndpoints
         CancellationToken cancellationToken)
     {
         var requestedCount = count ?? DefaultStreamMessageCount;
-        if (requestedCount is < 1 or > MaxStreamMessageCount)
-        {
-            return ApiProblemResults.ValidationProblem("count", $"count must be between 1 and {MaxStreamMessageCount}.");
-        }
-
-        return await useCase.ExecuteToResultAsync(new GetStreamMessagesQuery(envId, streamName, startSequence, requestedCount), cancellationToken);
+        return requestedCount is < 1 or > MaxStreamMessageCount
+            ? ApiProblemResults.ValidationProblem("count", $"count must be between 1 and {MaxStreamMessageCount}.")
+            : await useCase.ExecuteToResultAsync(new GetStreamMessagesQuery(envId, streamName, startSequence, requestedCount), cancellationToken);
     }
 
     private static async Task<IResult> CreateStream(
@@ -157,23 +148,19 @@ public static class JetStreamEndpoints
         return await useCase.ExecuteToNoContentResultAsync(command, cancellationToken);
     }
 
-    private static async Task<IResult> DeleteStream(
+    private static Task<IResult> DeleteStream(
         Guid envId,
         string streamName,
         IUseCase<DeleteStreamCommand, Unit> useCase,
-        CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToNoContentResultAsync(new DeleteStreamCommand { EnvironmentId = envId, Name = streamName }, cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        useCase.ExecuteToNoContentResultAsync(new DeleteStreamCommand { EnvironmentId = envId, Name = streamName }, cancellationToken);
 
-    private static async Task<IResult> PurgeStream(
+    private static Task<IResult> PurgeStream(
         Guid envId,
         string streamName,
         IUseCase<PurgeStreamCommand, Unit> useCase,
-        CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToNoContentResultAsync(new PurgeStreamCommand { EnvironmentId = envId, Name = streamName }, cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        useCase.ExecuteToNoContentResultAsync(new PurgeStreamCommand { EnvironmentId = envId, Name = streamName }, cancellationToken);
 
     private static async Task<IResult> CreateConsumer(
         Guid envId,
@@ -197,15 +184,13 @@ public static class JetStreamEndpoints
         return await useCase.ExecuteToCreatedResultAsync(command, $"/api/environments/{envId}/jetstream/streams/{streamName}/consumers/{command.Name}", cancellationToken);
     }
 
-    private static async Task<IResult> DeleteConsumer(
+    private static Task<IResult> DeleteConsumer(
         Guid envId,
         string streamName,
         string consumerName,
         IUseCase<DeleteConsumerCommand, Unit> useCase,
-        CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToNoContentResultAsync(new DeleteConsumerCommand { EnvironmentId = envId, StreamName = streamName, Name = consumerName }, cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        useCase.ExecuteToNoContentResultAsync(new DeleteConsumerCommand { EnvironmentId = envId, StreamName = streamName, Name = consumerName }, cancellationToken);
 }
 
 public sealed record CreateStreamRequest(

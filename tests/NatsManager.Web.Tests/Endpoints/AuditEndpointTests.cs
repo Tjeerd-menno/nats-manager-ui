@@ -1,8 +1,10 @@
 using System.Net;
 using Shouldly;
 using NSubstitute;
-using NatsManager.Domain.Modules.Auth;
+using NatsManager.Application.Modules.Audit.Queries;
 using NatsManager.Domain.Modules.Audit;
+using NatsManager.Domain.Modules.Auth;
+using NatsManager.Domain.Modules.Common;
 
 namespace NatsManager.Web.Tests.Endpoints;
 
@@ -17,12 +19,7 @@ public sealed class AuditEndpointTests : IClassFixture<NatsManagerWebAppFactory>
         _client = factory.CreateAuthenticatedClient(Role.PredefinedNames.Auditor);
 
         // Set up default return for audit event queries
-        _factory.AuditEventRepository.GetPagedAsync(
-            Arg.Any<int>(), Arg.Any<int>(),
-            Arg.Any<Guid?>(), Arg.Any<NatsManager.Domain.Modules.Common.ActionType?>(),
-            Arg.Any<NatsManager.Domain.Modules.Common.ResourceType?>(), Arg.Any<Guid?>(),
-            Arg.Any<DateTimeOffset?>(), Arg.Any<DateTimeOffset?>(),
-            Arg.Any<NatsManager.Domain.Modules.Common.AuditSource?>(), Arg.Any<CancellationToken>())
+        _factory.AuditEventRepository.GetPagedAsync(Arg.Any<GetAuditEventsQuery>(), Arg.Any<CancellationToken>())
             .Returns((new List<AuditEvent>() as IReadOnlyList<AuditEvent>, 0));
     }
 
@@ -38,10 +35,20 @@ public sealed class AuditEndpointTests : IClassFixture<NatsManagerWebAppFactory>
     public async Task GetAuditEvents_WithFilters_ShouldReturn200()
     {
         var response = await _client.GetAsync(
-            "/api/audit/events?page=1&pageSize=10&actionType=Create",
+            "/api/audit/events?page=2&pageSize=10&actionType=Create&resourceType=Stream&source=UserInitiated",
             TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await _factory.AuditEventRepository.Received(1).GetPagedAsync(
+            new GetAuditEventsQuery
+            {
+                Page = 2,
+                PageSize = 10,
+                ActionType = ActionType.Create,
+                ResourceType = ResourceType.Stream,
+                Source = AuditSource.UserInitiated
+            },
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]

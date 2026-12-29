@@ -123,7 +123,7 @@ public sealed class CoreNatsRelationshipSource(ICoreNatsAdapter coreNatsAdapter)
                     IsFocal: false,
                     DetailRoute: null,
                     Metadata: sub is null
-                        ? new Dictionary<string, string>()
+                        ? []
                         : new Dictionary<string, string>
                         {
                             ["subscriptions"] = sub.Subscriptions.ToString(System.Globalization.CultureInfo.InvariantCulture)

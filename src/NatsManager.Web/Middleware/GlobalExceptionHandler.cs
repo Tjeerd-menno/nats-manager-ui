@@ -8,6 +8,8 @@ namespace NatsManager.Web.Middleware;
 
 public sealed class GlobalExceptionHandler : IExceptionHandler
 {
+    private const string ErrorCodeKey = "errorCode";
+
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
         var problemDetails = exception switch
@@ -21,7 +23,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 Type = "https://tools.ietf.org/html/rfc9110#section-15.5.5",
                 Extensions =
                 {
-                    ["errorCode"] = notFoundEx.ErrorCode,
+                    [ErrorCodeKey] = notFoundEx.ErrorCode,
                     ["resourceType"] = notFoundEx.ResourceType,
                     ["resourceId"] = notFoundEx.ResourceId
                 }
@@ -32,7 +34,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 Title = "Conflict",
                 Detail = conflictEx.Message,
                 Type = "https://tools.ietf.org/html/rfc9110#section-15.5.10",
-                Extensions = { ["errorCode"] = conflictEx.ErrorCode }
+                Extensions = { [ErrorCodeKey] = conflictEx.ErrorCode }
             },
             UnauthorizedAccessException unauthorizedEx => new ProblemDetails
             {
@@ -47,7 +49,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 Title = "Forbidden",
                 Detail = forbiddenEx.Message,
                 Type = "https://tools.ietf.org/html/rfc9110#section-15.5.4",
-                Extensions = { ["errorCode"] = forbiddenEx.ErrorCode }
+                Extensions = { [ErrorCodeKey] = forbiddenEx.ErrorCode }
             },
             ConnectionException connectionEx => new ProblemDetails
             {
@@ -57,7 +59,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 Type = "https://tools.ietf.org/html/rfc9110#section-15.6.3",
                 Extensions =
                 {
-                    ["errorCode"] = connectionEx.ErrorCode,
+                    [ErrorCodeKey] = connectionEx.ErrorCode,
                     ["environmentName"] = connectionEx.EnvironmentName
                 }
             },

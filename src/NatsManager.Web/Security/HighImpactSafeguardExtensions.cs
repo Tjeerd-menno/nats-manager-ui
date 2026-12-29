@@ -51,13 +51,10 @@ public static class HighImpactSafeguardExtensions
         EndpointFilterDelegate next)
     {
         var confirm = context.HttpContext.Request.Headers[ConfirmationHeaderName].FirstOrDefault();
-        if (!string.Equals(confirm, "true", StringComparison.OrdinalIgnoreCase))
-        {
-            return ValueTask.FromResult<object?>(
-                ApiProblemResults.ConfirmationRequired("X-Confirm header must be 'true' for destructive operations."));
-        }
-
-        return next(context);
+        return !string.Equals(confirm, "true", StringComparison.OrdinalIgnoreCase)
+            ? ValueTask.FromResult<object?>(
+                ApiProblemResults.ConfirmationRequired("X-Confirm header must be 'true' for destructive operations."))
+            : next(context);
     }
 
     private static Guid ReadEnvironmentId(HttpContext httpContext)
@@ -80,19 +77,12 @@ public static class HighImpactSafeguardExtensions
         CancellationToken cancellationToken)
     {
         var environment = await environmentRepository.GetByIdAsync(environmentId, cancellationToken);
-        if (environment is not { IsProduction: true })
-        {
-            return null;
-        }
-
-        if (user.IsInRoleForEnvironment(Role.PredefinedNames.Administrator, environmentId))
-        {
-            return null;
-        }
-
-        return Results.Problem(
-            title: "Production safeguard blocked this action",
-            detail: "High-impact actions in production environments require administrator permissions.",
-            statusCode: StatusCodes.Status403Forbidden);
+        return environment is { IsProduction: true }
+            && !user.IsInRoleForEnvironment(Role.PredefinedNames.Administrator, environmentId)
+            ? Results.Problem(
+                title: "Production safeguard blocked this action",
+                detail: "High-impact actions in production environments require administrator permissions.",
+                statusCode: StatusCodes.Status403Forbidden)
+            : null;
     }
 }

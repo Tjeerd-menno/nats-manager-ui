@@ -11,7 +11,7 @@ const colorMap = {
   stale: 'red',
 } as const;
 
-export function DataFreshnessIndicator({ freshness, timestamp }: DataFreshnessIndicatorProps) {
+export function DataFreshnessIndicator({ freshness, timestamp }: Readonly<DataFreshnessIndicatorProps>) {
   const title = timestamp ? `Last updated: ${new Date(timestamp).toLocaleString()}` : undefined;
   if (freshness === 'live') return <span title={title}>{freshness}</span>;
   return (

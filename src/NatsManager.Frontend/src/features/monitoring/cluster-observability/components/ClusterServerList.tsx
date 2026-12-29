@@ -46,7 +46,7 @@ interface ClusterServerListProps {
   envId: string;
 }
 
-export function ClusterServerList({ envId }: ClusterServerListProps) {
+export function ClusterServerList({ envId }: Readonly<ClusterServerListProps>) {
   const navigate = useAppNavigate();
   const [search, setSearch] = useState('');
   const { servers, isLoading } = useClusterServers(envId, { search });

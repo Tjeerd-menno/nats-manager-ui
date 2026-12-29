@@ -92,13 +92,13 @@ public sealed class GetClusterTopologyQueryHandler(
             OmittedCounts: new TopologyOmittedCounts(filteredNodes, filteredEdges, 0));
     }
 
-    private static string DetermineNodeType(string nodeId)
+    private static string DetermineNodeType(string nodeId) => nodeId switch
     {
-        if (nodeId.StartsWith("gateway-", StringComparison.Ordinal)) return "gateway";
-        if (nodeId.StartsWith("leaf-", StringComparison.Ordinal)) return "leafnode";
-        if (nodeId.StartsWith("route-", StringComparison.Ordinal)) return "routePeer";
-        return "external";
-    }
+        _ when nodeId.StartsWith("gateway-", StringComparison.Ordinal) => "gateway",
+        _ when nodeId.StartsWith("leaf-", StringComparison.Ordinal) => "leafnode",
+        _ when nodeId.StartsWith("route-", StringComparison.Ordinal) => "routePeer",
+        _ => "external"
+    };
 }
 
 public sealed record ClusterTopologyGraphResult(

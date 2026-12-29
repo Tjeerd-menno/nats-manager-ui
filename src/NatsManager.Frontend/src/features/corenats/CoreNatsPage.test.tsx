@@ -28,6 +28,8 @@ describe('CoreNatsPage', () => {
     vi.clearAllMocks();
   });
 
+  afterEach(() => vi.unstubAllGlobals());
+
   it('shows select environment message when no env selected', () => {
     mockUseEnvironmentContext.mockReturnValue({
       selectedEnvironmentId: null,
@@ -85,8 +87,6 @@ describe('CoreNatsPage', () => {
     expect(screen.queryByText('private order')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Subject pattern')).toHaveValue('');
   });
-
-  afterEach(() => vi.unstubAllGlobals());
 
   it('renders server info when loaded', () => {
     mockUseEnvironmentContext.mockReturnValue({

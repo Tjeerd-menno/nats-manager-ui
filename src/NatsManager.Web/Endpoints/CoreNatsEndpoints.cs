@@ -29,10 +29,8 @@ public static class CoreNatsEndpoints
         return app;
     }
 
-    private static async Task<IResult> GetStatus(Guid envId, IUseCase<GetCoreStatusQuery, NatsServerInfo> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new GetCoreStatusQuery(envId), cancellationToken);
-    }
+    private static Task<IResult> GetStatus(Guid envId, IUseCase<GetCoreStatusQuery, NatsServerInfo> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new GetCoreStatusQuery(envId), cancellationToken);
 
     private static async Task<IResult> GetSubjects(Guid envId, IUseCase<GetSubjectsQuery, ListSubjectsResult> useCase, HttpResponse response, CancellationToken cancellationToken)
     {
@@ -45,10 +43,8 @@ public static class CoreNatsEndpoints
         return Results.Ok(result.Subjects);
     }
 
-    private static async Task<IResult> GetClients(Guid envId, IUseCase<GetClientsQuery, IReadOnlyList<NatsClientInfo>> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new GetClientsQuery(envId), cancellationToken);
-    }
+    private static Task<IResult> GetClients(Guid envId, IUseCase<GetClientsQuery, IReadOnlyList<NatsClientInfo>> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new GetClientsQuery(envId), cancellationToken);
 
     private static async Task<IResult> PublishMessage(
         Guid envId,
@@ -66,8 +62,7 @@ public static class CoreNatsEndpoints
             Headers = body.Headers ?? [],
             ReplyTo = body.ReplyTo,
         }, presenter, cancellationToken);
-        if (presenter.IsSuccess) return Results.Ok(new { published = true });
-        return presenter.ToResult();
+        return presenter.IsSuccess ? Results.Ok(new { published = true }) : presenter.ToResult();
     }
 
     private static readonly System.Text.Json.JsonSerializerOptions CamelCaseOptions = new()

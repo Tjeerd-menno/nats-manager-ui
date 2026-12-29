@@ -14,7 +14,8 @@ export function indexResource(record: ResourceIndexItemRecord) {
 }
 
 export function getIndexedResources() {
-  return snapshot ??= Array.from(resources.values());
+  snapshot ??= Array.from(resources.values());
+  return snapshot;
 }
 
 export function subscribeToResources(notify: () => void) {

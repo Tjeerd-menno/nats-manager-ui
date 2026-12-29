@@ -118,7 +118,7 @@ public sealed class DatabaseInitializerTests
                 .Where(assignment => assignment.UserId == admin.Id && assignment.RoleId == adminRole.Id)
                 .ToListAsync(ct);
 
-            assignments.Count().ShouldBe(1);
+            assignments.Count.ShouldBe(1);
         }
     }
 

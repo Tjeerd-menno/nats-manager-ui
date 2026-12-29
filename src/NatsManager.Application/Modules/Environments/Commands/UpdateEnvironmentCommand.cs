@@ -55,7 +55,7 @@ public sealed class UpdateEnvironmentCommandHandler(
     INatsConnectionFactory natsConnectionFactory,
     IAuditTrail auditTrail) : IUseCase<UpdateEnvironmentCommand, Unit>
 {
-    public async Task ExecuteAsync(UpdateEnvironmentCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(UpdateEnvironmentCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         var environment = await environmentRepository.GetByIdAsync(request.Id, cancellationToken);
         if (environment is null)

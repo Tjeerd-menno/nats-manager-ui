@@ -36,16 +36,16 @@ public sealed class KeyValueRelationshipSource(IKvStoreAdapter kvStoreAdapter) :
 
             // Bucket → keys (inferred, sampled)
             var keys = await kvStoreAdapter.ListKeysAsync(focal.EnvironmentId, focal.ResourceId, null, ct);
-            foreach (var key in keys.Take(20)) // limit for performance
+            foreach (var keyName in keys.Take(20).Select(key => key.Key)) // limit for performance
             {
-                var keyNodeId = ResourceNode.BuildNodeId(focal.EnvironmentId, ResourceType.KvKey, $"{focal.ResourceId}/{key.Key}");
+                var keyNodeId = ResourceNode.BuildNodeId(focal.EnvironmentId, ResourceType.KvKey, $"{focal.ResourceId}/{keyName}");
                 var keyEvidence = new RelationshipEvidence(
                     SourceModule: RelationshipSourceModule.KeyValue,
                     EvidenceType: "KvKeyInBucket",
                     ObservedAt: DateTimeOffset.UtcNow,
                     Freshness: RelationshipFreshness.Live,
-                    Summary: $"Key {key.Key} exists in bucket {focal.ResourceId}",
-                    SafeFields: new Dictionary<string, string> { [BucketKey] = focal.ResourceId, ["key"] = key.Key });
+                    Summary: $"Key {keyName} exists in bucket {focal.ResourceId}",
+                    SafeFields: new Dictionary<string, string> { [BucketKey] = focal.ResourceId, ["key"] = keyName });
 
                 edges.Add(RelationshipEdge.ObservedHealthy(
                     focal.EnvironmentId, bucketNodeId, keyNodeId,

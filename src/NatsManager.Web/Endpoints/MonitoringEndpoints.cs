@@ -51,25 +51,24 @@ public static class MonitoringEndpoints
         CancellationToken ct)
     {
         var environment = await environmentRepository.GetByIdAsync(environmentId, ct);
-        if (environment is null)
-            return ApiProblemResults.NotFound($"Environment '{environmentId}' not found.");
-
-        if (environment.MonitoringUrl is null)
-            return ApiProblemResults.BadRequest("Monitoring is not configured for this environment.");
-
-        return await useCase.ExecuteToResultAsync(new GetClusterOverviewQuery(environmentId), ct);
+        return environment switch
+        {
+            null => ApiProblemResults.NotFound($"Environment '{environmentId}' not found."),
+            { MonitoringUrl: null } => ApiProblemResults.BadRequest("Monitoring is not configured for this environment."),
+            _ => await useCase.ExecuteToResultAsync(new GetClusterOverviewQuery(environmentId), ct)
+        };
     }
+
+    private sealed record TopologyFilters(string? Types, string? Status, bool IncludeStale = true, int MaxNodes = 250);
 
     private static async Task<IResult> GetClusterTopology(
         Guid environmentId,
         IEnvironmentRepository environmentRepository,
         IUseCase<GetClusterTopologyQuery, ClusterTopologyGraphResult> useCase,
-        string? types,
-        string? status,
-        bool includeStale = true,
-        int maxNodes = 250,
-        CancellationToken ct = default)
+        [AsParameters] TopologyFilters filters,
+        CancellationToken ct)
     {
+        var (types, status, includeStale, maxNodes) = filters;
         var environment = await environmentRepository.GetByIdAsync(environmentId, ct);
         if (environment is null)
             return ApiProblemResults.NotFound($"Environment '{environmentId}' not found.");
