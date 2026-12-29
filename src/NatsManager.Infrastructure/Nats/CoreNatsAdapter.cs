@@ -160,9 +160,9 @@ public sealed partial class CoreNatsAdapter(
     }
 
     private string BuildMonitoringBaseUrl(NatsConnection connection) =>
-        !string.IsNullOrEmpty(_monitoring.BaseUrl)
+        !string.IsNullOrWhiteSpace(_monitoring.BaseUrl)
             ? _monitoring.BaseUrl.TrimEnd('/')
-            : $"http://{ExtractHost(connection)}:{_monitoring.DefaultPort}";
+            : new UriBuilder(Uri.UriSchemeHttps, ExtractHost(connection), _monitoring.DefaultPort).Uri.GetLeftPart(UriPartial.Authority);
 
     private static NatsClientInfo ParseClientInfo(JsonElement client)
     {

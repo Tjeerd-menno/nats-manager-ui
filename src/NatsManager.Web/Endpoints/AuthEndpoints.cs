@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Mvc;
@@ -82,8 +83,16 @@ public static class AuthEndpoints
             [NatsManagerAuthenticationSchemes.OidcCookie, OpenIdConnectDefaults.AuthenticationScheme]);
     }
 
-    private static IResult GetCurrentUser(HttpContext httpContext)
+    private static IResult GetCurrentUser(
+        HttpContext httpContext, IAntiforgery antiforgery, IOptions<WebSecurityOptions> security)
     {
+        // Only the identity bootstrap issues the pair. Concurrent configuration reads must not replace its cookie.
+        if (security.Value.EnableAntiforgery)
+        {
+            var tokens = antiforgery.GetAndStoreTokens(httpContext);
+            httpContext.Response.Headers[WebSecurityOptions.AntiforgeryHeader] = tokens.RequestToken;
+        }
+
         if (httpContext.User.Identity?.IsAuthenticated != true)
         {
             return Results.Content("null", "application/json", Encoding.UTF8, StatusCodes.Status200OK);

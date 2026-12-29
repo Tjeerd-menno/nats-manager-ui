@@ -15,8 +15,15 @@ public sealed class LogoutTests(AppHostFixture fixture) : E2ETestBase(fixture)
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Dashboard" }))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });
 
-        // Click the logout button (aria-label="Logout")
-        await Page.GetByLabel("Logout").ClickAsync();
+        var cookies = await Page.Context.CookiesAsync();
+        Assert.DoesNotContain(cookies, cookie => cookie.Name == "XSRF-TOKEN");
+        var antiforgery = Assert.Single(cookies, cookie => cookie.Name.StartsWith(".AspNetCore.Antiforgery.", StringComparison.Ordinal));
+        Assert.True(antiforgery.HttpOnly);
+
+        var logout = await Page.RunAndWaitForResponseAsync(
+            () => Page.GetByLabel("Logout").ClickAsync(), "**/api/auth/logout");
+        Assert.True(logout.Ok);
+        Assert.False(string.IsNullOrEmpty(await logout.Request.HeaderValueAsync("X-XSRF-TOKEN")));
 
         // Should redirect to login page
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Sign in" }))

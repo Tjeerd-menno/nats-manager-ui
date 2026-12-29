@@ -391,24 +391,92 @@ public sealed class WebSecurityPipelineTests(NatsManagerWebAppFactory factory)
     }
 
     [Fact]
-    public async Task ApiGet_WithAntiforgeryEnabled_ShouldIssueReadableXsrfCookie()
+    public async Task CurrentUser_IssuesRequestTokenOnlyInHeaderAndKeepsCookiePrivate()
+    {
+        using var app = factory.WithSecurityOptions(antiforgery: true);
+        using var client = app.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        client.DefaultRequestHeaders.Add(TestAuthHandler.AuthModeHeaderName, "anonymous");
+        var ct = TestContext.Current.CancellationToken;
+
+        using var config = await client.GetAsync("/api/auth/config", ct);
+        config.Headers.Contains("X-XSRF-TOKEN").ShouldBeFalse();
+        config.Headers.Contains("Set-Cookie").ShouldBeFalse();
+
+        using var response = await client.GetAsync("/api/auth/me", ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Headers.GetValues("X-XSRF-TOKEN").Single().ShouldNotBeNullOrWhiteSpace();
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        var cookies = response.Headers.GetValues("Set-Cookie").ToList();
+        cookies.ShouldNotContain(c => c.StartsWith("XSRF-TOKEN=", StringComparison.Ordinal));
+        var cookie = cookies.Single(c => c.StartsWith(".AspNetCore.Antiforgery.", StringComparison.Ordinal));
+        cookie.ShouldContain("httponly", Case.Insensitive);
+        cookie.ShouldContain("secure", Case.Insensitive);
+        cookie.ShouldContain("samesite=strict", Case.Insensitive);
+    }
+
+    [Fact]
+    public async Task Logout_RequiresTheMatchingCookieAndRequestHeader()
     {
         using var app = factory.WithSecurityOptions(antiforgery: true);
         using var client = app.CreateClient();
-        client.DefaultRequestHeaders.Add(TestAuthHandler.AuthModeHeaderName, "anonymous");
+        using var other = app.CreateClient();
+        var ct = TestContext.Current.CancellationToken;
+        using var me = await client.GetAsync("/api/auth/me", ct);
+        using var otherMe = await other.GetAsync("/api/auth/me", ct);
+        var token = me.Headers.GetValues("X-XSRF-TOKEN").Single();
 
-        var response = await client.GetAsync("/api/auth/me", TestContext.Current.CancellationToken);
+        other.DefaultRequestHeaders.Add("X-XSRF-TOKEN", token);
+        using var mismatch = await other.PostAsync("/api/auth/logout", null, ct);
+        mismatch.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var setCookies = response.Headers.TryGetValues("Set-Cookie", out var values)
-            ? values
-            : Array.Empty<string>();
-        var xsrfCookie = setCookies.FirstOrDefault(c => c.StartsWith("XSRF-TOKEN=", StringComparison.Ordinal));
+        client.DefaultRequestHeaders.Add("X-XSRF-TOKEN", token);
+        using var logout = await client.PostAsync("/api/auth/logout", null, ct);
+        logout.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
 
-        xsrfCookie.ShouldNotBeNull();
-        // The SPA has to read this value back out to echo it in the header, so it must
-        // not be HttpOnly.
-        xsrfCookie.Contains("httponly", StringComparison.OrdinalIgnoreCase).ShouldBeFalse();
+    [Fact]
+    public async Task OidcLogout_AcceptsTheCurrentUserTokenAsAFormField()
+    {
+        using var app = factory.WithSecurityOptions(antiforgery: true);
+        using var client = app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var ct = TestContext.Current.CancellationToken;
+        using var me = await client.GetAsync("/api/auth/me", ct);
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = me.Headers.GetValues("X-XSRF-TOKEN").Single()
+        });
+
+        using var logout = await client.PostAsync("/api/auth/oidc/logout?returnUrl=/login", form, ct);
+        logout.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        logout.Headers.Location!.OriginalString.ShouldBe("/login");
+    }
+
+    [Fact]
+    public async Task CurrentUser_ExposesTheRequestTokenOnlyToConfiguredCorsOrigins()
+    {
+        const string origin = "https://ui.example.test";
+        using var app = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Cors:AllowedOrigins:0", origin);
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Security:EnableAntiforgery"] = "true" }));
+        });
+        using var client = app.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        var ct = TestContext.Current.CancellationToken;
+        client.DefaultRequestHeaders.Add("Origin", origin);
+        using var allowed = await client.GetAsync("/api/auth/me", ct);
+        allowed.Headers.GetValues("Access-Control-Allow-Origin").Single().ShouldBe(origin);
+        allowed.Headers.GetValues("Access-Control-Expose-Headers").ShouldContain("X-XSRF-TOKEN");
+        var cookie = allowed.Headers.GetValues("Set-Cookie").Single(c => c.StartsWith(".AspNetCore.Antiforgery.", StringComparison.Ordinal));
+        cookie.ShouldContain("samesite=none", Case.Insensitive);
+        cookie.ShouldContain("secure", Case.Insensitive);
+        cookie.ShouldContain("httponly", Case.Insensitive);
+
+        client.DefaultRequestHeaders.Remove("Origin");
+        client.DefaultRequestHeaders.Add("Origin", "https://other.example.test");
+        using var denied = await client.GetAsync("/api/auth/me", ct);
+        denied.Headers.Contains("Access-Control-Allow-Origin").ShouldBeFalse();
+        denied.Headers.Contains("Access-Control-Expose-Headers").ShouldBeFalse();
     }
 
     [Fact]

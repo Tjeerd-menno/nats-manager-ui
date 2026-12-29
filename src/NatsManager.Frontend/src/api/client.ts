@@ -4,15 +4,36 @@ import type { DataFreshness, ProblemDetails } from './types';
 export const apiClient = axios.create({
   baseURL: '/api',
   withCredentials: true,
-  xsrfCookieName: 'XSRF-TOKEN',
-  xsrfHeaderName: 'X-XSRF-TOKEN',
+  withXSRFToken: false,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
+let antiforgeryToken: string | undefined;
+
+export function getAntiforgeryToken() {
+  return antiforgeryToken;
+}
+
+apiClient.interceptors.request.use(config => {
+  if (antiforgeryToken && ['post', 'put', 'patch', 'delete'].includes(config.method ?? '')) {
+    const target = new URL(apiClient.getUri(config), globalThis.location.href);
+    if (target.origin === globalThis.location.origin && target.pathname.startsWith('/api/')) {
+      config.headers.set('X-XSRF-TOKEN', antiforgeryToken);
+    }
+  }
+  return config;
+});
+
 apiClient.interceptors.response.use(
-  (response) => response,
+  response => {
+    const { config } = response;
+    if (config.method === 'get' && config.url === '/auth/me' && config.baseURL === '/api') {
+      antiforgeryToken = response.headers['x-xsrf-token'];
+    }
+    return response;
+  },
   (error) => {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
       // Don't redirect on initial auth check or when already on login page

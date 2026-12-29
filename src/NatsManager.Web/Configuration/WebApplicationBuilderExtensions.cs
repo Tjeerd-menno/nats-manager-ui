@@ -221,7 +221,10 @@ public static class WebApplicationBuilderExtensions
         });
         services.AddAntiforgery(options =>
         {
-            options.HeaderName = "X-XSRF-TOKEN";
+            options.HeaderName = WebSecurityOptions.AntiforgeryHeader;
+            options.Cookie.HttpOnly = true;
+            options.Cookie.SecurePolicy = crossOriginEnabled ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+            options.Cookie.SameSite = crossOriginEnabled ? SameSiteMode.None : SameSiteMode.Strict;
         });
         services.AddHttpContextAccessor();
         services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, EnvironmentScopedRoleAuthorizationHandler>();
@@ -262,6 +265,7 @@ public static class WebApplicationBuilderExtensions
 
                 policy
                     .WithOrigins(allowedOrigins)
+                    .WithExposedHeaders(WebSecurityOptions.AntiforgeryHeader)
                     .AllowAnyHeader()
                     .AllowAnyMethod()
                     .AllowCredentials();

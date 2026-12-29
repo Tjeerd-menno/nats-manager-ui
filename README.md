@@ -152,9 +152,16 @@ Keep both aliases when updating TypeScript; `tsc` runs the native compiler and `
 
 ```bash
 docker run -d --name nats-dev \
-  -p 4222:4222 -p 8222:8222 \
+  -p 127.0.0.1:4222:4222 -p 127.0.0.1:8222:8222 \
   nats:latest -js -m 8222
 ```
+
+For this local container, set `CoreNats__Monitoring__BaseUrl=http://localhost:8222`
+on the backend. Aspire supplies its own URL automatically. Without an explicit URL,
+Core NATS subject and client discovery uses HTTPS on the NATS host and port 8222
+(or `CoreNats__Monitoring__DefaultPort`). It never retries over HTTP. Keep the
+[monitoring port](https://docs.nats.io/learn/monitoring/monitoring-endpoints)
+private. This global override applies to every environment.
 </details>
 
 ### First steps
@@ -189,6 +196,13 @@ migration commands per provider (each provider owns its own migration set under
 `Persistence/Migrations/{Sqlite,Postgres}/`), and provider-specific notes.
 
 ### Request pipeline protections
+
+After sign-in or a change of identity, API clients should call `GET /api/auth/me`.
+Keep the returned cookies in the same client and copy the `X-XSRF-TOKEN` response
+header into the matching request header for POST, PUT, PATCH and DELETE requests.
+The browser app does this automatically. Clients that previously read the
+`XSRF-TOKEN` cookie must switch to the response header. Serve the app over HTTPS
+and preserve this header through any reverse proxy.
 
 Antiforgery validation, rate limiting and HTTPS redirection are all **on by default** — a
 deployment that configures nothing runs fully protected, and none of them is keyed off the

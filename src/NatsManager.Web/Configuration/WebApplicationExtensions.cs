@@ -18,7 +18,6 @@ public static class WebApplicationExtensions
     /// <see cref="WebSecurityOptions"/>, never by the hosting environment name.</summary>
     public static WebApplication UseNatsManagerPipeline(this WebApplication app)
     {
-        var crossOriginEnabled = app.Configuration.GetAllowedCorsOrigins().Length > 0;
         var security = app.Services.GetRequiredService<IOptions<WebSecurityOptions>>().Value;
 
         app.UseExceptionHandler();
@@ -56,7 +55,7 @@ public static class WebApplicationExtensions
         if (security.EnableAntiforgery)
         {
             app.UseAntiforgery();
-            app.UseApiAntiforgeryTokens(crossOriginEnabled);
+            app.ValidateApiAntiforgeryTokens();
         }
 
         app.UseMiddleware<AuditContextMiddleware>();
@@ -65,26 +64,18 @@ public static class WebApplicationExtensions
         return app;
     }
 
-    private static void UseApiAntiforgeryTokens(this WebApplication app, bool crossOriginEnabled) =>
+    private static void ValidateApiAntiforgeryTokens(this WebApplication app) =>
         app.Use(async (context, next) =>
         {
             var request = context.Request;
-            if (!request.Path.StartsWithSegments("/api"))
-            {
-                await next(context);
-                return;
-            }
-
-            var antiforgery = context.RequestServices.GetRequiredService<IAntiforgery>();
-            if (HttpMethods.IsGet(request.Method))
-            {
-                IssueAntiforgeryCookie(context, antiforgery, crossOriginEnabled);
-            }
-            else if (!HttpMethods.IsHead(request.Method)
+            if (request.Path.StartsWithSegments("/api")
+                && !HttpMethods.IsGet(request.Method)
+                && !HttpMethods.IsHead(request.Method)
                 && !HttpMethods.IsOptions(request.Method)
                 && !HttpMethods.IsTrace(request.Method)
                 && !request.Path.Equals("/api/auth/login", StringComparison.OrdinalIgnoreCase))
             {
+                var antiforgery = context.RequestServices.GetRequiredService<IAntiforgery>();
                 try
                 {
                     await antiforgery.ValidateRequestAsync(context);
@@ -102,26 +93,6 @@ public static class WebApplicationExtensions
 
             await next(context);
         });
-
-    private static void IssueAntiforgeryCookie(HttpContext context, IAntiforgery antiforgery, bool crossOriginEnabled)
-    {
-        var tokens = antiforgery.GetAndStoreTokens(context);
-
-        if (!string.IsNullOrEmpty(tokens.RequestToken))
-        {
-            // Double-submit antiforgery cookie: it is intentionally readable by the SPA
-            // (HttpOnly = false) so the client can echo the value back in the X-XSRF-TOKEN
-            // header. It carries no secret/session material. Secure is enabled whenever the
-            // request is HTTPS (or cross-origin), while still allowing plain-HTTP local dev.
-            context.Response.Cookies.Append("XSRF-TOKEN", tokens.RequestToken, new CookieOptions
-            {
-                HttpOnly = false,
-                IsEssential = true,
-                SameSite = crossOriginEnabled ? SameSiteMode.None : SameSiteMode.Strict,
-                Secure = crossOriginEnabled || context.Request.IsHttps
-            });
-        }
-    }
 
     /// <summary>Maps SignalR hubs and all module API endpoints.</summary>
     public static WebApplication MapApiEndpoints(this WebApplication app)
