@@ -22,7 +22,7 @@ public sealed record StreamListItem(
 public sealed class GetStreamsQueryHandler(
     IJetStreamAdapter jetStreamAdapter) : IUseCase<GetStreamsQuery, PaginatedResult<StreamListItem>>
 {
-    public async Task ExecuteAsync(GetStreamsQuery request, IOutputPort<PaginatedResult<StreamListItem>> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(GetStreamsQuery request, IOutputPort<PaginatedResult<StreamListItem>> outputPort, CancellationToken cancellationToken = default)
     {
         var streams = await jetStreamAdapter.ListStreamsAsync(request.EnvironmentId, cancellationToken);
 

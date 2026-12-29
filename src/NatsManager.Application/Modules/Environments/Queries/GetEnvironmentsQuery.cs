@@ -24,7 +24,7 @@ public sealed record EnvironmentListItem(
 public sealed class GetEnvironmentsQueryHandler(
     IEnvironmentRepository environmentRepository) : IUseCase<GetEnvironmentsQuery, PaginatedResult<EnvironmentListItem>>
 {
-    public async Task ExecuteAsync(GetEnvironmentsQuery request, IOutputPort<PaginatedResult<EnvironmentListItem>> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(GetEnvironmentsQuery request, IOutputPort<PaginatedResult<EnvironmentListItem>> outputPort, CancellationToken cancellationToken = default)
     {
         var (items, totalCount) = await environmentRepository.GetPagedAsync(
             request.Page,
