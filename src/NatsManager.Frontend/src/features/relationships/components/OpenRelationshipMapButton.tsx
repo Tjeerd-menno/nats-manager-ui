@@ -1,6 +1,6 @@
 import { Button } from '@mantine/core';
 import { IconShare2 } from '@tabler/icons-react';
-import { useNavigate } from 'react-router-dom';
+import { useAppNavigate } from '../../../shared/useAppNavigate';
 import type { ResourceType } from '../types';
 
 interface OpenRelationshipMapButtonProps {
@@ -16,7 +16,7 @@ export function OpenRelationshipMapButton({
   resourceId,
   label = 'View Relationships',
 }: OpenRelationshipMapButtonProps) {
-  const navigate = useNavigate();
+  const navigate = useAppNavigate();
 
   const handleClick = () => {
     const params = new URLSearchParams({ resourceType, resourceId });

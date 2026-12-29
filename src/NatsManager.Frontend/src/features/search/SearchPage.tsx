@@ -1,7 +1,7 @@
 import { IconChevronRight, IconX } from '@tabler/icons-react';
 import { useState, type ReactNode } from 'react';
 import { useRowActivation } from '../../shared/useRowActivation';
-import { useNavigate } from 'react-router-dom';
+import { useAppNavigate } from '../../shared/useAppNavigate';
 import {
   TextInput,
   Text,
@@ -55,7 +55,7 @@ function buildNavigationUrl(result: Pick<SearchResult, 'resourceType' | 'resourc
 }
 
 function useResourceNavigation<T extends SearchResult>(results: T[] = []) {
-  const navigate = useNavigate();
+  const navigate = useAppNavigate();
   const environments = useEnvironmentChoices(results.map(result => result.environmentId));
 
   return results.map(result => {

@@ -1,6 +1,8 @@
 using NatsManager.Application.Modules.Environments.Ports;
+using NatsManager.Application.Modules.JetStream.Ports;
 using NatsManager.Infrastructure.Nats;
 using NatsManager.Integration.Tests.Infrastructure;
+using NatsEnvironment = NatsManager.Domain.Modules.Environments.Environment;
 
 namespace NatsManager.Integration.Tests.Nats;
 
@@ -23,6 +25,27 @@ public sealed class NatsHealthCheckerTests(NatsFixture fixture) : NatsIntegratio
     }
 
     [Fact]
+    public async Task CheckHealthAsync_WithExistingStream_ShouldReportJetStreamAvailable()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var name = $"health-{Guid.NewGuid():N}";
+        var writer = new JetStreamWriteAdapter(ConnectionFactory, NullLogger<JetStreamWriteAdapter>());
+        await writer.CreateStreamAsync(new CreateStreamSpec
+        {
+            EnvironmentId = EnvironmentId,
+            Name = name,
+            Subjects = [name]
+        }, ct);
+        var checker = new NatsHealthChecker(NoOpEncryption, NullLogger<NatsHealthChecker>());
+
+        var result = await checker.CheckHealthAsync(NatsEnvironment.Create(name, NatsUrl), ct);
+        await writer.DeleteStreamAsync(EnvironmentId, name, ct);
+
+        result.Reachable.ShouldBeTrue();
+        result.JetStreamAvailable.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task CheckHealthAsync_WithUnreachableServer_ShouldReturnFailure()
     {
         var checker = new NatsHealthChecker(NoOpEncryption, NullLogger<NatsHealthChecker>());
@@ -32,6 +55,7 @@ public sealed class NatsHealthCheckerTests(NatsFixture fixture) : NatsIntegratio
         result.Reachable.ShouldBeFalse();
         result.LatencyMs.ShouldBeNull();
         result.ServerVersion.ShouldBeNull();
+        result.JetStreamAvailable.ShouldBeFalse();
     }
 
     private sealed class NoOpCredentialEncryptionService : ICredentialEncryptionService

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
+import { useAppNavigate } from '../../../shared/useAppNavigate';
 import { apiClient } from '../../../api/client';
 import type { RelationshipMap, ResourceType, MapFilter, ResourceNode } from '../types';
 import { syncRelationshipMap } from '../../../read-model/sync/relationship-map-sync';
@@ -18,7 +19,7 @@ export function useResourceRelationshipMap({
   resourceId,
   filters = {},
 }: UseResourceRelationshipMapOptions) {
-  const navigate = useNavigate();
+  const navigate = useAppNavigate();
   const location = useLocation();
   const [selectedNode, setSelectedNode] = useState<ResourceNode | null>(null);
 
