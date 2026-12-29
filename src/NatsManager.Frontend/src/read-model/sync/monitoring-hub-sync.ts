@@ -3,7 +3,7 @@ import { indexResource } from '../collections/resource-index.collection';
 import type { MonitoringSnapshot } from '../../features/monitoring/types';
 import type { MonitoringSnapshotRecord } from '../types/monitoring-read-model';
 import type { ReadModelConnectionStatus } from '../types/common';
-import { makeEnvironmentScopedId, trimCollectionByEnvironment, upsertRecord } from '../utils/collection-utils';
+import { makeEnvironmentScopedId, trimCollectionByEnvironment, upsertRecord, upsertRecords } from '../utils/collection-utils';
 
 export const MAX_MONITORING_SNAPSHOTS_PER_ENVIRONMENT = 120;
 
@@ -18,6 +18,7 @@ export function toMonitoringSnapshotRecord(
     id: getMonitoringSnapshotId(snapshot.environmentId, observedAtUtc),
     environmentId: snapshot.environmentId,
     observedAtUtc,
+    observedAtMs: Date.parse(observedAtUtc),
     receivedAtUtc,
     healthStatus: snapshot.healthStatus,
     status: snapshot.status,
@@ -79,21 +80,15 @@ export function toMonitoringSnapshot(record: MonitoringSnapshotRecord): Monitori
   };
 }
 
-export function writeMonitoringSnapshot(
-  snapshot: MonitoringSnapshot,
-  connectionStatus: ReadModelConnectionStatus = 'Connected',
-  receivedAtUtc = new Date().toISOString(),
-) {
-  const record = toMonitoringSnapshotRecord(snapshot, connectionStatus, receivedAtUtc);
-  upsertRecord(monitoringSnapshotsCollection, record.id, record);
-  trimCollectionByEnvironment<MonitoringSnapshotRecord>(
-    monitoringSnapshotsCollection,
-    record.environmentId,
-    MAX_MONITORING_SNAPSHOTS_PER_ENVIRONMENT,
-    item => item.observedAtUtc,
-    item => item.id,
-  );
+function getSnapshotObservedMs(record: MonitoringSnapshotRecord): number {
+  return record.observedAtMs ?? Date.parse(record.observedAtUtc);
+}
 
+function syncLatestMonitoringRecord(
+  record: MonitoringSnapshotRecord,
+  connectionStatus: ReadModelConnectionStatus,
+  receivedAtUtc: string,
+) {
   upsertRecord(monitoringEnvironmentStateCollection, record.environmentId, {
     environmentId: record.environmentId,
     connectionStatus,
@@ -122,13 +117,60 @@ export function writeMonitoringSnapshot(
   });
 }
 
-export function writeMonitoringHistory(environmentId: string, snapshots: MonitoringSnapshot[]) {
-  for (const snapshot of snapshots) {
-    writeMonitoringSnapshot(snapshot, 'Connected', snapshot.timestamp);
-  }
+export function writeMonitoringSnapshot(
+  snapshot: MonitoringSnapshot,
+  connectionStatus: ReadModelConnectionStatus = 'Connected',
+  receivedAtUtc = new Date().toISOString(),
+) {
+  const record = toMonitoringSnapshotRecord(snapshot, connectionStatus, receivedAtUtc);
+  upsertRecord(monitoringSnapshotsCollection, record.id, record);
+  trimCollectionByEnvironment<MonitoringSnapshotRecord>(
+    monitoringSnapshotsCollection,
+    record.environmentId,
+    MAX_MONITORING_SNAPSHOTS_PER_ENVIRONMENT,
+    item => item.observedAtUtc,
+    item => item.id,
+    getSnapshotObservedMs,
+  );
 
+  syncLatestMonitoringRecord(record, connectionStatus, receivedAtUtc);
+}
+
+export function writeMonitoringHistory(environmentId: string, snapshots: MonitoringSnapshot[]) {
   if (snapshots.length === 0) {
     writeMonitoringState(environmentId, 'Connected', null, false);
+    return;
+  }
+
+  // Deduplicate by record ID (last write wins) before a single batch upsert.
+  const deduplicated = new Map<string, MonitoringSnapshotRecord>();
+  const environments = new Set<string>();
+  let lastRecord: MonitoringSnapshotRecord | null = null;
+
+  for (let i = 0; i < snapshots.length; i += 1) {
+    const snapshot = snapshots[i]!;
+    const record = toMonitoringSnapshotRecord(snapshot, 'Connected', snapshot.timestamp);
+    deduplicated.set(record.id, record);
+    environments.add(record.environmentId);
+    lastRecord = record;
+  }
+
+  const entries = Array.from(deduplicated.values(), record => ({ key: record.id, record }));
+  upsertRecords(monitoringSnapshotsCollection, entries);
+
+  for (const envId of environments) {
+    trimCollectionByEnvironment<MonitoringSnapshotRecord>(
+      monitoringSnapshotsCollection,
+      envId,
+      MAX_MONITORING_SNAPSHOTS_PER_ENVIRONMENT,
+      item => item.observedAtUtc,
+      item => item.id,
+      getSnapshotObservedMs,
+    );
+  }
+
+  if (lastRecord) {
+    syncLatestMonitoringRecord(lastRecord, 'Connected', lastRecord.receivedAtUtc);
   }
 }
 

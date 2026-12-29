@@ -54,3 +54,5 @@ export function ClusterTopologyGraph({ relationships }: Readonly<ClusterTopology
     </ReactFlowProvider>
   );
 }
+
+export default ClusterTopologyGraph;

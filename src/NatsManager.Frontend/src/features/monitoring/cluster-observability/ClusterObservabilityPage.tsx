@@ -1,4 +1,5 @@
-import { Stack, Title, Group, Tabs, Text, Alert } from '@mantine/core';
+import { lazy, Suspense, useState } from 'react';
+import { Stack, Title, Group, Tabs, Text, Alert, Center, Loader } from '@mantine/core';
 import { IconNetwork, IconServer, IconAlertTriangle } from '@tabler/icons-react';
 import { useParams } from 'react-router-dom';
 import { useClusterOverview } from './hooks/useClusterOverview';
@@ -6,12 +7,14 @@ import { ClusterOverviewCard } from './components/ClusterOverviewCard';
 import { ClusterWarningList } from './components/ClusterWarningList';
 import { ClusterUnavailableState } from './components/ClusterUnavailableState';
 import { ClusterServerList } from './components/ClusterServerList';
-import { ClusterTopologyGraph } from './ClusterTopologyGraph';
 import { LoadingState } from '../../../shared/LoadingState';
 import { EmptyState } from '../../../shared/EmptyState';
 
+const ClusterTopologyGraph = lazy(() => import('./ClusterTopologyGraph'));
+
 export default function ClusterObservabilityPage() {
   const { envId } = useParams<{ envId: string }>();
+  const [activeTab, setActiveTab] = useState<string | null>('servers');
   const { data, isLoading, isError, error, refetch } = useClusterOverview(envId ?? null);
 
   if (!envId) {
@@ -68,7 +71,7 @@ export default function ClusterObservabilityPage() {
         <ClusterWarningList warnings={data.warnings} />
       )}
 
-      <Tabs defaultValue="servers" mt="md">
+      <Tabs value={activeTab} onChange={setActiveTab} keepMounted={false} mt="md">
         <Tabs.List>
           <Tabs.Tab value="servers" leftSection={<IconServer size={14} />}>
             Servers
@@ -83,7 +86,21 @@ export default function ClusterObservabilityPage() {
         </Tabs.Panel>
 
         <Tabs.Panel value="topology" pt="md">
-          <ClusterTopologyGraph relationships={data.topology} />
+          {data.topology.length === 0 ? (
+            <Text c="dimmed" ta="center" py="xl">
+              No topology relationships available for this environment.
+            </Text>
+          ) : (
+            <Suspense
+              fallback={
+                <Center py="xl">
+                  <Loader size="sm" role="status" aria-label="Loading topology" />
+                </Center>
+              }
+            >
+              <ClusterTopologyGraph relationships={data.topology} />
+            </Suspense>
+          )}
         </Tabs.Panel>
       </Tabs>
     </Stack>

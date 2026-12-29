@@ -14,7 +14,7 @@ import { StaleDataBanner } from '../../shared/StaleDataBanner';
 import type {
   MapFilter,
   RelationshipConfidence,
-  RelationshipFreshness,
+  RelationshipEdge,
   RelationshipType,
   ResourceHealthStatus,
   ResourceType,
@@ -50,22 +50,28 @@ function boolParam(value: string | null, fallback: boolean): boolean {
 }
 
 function getMapConnectionStatus(map: RelationshipMap): 'Available' | 'Degraded' | 'Unavailable' {
-  const freshnessValues = new Set<RelationshipFreshness>([
-    ...map.nodes.map((node) => node.freshness),
-    ...map.edges.map((edge) => edge.freshness),
-    ...map.edges.flatMap((edge) => edge.evidence.map((evidence) => evidence.freshness)),
-  ]);
+  let hasDegraded = map.omittedCounts.unsafeRelationships > 0;
 
-  if (freshnessValues.has('Unavailable')) return 'Unavailable';
-  if (
-    freshnessValues.has('Partial') ||
-    freshnessValues.has('Stale') ||
-    map.omittedCounts.unsafeRelationships > 0
-  ) {
-    return 'Degraded';
+  for (let i = 0; i < map.nodes.length; i += 1) {
+    const freshness = map.nodes[i]!.freshness;
+    if (freshness === 'Unavailable') return 'Unavailable';
+    if (freshness === 'Partial' || freshness === 'Stale') hasDegraded = true;
   }
 
-  return 'Available';
+  for (let i = 0; i < map.edges.length; i += 1) {
+    const edge = map.edges[i]!;
+    if (edge.freshness === 'Unavailable') return 'Unavailable';
+    if (edge.freshness === 'Partial' || edge.freshness === 'Stale') hasDegraded = true;
+
+    const evidenceList = edge.evidence;
+    for (let j = 0; j < evidenceList.length; j += 1) {
+      const freshness = evidenceList[j]!.freshness;
+      if (freshness === 'Unavailable') return 'Unavailable';
+      if (freshness === 'Partial' || freshness === 'Stale') hasDegraded = true;
+    }
+  }
+
+  return hasDegraded ? 'Degraded' : 'Available';
 }
 
 export default function ResourceRelationshipMapPage() {
@@ -128,6 +134,31 @@ export default function ResourceRelationshipMapPage() {
       resourceId,
       filters,
     });
+
+  const connectionStatus = useMemo(
+    () => (data ? getMapConnectionStatus(data) : 'Available'),
+    [data],
+  );
+
+  const edgesById = useMemo(() => {
+    const index = new Map<string, RelationshipEdge>();
+    if (!data) return index;
+    for (let i = 0; i < data.edges.length; i += 1) {
+      const edge = data.edges[i]!;
+      index.set(edge.edgeId, edge);
+    }
+    return index;
+  }, [data]);
+
+  const handleNodeSelect = useCallback((node: typeof selectedNode) => {
+    setSelectedEdgeId(null);
+    setSelectedNode(node);
+  }, [setSelectedNode]);
+
+  const handleEdgeSelect = useCallback((edgeId: string) => {
+    setSelectedNode(null);
+    setSelectedEdgeId(edgeId);
+  }, [setSelectedNode]);
 
   if (!envId || !resourceType || !resourceId) {
     return (
@@ -194,7 +225,7 @@ export default function ResourceRelationshipMapPage() {
       </Group>
 
       <StaleDataBanner
-        connectionStatus={getMapConnectionStatus(data)}
+        connectionStatus={connectionStatus}
         lastUpdated={data.generatedAt}
       />
 
@@ -216,14 +247,8 @@ export default function ResourceRelationshipMapPage() {
             <RelationshipFlow
               map={data}
               selectedNode={selectedNode}
-              onNodeSelect={(node) => {
-                setSelectedEdgeId(null);
-                setSelectedNode(node);
-              }}
-              onEdgeSelect={(edgeId) => {
-                setSelectedNode(null);
-                setSelectedEdgeId(edgeId);
-              }}
+              onNodeSelect={handleNodeSelect}
+              onEdgeSelect={handleEdgeSelect}
               onRecenter={recenter}
             />
           )}
@@ -243,7 +268,7 @@ export default function ResourceRelationshipMapPage() {
             />
             <RelationshipEvidencePanel
               selectedNode={selectedNode}
-              selectedEdge={data.edges.find(edge => edge.edgeId === selectedEdgeId)}
+              selectedEdge={selectedEdgeId ? edgesById.get(selectedEdgeId) : undefined}
               onOpenDetails={openDetails}
             />
           </Stack>

@@ -83,6 +83,31 @@ describe('monitoring read-model sync', () => {
     expect(monitoringSnapshotsCollection.toArray.filter(record => record.environmentId === 'env-2')).toHaveLength(1);
     expect(monitoringEnvironmentStateCollection.get('env-1')?.latestSnapshotId).toBe('env-1:2026-01-01T00:02:00.000Z');
   });
+
+  it('batch-ingests and trims monitoring history while deduplicating duplicate timestamps', () => {
+    const baseMs = Date.parse('2026-01-01T00:00:00.000Z');
+    const history = Array.from({ length: 125 }, (_, index) =>
+      createSnapshot({
+        environmentId: 'env-1',
+        timestamp: new Date(baseMs + index * 1000).toISOString(),
+        server: { ...createSnapshot().server, connections: index },
+      }),
+    );
+    // Duplicate latest timestamp with updated connection count should overwrite in batch.
+    history.push(createSnapshot({
+      environmentId: 'env-1',
+      timestamp: new Date(baseMs + 124 * 1000).toISOString(),
+      server: { ...createSnapshot().server, connections: 999 },
+    }));
+
+    writeMonitoringHistory('env-1', history);
+
+    const records = monitoringSnapshotsCollection.toArray.filter(record => record.environmentId === 'env-1');
+    expect(records).toHaveLength(120);
+    const latestId = `env-1:${new Date(baseMs + 124 * 1000).toISOString()}`;
+    expect(monitoringSnapshotsCollection.get(latestId)?.connections).toBe(999);
+    expect(monitoringEnvironmentStateCollection.get('env-1')?.latestSnapshotId).toBe(latestId);
+  });
 });
 
 function clearMonitoringCollections() {
