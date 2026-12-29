@@ -5,7 +5,7 @@ using NatsManager.Application.Modules.JetStream.Ports;
 
 namespace NatsManager.Application.Modules.JetStream.Queries;
 
-public sealed record GetConsumersQuery : PaginatedQuery<ConsumerInfo>
+public sealed record GetConsumersQuery : PaginatedQuery
 {
     public GetConsumersQuery(Guid environmentId, string streamName)
     {

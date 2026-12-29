@@ -16,10 +16,7 @@ public sealed class AuditEventTests
             actorId: actorId,
             actorName: "admin",
             actionType: ActionType.Create,
-            resourceType: ResourceType.Stream,
-            resourceId: "stream-1",
-            resourceName: "My Stream",
-            environmentId: envId,
+            target: new AuditTarget(ResourceType.Stream, "stream-1", "My Stream", envId),
             outcome: Outcome.Success,
             details: "Created stream",
             source: AuditSource.UserInitiated);
@@ -45,10 +42,7 @@ public sealed class AuditEventTests
             actorId: null,
             actorName: "system",
             actionType: ActionType.Update,
-            resourceType: ResourceType.Environment,
-            resourceId: "env-1",
-            resourceName: "Env",
-            environmentId: null,
+            target: new AuditTarget(ResourceType.Environment, "env-1", "Env", null),
             outcome: Outcome.Success,
             details: null,
             source: AuditSource.SystemGenerated);
@@ -66,7 +60,7 @@ public sealed class AuditEventTests
     {
         var act = () => AuditEvent.Create(
             Guid.NewGuid(), actorName!, ActionType.Create,
-            ResourceType.Stream, "id", "name", null, Outcome.Success, null, AuditSource.UserInitiated);
+            new AuditTarget(ResourceType.Stream, "id", "name", null), Outcome.Success, null, AuditSource.UserInitiated);
 
         Should.Throw<ArgumentException>(act);
     }
@@ -79,7 +73,7 @@ public sealed class AuditEventTests
     {
         var act = () => AuditEvent.Create(
             Guid.NewGuid(), "admin", ActionType.Create,
-            ResourceType.Stream, resourceId!, "name", null, Outcome.Success, null, AuditSource.UserInitiated);
+            new AuditTarget(ResourceType.Stream, resourceId!, "name", null), Outcome.Success, null, AuditSource.UserInitiated);
 
         Should.Throw<ArgumentException>(act);
     }
@@ -92,7 +86,7 @@ public sealed class AuditEventTests
     {
         var act = () => AuditEvent.Create(
             Guid.NewGuid(), "admin", ActionType.Create,
-            ResourceType.Stream, "id", resourceName!, null, Outcome.Success, null, AuditSource.UserInitiated);
+            new AuditTarget(ResourceType.Stream, "id", resourceName!, null), Outcome.Success, null, AuditSource.UserInitiated);
 
         Should.Throw<ArgumentException>(act);
     }
@@ -102,7 +96,7 @@ public sealed class AuditEventTests
     {
         var auditEvent = AuditEvent.Create(
             Guid.NewGuid(), "  admin  ", ActionType.Create,
-            ResourceType.Stream, "  id  ", "  name  ", null, Outcome.Success, null, AuditSource.UserInitiated);
+            new AuditTarget(ResourceType.Stream, "  id  ", "  name  ", null), Outcome.Success, null, AuditSource.UserInitiated);
 
         auditEvent.ActorName.ShouldBe("admin");
         auditEvent.ResourceId.ShouldBe("id");

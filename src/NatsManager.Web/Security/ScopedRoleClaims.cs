@@ -12,23 +12,11 @@ public static class ScopedRoleClaims
     public static Claim Create(string role, Guid environmentId) =>
         new(ClaimType, $"{role}{Separator}{environmentId:D}");
 
-    public static bool IsInRoleForEnvironment(this ClaimsPrincipal user, string role, Guid? environmentId)
-    {
-        if (user.IsInRole(role))
-        {
-            return true;
-        }
-
-        if (!environmentId.HasValue)
-        {
-            return false;
-        }
-
-        return user.FindAll(ClaimType).Any(claim =>
+    public static bool IsInRoleForEnvironment(this ClaimsPrincipal user, string role, Guid? environmentId) =>
+        user.IsInRole(role) || (environmentId.HasValue && user.FindAll(ClaimType).Any(claim =>
             TryRead(claim, out var scopedRole, out var scopedEnvironmentId)
             && string.Equals(scopedRole, role, StringComparison.Ordinal)
-            && scopedEnvironmentId == environmentId.Value);
-    }
+            && scopedEnvironmentId == environmentId.Value));
 
     public static bool TryRead(Claim claim, out string role, out Guid environmentId)
     {

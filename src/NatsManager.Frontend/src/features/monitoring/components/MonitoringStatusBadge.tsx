@@ -12,7 +12,7 @@ const statusConfig = {
   connecting: { color: 'gray', label: 'Connecting…' },
 } as const;
 
-export function MonitoringStatusBadge({ status }: Props) {
+export function MonitoringStatusBadge({ status }: Readonly<Props>) {
   const config = statusConfig[status];
   if (status === 'connected') return <span>{config.label}</span>;
 

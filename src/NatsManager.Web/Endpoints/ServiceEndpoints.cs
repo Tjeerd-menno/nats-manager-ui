@@ -16,22 +16,19 @@ public static class ServiceEndpoints
             .RequireAuthorization(AuthorizationPolicyNames.EnvironmentReadAccess);
 
         group.MapGet("/", GetServices);
-        group.MapGet("/{name}", GetServiceDetail);
-        group.MapPost("/{name}/test", TestServiceRequest).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
+        var service = group.MapGroup("/{name}");
+        service.MapGet("", GetServiceDetail);
+        service.MapPost("/test", TestServiceRequest).RequireAuthorization(AuthorizationPolicyNames.OperatorAccess)
             .RequireHighImpactSafeguard();
 
         return app;
     }
 
-    private static async Task<IResult> GetServices(Guid envId, IUseCase<GetServicesQuery, IReadOnlyList<ServiceInfo>> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new GetServicesQuery(envId), cancellationToken);
-    }
+    private static Task<IResult> GetServices(Guid envId, IUseCase<GetServicesQuery, IReadOnlyList<ServiceInfo>> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new GetServicesQuery(envId), cancellationToken);
 
-    private static async Task<IResult> GetServiceDetail(Guid envId, string name, IUseCase<GetServiceDetailQuery, ServiceInfo> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new GetServiceDetailQuery(envId, name), cancellationToken);
-    }
+    private static Task<IResult> GetServiceDetail(Guid envId, string name, IUseCase<GetServiceDetailQuery, ServiceInfo> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new GetServiceDetailQuery(envId, name), cancellationToken);
 
     private static async Task<IResult> TestServiceRequest(
         Guid envId,
@@ -46,8 +43,7 @@ public static class ServiceEndpoints
             Subject = body.Subject,
             Payload = body.Payload,
         }, presenter, cancellationToken);
-        if (presenter.IsSuccess) return Results.Ok(new { response = presenter.Value });
-        return presenter.ToResult();
+        return presenter.IsSuccess ? Results.Ok(new { response = presenter.Value }) : presenter.ToResult();
     }
 }
 

@@ -1,6 +1,6 @@
 namespace NatsManager.Application.Common;
 
-public abstract record PaginatedQuery<TResponse>
+public abstract record PaginatedQuery
 {
     public int Page { get; init; } = 1;
     public int PageSize { get; init; } = 25;

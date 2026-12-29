@@ -38,7 +38,7 @@ public sealed class CreateConsumerCommandHandler(
     IJetStreamWriteAdapter writeAdapter,
     IAuditTrail auditTrail) : IUseCase<CreateConsumerCommand, Unit>
 {
-    public async Task ExecuteAsync(CreateConsumerCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(CreateConsumerCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         await writeAdapter.CreateConsumerAsync(
             new CreateConsumerSpec
@@ -85,7 +85,7 @@ public sealed class DeleteConsumerCommandHandler(
     IJetStreamWriteAdapter writeAdapter,
     IAuditTrail auditTrail) : IUseCase<DeleteConsumerCommand, Unit>
 {
-    public async Task ExecuteAsync(DeleteConsumerCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(DeleteConsumerCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         await writeAdapter.DeleteConsumerAsync(request.EnvironmentId, request.StreamName, request.Name, cancellationToken);
         await auditTrail.RecordAsync(request, cancellationToken);

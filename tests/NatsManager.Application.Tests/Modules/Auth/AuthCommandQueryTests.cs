@@ -5,7 +5,9 @@ using NatsManager.Application.Common;
 using NatsManager.Application.Modules.Auth.Commands;
 using NatsManager.Application.Modules.Auth.Ports;
 using NatsManager.Application.Modules.Auth.Queries;
+using NatsManager.Domain.Modules.Audit;
 using NatsManager.Domain.Modules.Auth;
+using NatsManager.Domain.Modules.Common;
 
 namespace NatsManager.Application.Tests.Modules.Auth;
 
@@ -139,14 +141,11 @@ public sealed class LoginCommandTests
         await _handler.ExecuteAsync(new LoginCommand("admin", "wrong"), outputPort, CancellationToken.None);
 
         await _auditTrail.Received(1).RecordAsync(
-            NatsManager.Domain.Modules.Common.ActionType.Login,
-            NatsManager.Domain.Modules.Common.ResourceType.User,
-            Arg.Any<string>(),
-            Arg.Any<string>(),
-            Arg.Any<Guid?>(),
-            NatsManager.Domain.Modules.Common.Outcome.Failure,
-            Arg.Any<string?>(),
-            Arg.Any<NatsManager.Domain.Modules.Common.AuditSource>(),
+            ActionType.Login,
+            new AuditTarget(ResourceType.User, user.Username, user.Username, null),
+            Outcome.Failure,
+            "Password mismatch.",
+            AuditSource.UserInitiated,
             Arg.Any<CancellationToken>());
     }
 
@@ -163,14 +162,11 @@ public sealed class LoginCommandTests
         await _handler.ExecuteAsync(new LoginCommand("admin", "password123"), outputPort, CancellationToken.None);
 
         await _auditTrail.Received(1).RecordAsync(
-            NatsManager.Domain.Modules.Common.ActionType.Login,
-            NatsManager.Domain.Modules.Common.ResourceType.User,
-            Arg.Any<string>(),
-            Arg.Any<string>(),
-            Arg.Any<Guid?>(),
-            NatsManager.Domain.Modules.Common.Outcome.Success,
-            Arg.Any<string?>(),
-            Arg.Any<NatsManager.Domain.Modules.Common.AuditSource>(),
+            ActionType.Login,
+            new AuditTarget(ResourceType.User, user.Id.ToString(), user.Username, null),
+            Outcome.Success,
+            null,
+            AuditSource.UserInitiated,
             Arg.Any<CancellationToken>());
     }
 }

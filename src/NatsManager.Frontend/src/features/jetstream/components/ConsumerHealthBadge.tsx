@@ -4,7 +4,7 @@ interface ConsumerHealthBadgeProps {
   isHealthy: boolean;
 }
 
-export function ConsumerHealthBadge({ isHealthy }: ConsumerHealthBadgeProps) {
+export function ConsumerHealthBadge({ isHealthy }: Readonly<ConsumerHealthBadgeProps>) {
   if (isHealthy) return <span>Healthy</span>;
 
   return (

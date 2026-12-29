@@ -35,19 +35,9 @@ public sealed record AuditEventsResult(IReadOnlyList<AuditEventDto> Items, int T
 
 public sealed class GetAuditEventsQueryHandler(IAuditEventRepository repository) : IUseCase<GetAuditEventsQuery, AuditEventsResult>
 {
-    public async Task ExecuteAsync(GetAuditEventsQuery request, IOutputPort<AuditEventsResult> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(GetAuditEventsQuery request, IOutputPort<AuditEventsResult> outputPort, CancellationToken cancellationToken = default)
     {
-        var (items, totalCount) = await repository.GetPagedAsync(
-            request.Page,
-            request.PageSize,
-            request.ActorId,
-            request.ActionType,
-            request.ResourceType,
-            request.EnvironmentId,
-            request.FromDate,
-            request.ToDate,
-            request.Source,
-            cancellationToken);
+        var (items, totalCount) = await repository.GetPagedAsync(request, cancellationToken);
 
         var dtos = items.Select(e => new AuditEventDto(
             e.Id, e.Timestamp, e.ActorId, e.ActorName,

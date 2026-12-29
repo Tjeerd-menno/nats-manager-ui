@@ -22,12 +22,7 @@ public sealed class User
 
     public static User Create(string username, string displayName, string passwordHash)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(username);
-        ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
-
-        if (username.Length > 100)
-            throw new ArgumentException("Username must not exceed 100 characters.", nameof(username));
+        Validate(username, displayName, passwordHash);
 
         return new User
         {
@@ -38,6 +33,16 @@ public sealed class User
             IsActive = true,
             CreatedAt = DateTimeOffset.UtcNow
         };
+    }
+
+    private static void Validate(string username, string displayName, string passwordHash)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(username);
+        ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
+
+        if (username.Length > 100)
+            throw new ArgumentException("Username must not exceed 100 characters.", nameof(username));
     }
 
     public void UpdateProfile(string displayName)

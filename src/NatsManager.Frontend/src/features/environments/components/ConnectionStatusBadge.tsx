@@ -12,7 +12,7 @@ interface ConnectionStatusBadgeProps {
   status: ConnectionStatus;
 }
 
-export function ConnectionStatusBadge({ status }: ConnectionStatusBadgeProps) {
+export function ConnectionStatusBadge({ status }: Readonly<ConnectionStatusBadgeProps>) {
   if (status === 'Available') return <span>{status}</span>;
 
   return (

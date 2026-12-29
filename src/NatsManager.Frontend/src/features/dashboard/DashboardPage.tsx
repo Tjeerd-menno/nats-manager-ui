@@ -81,9 +81,9 @@ export default function DashboardPage() {
       {data.alerts.length > 0 && (
         <Stack gap="xs">
           <Title order={4}>Alerts</Title>
-          {data.alerts.map((alert, index) => (
+          {data.alerts.map((alert) => (
             <Alert
-              key={index}
+              key={JSON.stringify([alert.resourceType, alert.resourceName, alert.severity, alert.message])}
               color={alert.severity === 'Error' ? 'red' : 'yellow'}
               title={`${alert.resourceType}: ${alert.resourceName}`}
               icon={<IconAlertTriangle size={16} />}

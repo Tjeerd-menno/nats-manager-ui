@@ -35,7 +35,7 @@ export function RelationshipEvidencePanel({
   selectedNode,
   selectedEdge,
   onOpenDetails,
-}: RelationshipEvidencePanelProps) {
+}: Readonly<RelationshipEvidencePanelProps>) {
   if (!selectedNode && !selectedEdge) {
     return (
       <Stack p="md">

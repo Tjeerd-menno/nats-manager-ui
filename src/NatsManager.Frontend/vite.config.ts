@@ -14,8 +14,13 @@ function mantineColorSchemePlugin(): Plugin {
   )
   return {
     name: 'mantine-color-scheme-script',
-    transformIndexHtml(html) {
-      return html.replace('<head>', `<head>${scriptHtml}`)
+    generateBundle() {
+      const source = scriptHtml.slice(scriptHtml.indexOf('>') + 1, scriptHtml.lastIndexOf('</script>'))
+      this.emitFile({ type: 'asset', fileName: 'assets/color-scheme.js', source })
+    },
+    transformIndexHtml(html, context) {
+      if (!context.bundle) return html.replace('<head>', '<head>' + scriptHtml)
+      return html.replace('<head>', '<head><script src="/assets/color-scheme.js"></script>')
     },
   }
 }

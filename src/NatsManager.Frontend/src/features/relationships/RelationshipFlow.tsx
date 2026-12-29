@@ -42,6 +42,7 @@ function buildFlowNodes(map: RelationshipMap, selectedNodeId?: string): Node[] {
   return map.nodes.map((node, index) => {
     const angle = count > 1 ? (2 * Math.PI * index) / count : 0;
     const radius = Math.max(200, count * 40);
+    const status = node.status === 'Healthy' ? '' : ` — ${node.status}`;
     return {
       id: node.nodeId,
       position: node.isFocal ? { x: 0, y: 0 } : { x: radius * Math.cos(angle), y: radius * Math.sin(angle) },
@@ -67,10 +68,12 @@ function buildFlowNodes(map: RelationshipMap, selectedNodeId?: string): Node[] {
         opacity: node.status === 'Unavailable' ? 0.5 : 1,
       },
       type: 'default',
-      ariaLabel: `${node.resourceType} ${node.displayName}${node.isFocal ? ' (focal)' : ''}${node.status !== 'Healthy' ? ` — ${node.status}` : ''}`,
+      ariaLabel: `${node.resourceType} ${node.displayName}${node.isFocal ? ' (focal)' : ''}${status}`,
     };
   });
 }
+
+const confidenceColors = { High: '#40c057', Medium: '#fab005', Low: '#868e96', Unknown: '#868e96' };
 
 function buildFlowEdges(map: RelationshipMap): Edge[] {
   return map.edges.map((edge) => ({
@@ -80,14 +83,14 @@ function buildFlowEdges(map: RelationshipMap): Edge[] {
     label: edge.relationshipType,
     animated: edge.observationKind === 'Inferred',
     style: {
-      stroke: edge.confidence === 'High' ? '#40c057' : edge.confidence === 'Medium' ? '#fab005' : '#868e96',
+      stroke: confidenceColors[edge.confidence],
       strokeDasharray: edge.observationKind === 'Inferred' ? '5,3' : undefined,
     },
     data: { edge },
   }));
 }
 
-function RelationshipFlowInner({ map, selectedNode, onNodeSelect, onEdgeSelect, onRecenter }: RelationshipFlowProps) {
+function RelationshipFlowInner({ map, selectedNode, onNodeSelect, onEdgeSelect, onRecenter }: Readonly<RelationshipFlowProps>) {
   const initialNodes = useMemo(() => buildFlowNodes(map, selectedNode?.nodeId), [map, selectedNode?.nodeId]);
   const initialEdges = useMemo(() => buildFlowEdges(map), [map]);
 
@@ -123,6 +126,6 @@ function RelationshipFlowInner({ map, selectedNode, onNodeSelect, onEdgeSelect, 
   );
 }
 
-export function RelationshipFlow(props: RelationshipFlowProps) {
+export function RelationshipFlow(props: Readonly<RelationshipFlowProps>) {
   return <ReactFlowProvider><RelationshipFlowInner {...props} /></ReactFlowProvider>;
 }

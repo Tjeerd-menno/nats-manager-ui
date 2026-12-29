@@ -13,7 +13,7 @@ const statusColorMap: Record<string, string> = {
   Unknown: 'gray',
 };
 
-export function EnvironmentBadge({ name, isProduction, connectionStatus }: EnvironmentBadgeProps) {
+export function EnvironmentBadge({ name, isProduction, connectionStatus }: Readonly<EnvironmentBadgeProps>) {
   if (!isProduction && connectionStatus === 'Available') return <span>{name}</span>;
 
   return (

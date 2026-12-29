@@ -126,7 +126,9 @@ public sealed class Environment
                 throw new ArgumentException("MonitoringUrl must not exceed 500 characters.", nameof(monitoringUrl));
             if (!Uri.TryCreate(normalizedMonitoringUrl, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != "http" && uri.Scheme != "https"))
+            {
                 throw new ArgumentException("MonitoringUrl must be a valid http:// or https:// URL.", nameof(monitoringUrl));
+            }
         }
 
         if (pollingIntervalSeconds.HasValue && (pollingIntervalSeconds.Value < 5 || pollingIntervalSeconds.Value > 300))

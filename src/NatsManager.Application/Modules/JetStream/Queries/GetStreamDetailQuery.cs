@@ -14,7 +14,7 @@ public sealed record StreamDetailResult(
 public sealed class GetStreamDetailQueryHandler(
     IJetStreamAdapter jetStreamAdapter) : IUseCase<GetStreamDetailQuery, StreamDetailResult>
 {
-    public async Task ExecuteAsync(GetStreamDetailQuery request, IOutputPort<StreamDetailResult> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(GetStreamDetailQuery request, IOutputPort<StreamDetailResult> outputPort, CancellationToken cancellationToken = default)
     {
         var info = await jetStreamAdapter.GetStreamAsync(request.EnvironmentId, request.StreamName, cancellationToken);
         if (info is null) { outputPort.NotFound("Stream", request.StreamName); return; }

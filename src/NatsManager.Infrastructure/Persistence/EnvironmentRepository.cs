@@ -7,10 +7,7 @@ namespace NatsManager.Infrastructure.Persistence;
 
 public sealed class EnvironmentRepository(AppDbContext dbContext) : IEnvironmentRepository
 {
-    public async Task<Environment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
-    {
-        return await dbContext.Environments.FindAsync([id], cancellationToken);
-    }
+    public async Task<Environment?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) => await dbContext.Environments.FindAsync([id], cancellationToken);
 
     public async Task<(IReadOnlyList<Environment> Items, int TotalCount)> GetPagedAsync(
         int page,
@@ -113,18 +110,12 @@ public sealed class EnvironmentRepository(AppDbContext dbContext) : IEnvironment
         }
     }
 
-    public async Task<bool> ExistsWithNameAsync(string name, Guid? excludeId = null, CancellationToken cancellationToken = default)
-    {
-        return await dbContext.Environments
+    public async Task<bool> ExistsWithNameAsync(string name, Guid? excludeId = null, CancellationToken cancellationToken = default) => await dbContext.Environments
             .AnyAsync(e => e.Name == name && (excludeId == null || e.Id != excludeId), cancellationToken);
-    }
 
-    public async Task<IReadOnlyList<Environment>> GetEnabledAsync(CancellationToken cancellationToken = default)
-    {
-        return await dbContext.Environments
+    public async Task<IReadOnlyList<Environment>> GetEnabledAsync(CancellationToken cancellationToken = default) => await dbContext.Environments
             .AsNoTracking()
             .Where(e => e.IsEnabled)
             .OrderBy(e => e.Name)
             .ToListAsync(cancellationToken);
-    }
 }

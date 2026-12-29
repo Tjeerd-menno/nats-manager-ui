@@ -35,16 +35,14 @@ public sealed partial class ServiceDiscoveryAdapter(
 
             try
             {
-                await foreach (var msg in sub.Msgs.ReadAllAsync(linkedCts.Token))
+                await foreach (var json in sub.Msgs.ReadAllAsync(linkedCts.Token).Select(msg => msg.Data).WithCancellation(linkedCts.Token))
                 {
-                    if (!string.IsNullOrEmpty(msg.Data))
-                    {
-                        AddResponse(msg.Data, services, statsByInstance);
-                    }
+                    AddResponse(json, services, statsByInstance);
                 }
             }
             catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
             {
+                LogDiscoveryCompleted(environmentId, services.Count);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -91,8 +89,11 @@ public sealed partial class ServiceDiscoveryAdapter(
                 Started: stats.Min(s => s.Started));
     }
 
-    private void AddResponse(string json, List<ServiceInfo> services, Dictionary<string, ServiceStats> statsByInstance)
+    private void AddResponse(string? json, List<ServiceInfo> services, Dictionary<string, ServiceStats> statsByInstance)
     {
+        if (string.IsNullOrEmpty(json))
+            return;
+
         try
         {
             using var doc = JsonDocument.Parse(json);
@@ -158,6 +159,9 @@ public sealed partial class ServiceDiscoveryAdapter(
             Endpoints: endpoints,
             Stats: null);
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Service discovery window closed in environment {EnvironmentId} with {Count} service instances")]
+    private partial void LogDiscoveryCompleted(Guid environmentId, int count);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Ignored a service discovery response that could not be read")]
     private partial void LogInvalidServiceResponse(Exception ex);

@@ -21,7 +21,7 @@ function formatRate(value: number | null): string {
   return `${value.toFixed(1)}/s`;
 }
 
-export function ClusterOverviewCard({ observation }: ClusterOverviewCardProps) {
+export function ClusterOverviewCard({ observation }: Readonly<ClusterOverviewCardProps>) {
   const statusConfig = clusterStatusConfig[observation.status] ?? clusterStatusConfig.Unknown;
 
   return (

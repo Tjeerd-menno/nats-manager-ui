@@ -18,12 +18,12 @@ public sealed class SecurityHeadersMiddlewareTests
 
         // Assert
         var headers = context.Response.Headers;
-        headers["X-Content-Type-Options"].ToString().ShouldBe("nosniff");
-        headers["X-Frame-Options"].ToString().ShouldBe("DENY");
+        headers.XContentTypeOptions.ToString().ShouldBe("nosniff");
+        headers.XFrameOptions.ToString().ShouldBe("DENY");
         headers["Referrer-Policy"].ToString().ShouldBe("strict-origin-when-cross-origin");
         headers["Permissions-Policy"].ToString().ShouldContain("camera=()");
-        headers["Content-Security-Policy"].ToString().ShouldContain("default-src 'self'");
-        headers["Content-Security-Policy"].ToString().ShouldContain("frame-ancestors 'none'");
+        headers.ContentSecurityPolicy.ToString().ShouldContain("default-src 'self'");
+        headers.ContentSecurityPolicy.ToString().ShouldContain("frame-ancestors 'none'");
     }
 
     [Fact]
@@ -31,14 +31,14 @@ public sealed class SecurityHeadersMiddlewareTests
     {
         // Arrange
         var context = new DefaultHttpContext();
-        context.Response.Headers["Content-Security-Policy"] = "default-src https://example.test";
+        context.Response.Headers.ContentSecurityPolicy = "default-src https://example.test";
         var middleware = new SecurityHeadersMiddleware(_ => Task.CompletedTask);
 
         // Act
         await middleware.InvokeAsync(context);
 
         // Assert
-        context.Response.Headers["Content-Security-Policy"].ToString().ShouldBe("default-src https://example.test");
-        context.Response.Headers["X-Content-Type-Options"].ToString().ShouldBe("nosniff");
+        context.Response.Headers.ContentSecurityPolicy.ToString().ShouldBe("default-src https://example.test");
+        context.Response.Headers.XContentTypeOptions.ToString().ShouldBe("nosniff");
     }
 }

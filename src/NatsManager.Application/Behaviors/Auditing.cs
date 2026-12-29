@@ -31,10 +31,7 @@ public interface IAuditTrail
     /// </summary>
     Task RecordAsync(
         ActionType actionType,
-        ResourceType resourceType,
-        string resourceId,
-        string resourceName,
-        Guid? environmentId,
+        AuditTarget target,
         Outcome outcome,
         string? details,
         AuditSource source,
@@ -46,51 +43,28 @@ public sealed partial class AuditTrail(
     IAuditContext auditContext,
     ILogger<AuditTrail> logger) : IAuditTrail
 {
-    public Task RecordAsync(IAuditableCommand command, CancellationToken cancellationToken)
-        => RecordCoreAsync(command, command.ResourceId, cancellationToken);
+    public Task RecordAsync(IAuditableCommand command, CancellationToken cancellationToken = default)
+        => RecordAsync(command, command.ResourceId, cancellationToken);
 
-    public Task RecordAsync(IAuditableCommand command, string resourceIdOverride, CancellationToken cancellationToken)
-        => RecordCoreAsync(command, resourceIdOverride, cancellationToken);
+    public Task RecordAsync(IAuditableCommand command, string resourceIdOverride, CancellationToken cancellationToken = default)
+        => RecordAsync(
+            command.ActionType,
+            new AuditTarget(command.ResourceType, resourceIdOverride, command.ResourceName, command.EnvironmentId),
+            Outcome.Success,
+            details: null,
+            AuditSource.UserInitiated,
+            cancellationToken);
 
     public Task RecordAsync(
         ActionType actionType,
-        ResourceType resourceType,
-        string resourceId,
-        string resourceName,
-        Guid? environmentId,
+        AuditTarget target,
         Outcome outcome,
         string? details,
         AuditSource source,
         CancellationToken cancellationToken = default)
     {
         var auditEvent = AuditEvent.Create(
-            actorId: auditContext.ActorId,
-            actorName: auditContext.ActorName,
-            actionType: actionType,
-            resourceType: resourceType,
-            resourceId: resourceId,
-            resourceName: resourceName,
-            environmentId: environmentId,
-            outcome: outcome,
-            details: details,
-            source: source);
-
-        return SafePersistAsync(auditEvent, cancellationToken);
-    }
-
-    private Task RecordCoreAsync(IAuditableCommand command, string resourceId, CancellationToken cancellationToken)
-    {
-        var auditEvent = AuditEvent.Create(
-            actorId: auditContext.ActorId,
-            actorName: auditContext.ActorName,
-            actionType: command.ActionType,
-            resourceType: command.ResourceType,
-            resourceId: resourceId,
-            resourceName: command.ResourceName,
-            environmentId: command.EnvironmentId,
-            outcome: Outcome.Success,
-            details: null,
-            source: AuditSource.UserInitiated);
+            auditContext.ActorId, auditContext.ActorName, actionType, target, outcome, details, source);
 
         return SafePersistAsync(auditEvent, cancellationToken);
     }

@@ -8,7 +8,7 @@ interface ProtectedRouteProps {
   requiredRoles?: string[];
 }
 
-export function ProtectedRoute({ children, requiredRoles }: ProtectedRouteProps) {
+export function ProtectedRoute({ children, requiredRoles }: Readonly<ProtectedRouteProps>) {
   const { isAuthenticated, isLoading, hasRole } = useAuth();
 
   if (isLoading) {

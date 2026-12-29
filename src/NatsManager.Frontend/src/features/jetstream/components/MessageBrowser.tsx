@@ -12,7 +12,7 @@ interface MessageBrowserProps {
   streamName: string;
 }
 
-export function MessageBrowser({ streamName }: MessageBrowserProps) {
+export function MessageBrowser({ streamName }: Readonly<MessageBrowserProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const [startSequence, setStartSequence] = useState<number | undefined>(undefined);
   const [count, setCount] = useState(25);

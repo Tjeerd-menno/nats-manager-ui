@@ -185,7 +185,9 @@ public sealed partial class KvStoreAdapter(
         if (string.IsNullOrWhiteSpace(statusBucket)
             || subjects is null
             || !subjects.Any(subject => subject.StartsWith("$KV.", StringComparison.Ordinal)))
+        {
             return false;
+        }
 
         bucketName = statusBucket.StartsWith("KV_", StringComparison.Ordinal) ? statusBucket[3..] : statusBucket;
         return !string.IsNullOrWhiteSpace(bucketName);
@@ -199,10 +201,10 @@ public sealed partial class KvStoreAdapter(
             BucketName: bucketName,
             History: (int)config.MaxMsgsPerSubject,
             MaxBytes: config.MaxBytes,
-            MaxValueSize: (int)config.MaxMsgSize,
+            MaxValueSize: config.MaxMsgSize,
             Ttl: config.MaxAge > TimeSpan.Zero ? config.MaxAge : null,
-            KeyCount: (long)state.NumSubjects,
-            ByteCount: (long)state.Bytes);
+            KeyCount: state.NumSubjects,
+            ByteCount: state.Bytes);
     }
 
     private static KvEntry MapKvEntry(NatsKVEntry<byte[]> entry)

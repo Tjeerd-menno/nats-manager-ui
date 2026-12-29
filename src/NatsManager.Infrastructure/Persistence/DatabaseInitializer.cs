@@ -137,27 +137,16 @@ public sealed partial class DatabaseInitializer(
     private static bool ValidateBootstrapAdminConfiguration(
         bool hasUsers,
         bool usernameMissing,
-        bool passwordMissing)
-    {
-        if (usernameMissing && passwordMissing)
+        bool passwordMissing) =>
+        (usernameMissing, passwordMissing) switch
         {
-            if (hasUsers)
-            {
-                return false;
-            }
-
-            throw new InvalidOperationException(
-                "BootstrapAdmin:Username and BootstrapAdmin:Password must be configured when initializing an empty database.");
-        }
-
-        if (usernameMissing || passwordMissing)
-        {
-            throw new InvalidOperationException(
-                "BootstrapAdmin:Username and BootstrapAdmin:Password must both be configured when bootstrap admin synchronization is enabled.");
-        }
-
-        return true;
-    }
+            (false, false) => true,
+            (true, true) when hasUsers => false,
+            (true, true) => throw new InvalidOperationException(
+                "BootstrapAdmin:Username and BootstrapAdmin:Password must be configured when initializing an empty database."),
+            _ => throw new InvalidOperationException(
+                "BootstrapAdmin:Username and BootstrapAdmin:Password must both be configured when bootstrap admin synchronization is enabled.")
+        };
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Seeded {Count} predefined roles")]
     private partial void LogRolesSeeded(int count);

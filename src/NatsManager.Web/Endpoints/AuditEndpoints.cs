@@ -1,7 +1,6 @@
 using NatsManager.Application.Common;
 using NatsManager.Application.Modules.Audit.Queries;
 using NatsManager.Domain.Modules.Common;
-using NatsManager.Web.Presenters;
 using NatsManager.Web.Security;
 
 namespace NatsManager.Web.Endpoints;
@@ -16,33 +15,26 @@ public static class AuditEndpoints
         group.MapGet("/events", GetAuditEvents);
     }
 
-    private static async Task<IResult> GetAuditEvents(
+    private sealed record AuditFilters(
+        Guid? ActorId, ActionType? ActionType, ResourceType? ResourceType,
+        Guid? EnvironmentId, DateTimeOffset? FromDate, DateTimeOffset? ToDate, AuditSource? Source);
+
+    private static Task<IResult> GetAuditEvents(
         IUseCase<GetAuditEventsQuery, AuditEventsResult> useCase,
+        [AsParameters] AuditFilters filters,
         int page = 1,
         int pageSize = 50,
-        Guid? actorId = null,
-        ActionType? actionType = null,
-        ResourceType? resourceType = null,
-        Guid? environmentId = null,
-        DateTimeOffset? fromDate = null,
-        DateTimeOffset? toDate = null,
-        AuditSource? source = null,
-        CancellationToken cancellationToken = default)
-    {
-        var presenter = new Presenter<AuditEventsResult>();
-        await useCase.ExecuteAsync(new GetAuditEventsQuery
+        CancellationToken cancellationToken = default) =>
+        useCase.ExecuteToResultAsync(new GetAuditEventsQuery
         {
             Page = page,
             PageSize = pageSize,
-            ActorId = actorId,
-            ActionType = actionType,
-            ResourceType = resourceType,
-            EnvironmentId = environmentId,
-            FromDate = fromDate,
-            ToDate = toDate,
-            Source = source
-        }, presenter, cancellationToken);
-
-        return presenter.ToResult();
-    }
+            ActorId = filters.ActorId,
+            ActionType = filters.ActionType,
+            ResourceType = filters.ResourceType,
+            EnvironmentId = filters.EnvironmentId,
+            FromDate = filters.FromDate,
+            ToDate = filters.ToDate,
+            Source = filters.Source
+        }, cancellationToken);
 }

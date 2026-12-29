@@ -24,6 +24,36 @@ public sealed class WebSecurityPipelineTests(NatsManagerWebAppFactory factory)
     : IClassFixture<NatsManagerWebAppFactory>
 {
     [Fact]
+    public async Task SpaNavigation_AuthorizesOnlyItsOwnStyleNonce()
+    {
+        using var app = WithStaticFiles(("index.html", "<html></html>"u8.ToArray()));
+        using var client = app.CreateClient();
+        var ct = TestContext.Current.CancellationToken;
+
+        using var first = await client.GetAsync("/index.html", ct);
+        using var second = await client.GetAsync("/dashboard", ct);
+        var firstNonce = AssertStylePolicy(first);
+        var secondNonce = AssertStylePolicy(second);
+        firstNonce.ShouldNotBe(secondNonce);
+        second.Headers.GetValues("Content-Security-Policy").Single().ShouldNotContain(firstNonce);
+    }
+
+    private static string AssertStylePolicy(HttpResponseMessage response)
+    {
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var policy = response.Headers.GetValues("Content-Security-Policy").Single();
+        policy.ShouldNotContain("unsafe-inline");
+        policy.ShouldContain("script-src 'self';");
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        var timing = response.Headers.GetValues("Server-Timing").Single();
+        timing.ShouldStartWith("styleNonce;desc=\"");
+        var nonce = timing.Split('"')[1];
+        Convert.FromBase64String(nonce).Length.ShouldBeGreaterThanOrEqualTo(16);
+        policy.ShouldContain($"style-src 'self' 'nonce-{nonce}';");
+        return nonce;
+    }
+
+    [Fact]
     public async Task ProductionLiveness_ReturnsOnlyProcessHealthForAnonymousProbe()
     {
         using var app = factory.WithWebHostBuilder(builder => builder.UseEnvironment("Production"));

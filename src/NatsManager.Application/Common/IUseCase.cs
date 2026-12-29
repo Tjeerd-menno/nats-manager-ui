@@ -1,6 +1,6 @@
 namespace NatsManager.Application.Common;
 
-public interface IUseCase<in TRequest, TResult> where TRequest : notnull
+public interface IUseCase<in TRequest, out TResult> where TRequest : notnull
 {
     Task ExecuteAsync(TRequest request, IOutputPort<TResult> outputPort, CancellationToken cancellationToken = default);
 }

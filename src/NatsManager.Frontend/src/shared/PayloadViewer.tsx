@@ -15,7 +15,7 @@ function detectContentType(data: string): string {
   return 'text';
 }
 
-export function PayloadViewer({ data, contentType, maxLength = 10000 }: PayloadViewerProps) {
+export function PayloadViewer({ data, contentType, maxLength = 10000 }: Readonly<PayloadViewerProps>) {
   const [mode, setMode] = useState<string>('structured');
 
   if (data == null || data.length === 0) {

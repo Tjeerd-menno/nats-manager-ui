@@ -28,6 +28,25 @@ function isValidHexBytes(value: string): boolean {
   return value.length % 2 === 0 && /^[0-9a-fA-F]*$/.test(value);
 }
 
+function validatePayload(format: PayloadFormat, value: string) {
+  if (!value) return undefined;
+  if (format === 'Json' && !isValidJson(value)) return 'Payload is not valid JSON';
+  if (format === 'HexBytes' && !isValidHexBytes(value)) return 'Payload is not valid hex bytes';
+  return undefined;
+}
+
+const payloadPlaceholders = {
+  PlainText: 'Message content',
+  Json: '{"key":"value"}',
+  HexBytes: '48656c6c6f',
+};
+
+function headerError(key: string, duplicates: Set<string>) {
+  const normalized = key.trim().toLowerCase();
+  if (!normalized) return 'Key required';
+  return duplicates.has(normalized) ? 'Duplicate key' : undefined;
+}
+
 interface HeaderRow {
   id: string;
   key: string;
@@ -39,7 +58,7 @@ interface PublishMessageFormProps {
   environmentId: string;
 }
 
-export function PublishMessageForm({ environmentId, maxPayload }: PublishMessageFormProps) {
+export function PublishMessageForm({ environmentId, maxPayload }: Readonly<PublishMessageFormProps>) {
   const [subject, setSubject] = useState('');
   const [payload, setPayload] = useState('');
   const [payloadFormat, setPayloadFormat] = useState<PayloadFormat>('PlainText');
@@ -50,8 +69,7 @@ export function PublishMessageForm({ environmentId, maxPayload }: PublishMessage
 
   const publishMutation = usePublishMessage(environmentId);
 
-  const jsonError = payloadFormat === 'Json' && payload.length > 0 && !isValidJson(payload);
-  const hexError = payloadFormat === 'HexBytes' && payload.length > 0 && !isValidHexBytes(payload);
+  const payloadError = validatePayload(payloadFormat, payload);
   const emptyKeyError = headers.some((h) => h.key.trim() === '');
   const normalizedKeys = headers
     .map((h) => h.key.trim().toLowerCase())
@@ -62,7 +80,7 @@ export function PublishMessageForm({ environmentId, maxPayload }: PublishMessage
   const replyToError = validateOptionalNatsSubject(replyTo, 'Reply-To');
 
   const isSubmitDisabled =
-    !subject || !!subjectError || !!replyToError || publishMutation.isPending || jsonError || hexError || emptyKeyError || duplicateKeyError;
+    !subject || !!subjectError || !!replyToError || publishMutation.isPending || !!payloadError || emptyKeyError || duplicateKeyError;
 
   const addHeader = () =>
     setHeaders((prev) => [...prev, { id: crypto.randomUUID(), key: '', value: '' }]);
@@ -127,23 +145,11 @@ export function PublishMessageForm({ environmentId, maxPayload }: PublishMessage
       <Textarea
         label="Payload"
         description={maxPayload == null ? undefined : `Max payload: ${maxPayload.toLocaleString()} bytes`}
-        placeholder={
-          payloadFormat === 'Json'
-            ? '{"key":"value"}'
-            : payloadFormat === 'HexBytes'
-              ? '48656c6c6f'
-              : 'Message content'
-        }
+        placeholder={payloadPlaceholders[payloadFormat]}
         value={payload}
         onChange={(e) => setPayload(e.currentTarget.value)}
         minRows={3}
-        error={
-          jsonError
-            ? 'Payload is not valid JSON'
-            : hexError
-              ? 'Payload is not valid hex bytes'
-              : undefined
-        }
+        error={payloadError}
       />
 
       <TextInput
@@ -175,13 +181,7 @@ export function PublishMessageForm({ environmentId, maxPayload }: PublishMessage
               placeholder="Key"
               value={h.key}
               onChange={(e) => updateHeader(h.id, 'key', e.currentTarget.value)}
-              error={
-                h.key.trim() === ''
-                  ? 'Key required'
-                  : duplicateKeys.has(h.key.trim().toLowerCase())
-                    ? 'Duplicate key'
-                    : undefined
-              }
+              error={headerError(h.key, duplicateKeys)}
               style={{ flex: 1 }}
             />
             <TextInput

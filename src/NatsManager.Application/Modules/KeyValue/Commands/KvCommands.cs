@@ -34,7 +34,7 @@ public sealed class CreateKvBucketCommandValidator : AbstractValidator<CreateKvB
 
 public sealed class CreateKvBucketCommandHandler(IKvStoreAdapter adapter, IAuditTrail auditTrail) : IUseCase<CreateKvBucketCommand, Unit>
 {
-    public async Task ExecuteAsync(CreateKvBucketCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(CreateKvBucketCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         await adapter.CreateBucketAsync(request.EnvironmentId, request.BucketName, request.History, request.MaxBytes, request.MaxValueSize, request.Ttl, cancellationToken);
         await auditTrail.RecordAsync(request, cancellationToken);
@@ -65,7 +65,7 @@ public sealed class DeleteKvBucketCommandValidator : AbstractValidator<DeleteKvB
 
 public sealed class DeleteKvBucketCommandHandler(IKvStoreAdapter adapter, IAuditTrail auditTrail) : IUseCase<DeleteKvBucketCommand, Unit>
 {
-    public async Task ExecuteAsync(DeleteKvBucketCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(DeleteKvBucketCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         await adapter.DeleteBucketAsync(request.EnvironmentId, request.BucketName, cancellationToken);
         await auditTrail.RecordAsync(request, cancellationToken);
@@ -103,7 +103,7 @@ public sealed class PutKvKeyCommandValidator : AbstractValidator<PutKvKeyCommand
 
 public sealed class PutKvKeyCommandHandler(IKvStoreAdapter adapter, IAuditTrail auditTrail) : IUseCase<PutKvKeyCommand, long>
 {
-    public async Task ExecuteAsync(PutKvKeyCommand request, IOutputPort<long> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(PutKvKeyCommand request, IOutputPort<long> outputPort, CancellationToken cancellationToken = default)
     {
         var valueBytes = Convert.FromBase64String(request.Value);
         var revision = await adapter.PutKeyAsync(request.EnvironmentId, request.BucketName, request.Key, valueBytes, request.ExpectedRevision, cancellationToken);
@@ -137,7 +137,7 @@ public sealed class DeleteKvKeyCommandValidator : AbstractValidator<DeleteKvKeyC
 
 public sealed class DeleteKvKeyCommandHandler(IKvStoreAdapter adapter, IAuditTrail auditTrail) : IUseCase<DeleteKvKeyCommand, Unit>
 {
-    public async Task ExecuteAsync(DeleteKvKeyCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(DeleteKvKeyCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         await adapter.DeleteKeyAsync(request.EnvironmentId, request.BucketName, request.Key, cancellationToken);
         await auditTrail.RecordAsync(request, cancellationToken);

@@ -79,7 +79,7 @@ function validateServerUrl(value: string): string | null {
   return null;
 }
 
-export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFormProps) {
+export function EnvironmentForm({ opened, onClose, environment }: Readonly<EnvironmentFormProps>) {
   const registerMutation = useRegisterEnvironment();
   const updateMutation = useUpdateEnvironment();
   const isEditing = !!environment;

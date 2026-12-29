@@ -64,7 +64,7 @@ function emptyToNull<T>(value: string[]): T[] | null {
   return value.length === 0 ? null : (value as T[]);
 }
 
-export function RelationshipFilters({ filters, onChange, onClear }: RelationshipFiltersProps) {
+export function RelationshipFilters({ filters, onChange, onClear }: Readonly<RelationshipFiltersProps>) {
   return (
     <Card withBorder>
       <Stack gap="sm">

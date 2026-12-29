@@ -7,7 +7,7 @@ interface OpenDetailsButtonProps {
   onOpenDetails: (node: ResourceNode) => void;
 }
 
-export function OpenDetailsButton({ node, onOpenDetails }: OpenDetailsButtonProps) {
+export function OpenDetailsButton({ node, onOpenDetails }: Readonly<OpenDetailsButtonProps>) {
   return (
     <Button
       disabled={!node.detailRoute}

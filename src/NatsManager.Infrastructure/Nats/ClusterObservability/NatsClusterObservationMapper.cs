@@ -12,21 +12,14 @@ namespace NatsManager.Infrastructure.Nats.ClusterObservability;
 /// </summary>
 internal static class NatsClusterObservationMapper
 {
-    public static string? ExtractClusterName(JsonElement? cluster)
-    {
-        if (cluster is null)
+    public static string? ExtractClusterName(JsonElement? cluster) =>
+        cluster switch
         {
-            return null;
-        }
-
-        return cluster.Value.ValueKind switch
-        {
-            JsonValueKind.String => cluster.Value.GetString(),
-            JsonValueKind.Object when cluster.Value.TryGetProperty("name", out var name)
+            { ValueKind: JsonValueKind.String } value => value.GetString(),
+            { ValueKind: JsonValueKind.Object } value when value.TryGetProperty("name", out var name)
                 && name.ValueKind == JsonValueKind.String => name.GetString(),
             _ => null
         };
-    }
 
     public static ServerObservation BuildServerObservation(Guid environmentId, ClusterVarzResponse varz, DateTimeOffset observedAt) =>
         new(
@@ -149,18 +142,8 @@ internal static class NatsClusterObservationMapper
         return warnings;
     }
 
-    public static string? MaskUrl(string? url)
-    {
-        if (url is null)
-        {
-            return null;
-        }
-
-        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.UserInfo))
-        {
-            return $"{uri.Scheme}://***@{uri.Host}:{uri.Port}{uri.PathAndQuery}";
-        }
-
-        return url;
-    }
+    public static string? MaskUrl(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.UserInfo)
+            ? $"{uri.Scheme}://***@{uri.Host}:{uri.Port}{uri.PathAndQuery}"
+            : url;
 }

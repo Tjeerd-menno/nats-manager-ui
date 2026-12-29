@@ -16,6 +16,9 @@ public sealed partial class NatsClusterMonitoringHttpAdapter(
     IOptions<MonitoringOptions> options,
     ILogger<NatsClusterMonitoringHttpAdapter> logger) : IClusterMonitoringAdapter
 {
+    private const string UnknownError = "Unknown error";
+    private const string ClientName = "NatsClusterMonitoring";
+
     public async Task<ClusterObservation> GetClusterObservationAsync(Guid environmentId, CancellationToken ct)
     {
         var environment = await environmentRepository.GetByIdAsync(environmentId, ct);
@@ -77,7 +80,7 @@ public sealed partial class NatsClusterMonitoringHttpAdapter(
         var result = await fetch();
         if (!result.IsSuccess)
         {
-            LogEndpointFailed(endpoint.ToString(), result.ErrorMessage ?? "Unknown error");
+            LogEndpointFailed(endpoint.ToString(), result.ErrorMessage ?? UnknownError);
         }
 
         return result.Value;
@@ -85,10 +88,16 @@ public sealed partial class NatsClusterMonitoringHttpAdapter(
 
     private async Task<MonitoringHttpResult<ClusterVarzResponse>> FetchVarzAsync(string baseUrl, CancellationToken ct)
     {
-        var client = httpClientFactory.CreateClient("NatsClusterMonitoring");
+        var client = httpClientFactory.CreateClient(ClientName);
         var rawResult = await client.GetJsonWithHandlingAsync<VarzRaw>($"{baseUrl}/varz", ct);
-        return rawResult.FailureKind == MonitoringFailureKind.None
-            ? MonitoringHttpResult<ClusterVarzResponse>.Success(rawResult.Value is null ? null : new ClusterVarzResponse(
+        if (!rawResult.IsSuccess)
+        {
+            return MonitoringHttpResult<ClusterVarzResponse>.Failure(rawResult.FailureKind, rawResult.ErrorMessage ?? UnknownError);
+        }
+
+        var observation = rawResult.Value is null
+            ? null
+            : new ClusterVarzResponse(
                 ServerId: rawResult.Value.ServerId,
                 ServerName: rawResult.Value.ServerName,
                 ClusterName: NatsClusterObservationMapper.ExtractClusterName(rawResult.Value.Cluster),
@@ -102,13 +111,13 @@ public sealed partial class NatsClusterMonitoringHttpAdapter(
                 OutMsgs: rawResult.Value.OutMsgs,
                 InBytes: rawResult.Value.InBytes,
                 OutBytes: rawResult.Value.OutBytes,
-                Mem: rawResult.Value.Mem))
-            : MonitoringHttpResult<ClusterVarzResponse>.Failure(rawResult.FailureKind, rawResult.ErrorMessage ?? "Unknown error");
+                Mem: rawResult.Value.Mem);
+        return MonitoringHttpResult<ClusterVarzResponse>.Success(observation);
     }
 
     private async Task<MonitoringHttpResult<ClusterJszResponse>> FetchJszAsync(string baseUrl, CancellationToken ct)
     {
-        var client = httpClientFactory.CreateClient("NatsClusterMonitoring");
+        var client = httpClientFactory.CreateClient(ClientName);
         var rawResult = await client.GetJsonWithHandlingAsync<JszRaw>(
             $"{baseUrl}/jsz",
             ct,
@@ -123,34 +132,30 @@ public sealed partial class NatsClusterMonitoringHttpAdapter(
                 return await response.ReadJsonResultAsync<JszRaw>(cancellationToken);
             });
 
-        if (rawResult.FailureKind != MonitoringFailureKind.None)
+        if (!rawResult.IsSuccess)
         {
-            return MonitoringHttpResult<ClusterJszResponse>.Failure(rawResult.FailureKind, rawResult.ErrorMessage ?? "Unknown error");
+            return MonitoringHttpResult<ClusterJszResponse>.Failure(rawResult.FailureKind, rawResult.ErrorMessage ?? UnknownError);
         }
 
-        return MonitoringHttpResult<ClusterJszResponse>.Success(
-            rawResult.Value is null ? new ClusterJszResponse(false, 0, 0, 0, 0) : new ClusterJszResponse(true, rawResult.Value.Streams, rawResult.Value.Consumers, rawResult.Value.Messages, rawResult.Value.Bytes));
+        var jsz = rawResult.Value is null
+            ? new ClusterJszResponse(false, 0, 0, 0, 0)
+            : new ClusterJszResponse(true, rawResult.Value.Streams, rawResult.Value.Consumers, rawResult.Value.Messages, rawResult.Value.Bytes);
+        return MonitoringHttpResult<ClusterJszResponse>.Success(jsz);
     }
 
     private async Task<MonitoringHttpResult<ClusterRoutezResponse>> FetchRoutezAsync(string baseUrl, CancellationToken ct)
     {
-        var client = httpClientFactory.CreateClient("NatsClusterMonitoring");
+        var client = httpClientFactory.CreateClient(ClientName);
         var rawResult = await client.GetJsonWithHandlingAsync<RoutezRaw>(
             $"{baseUrl}/routez",
             ct,
-            async (response, cancellationToken) =>
-            {
-                if (!response.IsSuccessStatusCode)
-                {
-                    return MonitoringHttpResult<RoutezRaw>.Success(null);
-                }
+            (response, cancellationToken) => response.IsSuccessStatusCode
+                ? response.ReadJsonResultAsync<RoutezRaw>(cancellationToken)
+                : Task.FromResult(MonitoringHttpResult<RoutezRaw>.Success(null)));
 
-                return await response.ReadJsonResultAsync<RoutezRaw>(cancellationToken);
-            });
-
-        if (rawResult.FailureKind != MonitoringFailureKind.None)
+        if (!rawResult.IsSuccess)
         {
-            return MonitoringHttpResult<ClusterRoutezResponse>.Failure(rawResult.FailureKind, rawResult.ErrorMessage ?? "Unknown error");
+            return MonitoringHttpResult<ClusterRoutezResponse>.Failure(rawResult.FailureKind, rawResult.ErrorMessage ?? UnknownError);
         }
 
         var routes = rawResult.Value?.Routes?.Select(route => new SafeRouteInfo(
@@ -164,23 +169,17 @@ public sealed partial class NatsClusterMonitoringHttpAdapter(
 
     private async Task<MonitoringHttpResult<ClusterGatewayzResponse>> FetchGatewayzAsync(string baseUrl, CancellationToken ct)
     {
-        var client = httpClientFactory.CreateClient("NatsClusterMonitoring");
+        var client = httpClientFactory.CreateClient(ClientName);
         var rawResult = await client.GetJsonWithHandlingAsync<GatewayzRaw>(
             $"{baseUrl}/gatewayz",
             ct,
-            async (response, cancellationToken) =>
-            {
-                if (!response.IsSuccessStatusCode)
-                {
-                    return MonitoringHttpResult<GatewayzRaw>.Success(null);
-                }
+            (response, cancellationToken) => response.IsSuccessStatusCode
+                ? response.ReadJsonResultAsync<GatewayzRaw>(cancellationToken)
+                : Task.FromResult(MonitoringHttpResult<GatewayzRaw>.Success(null)));
 
-                return await response.ReadJsonResultAsync<GatewayzRaw>(cancellationToken);
-            });
-
-        if (rawResult.FailureKind != MonitoringFailureKind.None)
+        if (!rawResult.IsSuccess)
         {
-            return MonitoringHttpResult<ClusterGatewayzResponse>.Failure(rawResult.FailureKind, rawResult.ErrorMessage ?? "Unknown error");
+            return MonitoringHttpResult<ClusterGatewayzResponse>.Failure(rawResult.FailureKind, rawResult.ErrorMessage ?? UnknownError);
         }
 
         var gateways = rawResult.Value?.OutboundGateways?.Select(gateway => new SafeGatewayInfo(
@@ -193,23 +192,17 @@ public sealed partial class NatsClusterMonitoringHttpAdapter(
 
     private async Task<MonitoringHttpResult<ClusterLeafzResponse>> FetchLeafzAsync(string baseUrl, CancellationToken ct)
     {
-        var client = httpClientFactory.CreateClient("NatsClusterMonitoring");
+        var client = httpClientFactory.CreateClient(ClientName);
         var rawResult = await client.GetJsonWithHandlingAsync<LeafzRaw>(
             $"{baseUrl}/leafz",
             ct,
-            async (response, cancellationToken) =>
-            {
-                if (!response.IsSuccessStatusCode)
-                {
-                    return MonitoringHttpResult<LeafzRaw>.Success(null);
-                }
+            (response, cancellationToken) => response.IsSuccessStatusCode
+                ? response.ReadJsonResultAsync<LeafzRaw>(cancellationToken)
+                : Task.FromResult(MonitoringHttpResult<LeafzRaw>.Success(null)));
 
-                return await response.ReadJsonResultAsync<LeafzRaw>(cancellationToken);
-            });
-
-        if (rawResult.FailureKind != MonitoringFailureKind.None)
+        if (!rawResult.IsSuccess)
         {
-            return MonitoringHttpResult<ClusterLeafzResponse>.Failure(rawResult.FailureKind, rawResult.ErrorMessage ?? "Unknown error");
+            return MonitoringHttpResult<ClusterLeafzResponse>.Failure(rawResult.FailureKind, rawResult.ErrorMessage ?? UnknownError);
         }
 
         var leafs = rawResult.Value?.Leafs?.Select(leaf => new SafeLeafInfo(

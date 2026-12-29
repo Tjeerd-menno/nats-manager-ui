@@ -37,7 +37,7 @@ public sealed class UpdateStreamCommandHandler(
     IJetStreamWriteAdapter writeAdapter,
     IAuditTrail auditTrail) : IUseCase<UpdateStreamCommand, Unit>
 {
-    public async Task ExecuteAsync(UpdateStreamCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(UpdateStreamCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         await writeAdapter.UpdateStreamAsync(
             new UpdateStreamSpec

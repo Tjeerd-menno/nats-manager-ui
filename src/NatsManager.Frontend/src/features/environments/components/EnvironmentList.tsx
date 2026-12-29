@@ -27,7 +27,7 @@ interface EnvironmentListProps {
   onSelect: (env: EnvironmentListItem) => void;
 }
 
-export function EnvironmentList({ onEdit, onCreate, onSelect }: EnvironmentListProps) {
+export function EnvironmentList({ onEdit, onCreate, onSelect }: Readonly<EnvironmentListProps>) {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const pageSize = 25;

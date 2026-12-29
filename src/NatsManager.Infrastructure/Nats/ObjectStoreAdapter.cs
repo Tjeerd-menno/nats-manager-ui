@@ -35,8 +35,8 @@ public sealed partial class ObjectStoreAdapter(
                 var status = await store.GetStatusAsync(cancellationToken);
                 buckets.Add(new ObjectBucketInfo(
                     BucketName: bucketName,
-                    ObjectCount: (long)status.Info.State.Messages,
-                    TotalSize: (long)status.Info.State.Bytes,
+                    ObjectCount: status.Info.State.Messages,
+                    TotalSize: status.Info.State.Bytes,
                     Description: status.Info.Config.Description));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -59,8 +59,8 @@ public sealed partial class ObjectStoreAdapter(
             var status = await store.GetStatusAsync(cancellationToken);
             return new ObjectBucketInfo(
                 BucketName: status.Bucket,
-                ObjectCount: (long)status.Info.State.Messages,
-                TotalSize: (long)status.Info.State.Bytes,
+                ObjectCount: status.Info.State.Messages,
+                TotalSize: status.Info.State.Bytes,
                 Description: status.Info.Config.Description);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -121,6 +121,7 @@ public sealed partial class ObjectStoreAdapter(
         }
         catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
+            LogListingTimeout(bucketName, environmentId, objects.Count);
         }
 
         return objects;
@@ -204,6 +205,9 @@ public sealed partial class ObjectStoreAdapter(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Deleted object {ObjectName} from bucket {BucketName} in environment {EnvironmentId}")]
     private partial void LogObjectDeleted(string objectName, string bucketName, Guid environmentId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Listing object bucket {BucketName} in environment {EnvironmentId} timed out after {Count} objects")]
+    private partial void LogListingTimeout(string bucketName, Guid environmentId, int count);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read status for object bucket {BucketName} in environment {EnvironmentId}")]
     private partial void LogBucketStatusUnavailable(string bucketName, Guid environmentId, Exception exception);

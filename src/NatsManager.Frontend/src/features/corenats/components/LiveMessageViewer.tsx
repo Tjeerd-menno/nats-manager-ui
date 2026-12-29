@@ -60,7 +60,7 @@ function decodePayload(msg: NatsLiveMessage): string {
   }
 }
 
-function MessageRow({ msg }: { msg: NatsLiveMessage }) {
+function MessageRow({ msg }: { readonly msg: NatsLiveMessage }) {
   const [expanded, setExpanded] = useState(false);
   const headerCount = Object.keys(msg.headers).length;
 
@@ -143,7 +143,7 @@ interface LiveMessageViewerProps {
   environmentId: string;
 }
 
-export function LiveMessageViewer({ environmentId }: LiveMessageViewerProps) {
+export function LiveMessageViewer({ environmentId }: Readonly<LiveMessageViewerProps>) {
   const [subjectInput, setSubjectInput] = useState('');
   const [subjectError, setSubjectError] = useState<string | undefined>();
   const {

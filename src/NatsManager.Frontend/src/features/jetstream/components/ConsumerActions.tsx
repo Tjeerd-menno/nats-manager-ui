@@ -8,7 +8,7 @@ interface ConsumerActionsProps {
   consumerName: string;
 }
 
-export function ConsumerActions({ streamName, consumerName }: ConsumerActionsProps) {
+export function ConsumerActions({ streamName, consumerName }: Readonly<ConsumerActionsProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const deleteMutation = useDeleteConsumer(selectedEnvironmentId, streamName);
 

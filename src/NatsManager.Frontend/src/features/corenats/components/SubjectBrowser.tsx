@@ -10,7 +10,7 @@ interface SubjectBrowserProps {
   environmentId: string;
 }
 
-export function SubjectBrowser({ environmentId }: SubjectBrowserProps) {
+export function SubjectBrowser({ environmentId }: Readonly<SubjectBrowserProps>) {
   const { data, isLoading, isMonitoringAvailable } = useSubjects(environmentId);
   const [filter, setFilter] = useState('');
   const [debouncedFilter, setDebouncedFilter] = useState('');
@@ -36,6 +36,8 @@ export function SubjectBrowser({ environmentId }: SubjectBrowserProps) {
     [data, debouncedFilter]
   );
 
+  const emptyMessage = debouncedFilter ? 'No subjects match your filter' : 'No active subscriptions found';
+
   if (!isLoading && !isMonitoringAvailable) {
     return (
       <Alert icon={<IconInfoCircle size={16} />} title="Subject discovery unavailable" color="gray">
@@ -54,11 +56,7 @@ export function SubjectBrowser({ environmentId }: SubjectBrowserProps) {
       />
 
       {!isLoading && filtered.length === 0 ? (
-        debouncedFilter ? (
-          <EmptyState message="No subjects match your filter" />
-        ) : (
-          <EmptyState message="No active subscriptions found" />
-        )
+        <EmptyState message={emptyMessage} />
       ) : (
         <div style={{ maxHeight: 254, overflowY: 'auto' }}>
           <ResourceTable minWidth={350}>

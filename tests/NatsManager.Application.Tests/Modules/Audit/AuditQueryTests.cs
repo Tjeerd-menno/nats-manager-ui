@@ -22,17 +22,17 @@ public sealed class GetAuditEventsQueryTests
     public async Task Handle_ShouldReturnPagedResult()
     {
         var ev = AuditEvent.Create(
-            Guid.NewGuid(), "admin", ActionType.Create, ResourceType.Environment,
-            "env-1", "Production", null, Outcome.Success, null, AuditSource.UserInitiated);
+            Guid.NewGuid(), "admin", ActionType.Create,
+            new AuditTarget(ResourceType.Environment, "env-1", "Production", null), Outcome.Success, null, AuditSource.UserInitiated);
 
-        _repository.GetPagedAsync(1, 50, null, null, null, null, null, null, null, Arg.Any<CancellationToken>())
+        _repository.GetPagedAsync(new GetAuditEventsQuery { Page = 1, PageSize = 50 }, Arg.Any<CancellationToken>())
             .Returns((new List<AuditEvent> { ev } as IReadOnlyList<AuditEvent>, 1));
 
         var outputPort = new TestOutputPort<AuditEventsResult>();
         await _handler.ExecuteAsync(new GetAuditEventsQuery { Page = 1, PageSize = 50 }, outputPort, CancellationToken.None);
 
         outputPort.IsSuccess.ShouldBeTrue();
-        outputPort.Value!.Items.Count().ShouldBe(1);
+        outputPort.Value!.Items.Count.ShouldBe(1);
         outputPort.Value!.TotalCount.ShouldBe(1);
         outputPort.Value!.Page.ShouldBe(1);
         outputPort.Value!.PageSize.ShouldBe(50);
@@ -44,10 +44,10 @@ public sealed class GetAuditEventsQueryTests
         var actorId = Guid.NewGuid();
         var envId = Guid.NewGuid();
         var ev = AuditEvent.Create(
-            actorId, "admin", ActionType.Delete, ResourceType.Stream,
-            "stream-1", "Orders", envId, Outcome.Failure, "timeout", AuditSource.SystemGenerated);
+            actorId, "admin", ActionType.Delete,
+            new AuditTarget(ResourceType.Stream, "stream-1", "Orders", envId), Outcome.Failure, "timeout", AuditSource.SystemGenerated);
 
-        _repository.GetPagedAsync(1, 10, null, null, null, null, null, null, null, Arg.Any<CancellationToken>())
+        _repository.GetPagedAsync(new GetAuditEventsQuery { Page = 1, PageSize = 10 }, Arg.Any<CancellationToken>())
             .Returns((new List<AuditEvent> { ev } as IReadOnlyList<AuditEvent>, 1));
 
         var outputPort = new TestOutputPort<AuditEventsResult>();
@@ -74,9 +74,6 @@ public sealed class GetAuditEventsQueryTests
         var from = DateTimeOffset.UtcNow.AddDays(-1);
         var to = DateTimeOffset.UtcNow;
 
-        _repository.GetPagedAsync(2, 25, actorId, ActionType.Create, ResourceType.Stream, envId, from, to, AuditSource.UserInitiated, Arg.Any<CancellationToken>())
-            .Returns((Array.Empty<AuditEvent>() as IReadOnlyList<AuditEvent>, 0));
-
         var query = new GetAuditEventsQuery
         {
             Page = 2,
@@ -90,8 +87,12 @@ public sealed class GetAuditEventsQueryTests
             Source = AuditSource.UserInitiated
         };
 
+        _repository.GetPagedAsync(query, Arg.Any<CancellationToken>())
+            .Returns((Array.Empty<AuditEvent>() as IReadOnlyList<AuditEvent>, 0));
+
         var outputPort = new TestOutputPort<AuditEventsResult>();
         await _handler.ExecuteAsync(query, outputPort, CancellationToken.None);
+        await _repository.Received(1).GetPagedAsync(query, CancellationToken.None);
 
         outputPort.IsSuccess.ShouldBeTrue();
         outputPort.Value!.Items.ShouldBeEmpty();

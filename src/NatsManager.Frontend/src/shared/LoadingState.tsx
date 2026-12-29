@@ -30,7 +30,7 @@ function Fields({ count, lines = 2 }: { count: number; lines?: number }) {
   ));
 }
 
-function TablePlaceholder({ columns }: { columns: number }) {
+function TablePlaceholder({ columns }: { readonly columns: number }) {
   return (
     <Table>
       <Table.Thead>
@@ -45,7 +45,7 @@ function TablePlaceholder({ columns }: { columns: number }) {
   );
 }
 
-function Content({ view }: { view: View }) {
+function Content({ view }: { readonly view: View }) {
   if (view in lists) {
     const [, columns] = lists[view as keyof typeof lists];
     return (
@@ -114,20 +114,23 @@ function Content({ view }: { view: View }) {
         </>
       );
     case 'service':
-    case 'object':
+    case 'object': {
+      const count = view === 'service' ? 3 : 5;
       return (
         <>
-          <Card withBorder><SimpleGrid cols={view === 'service' ? 3 : 5}><Fields count={view === 'service' ? 3 : 5} /></SimpleGrid></Card>
+          <Card withBorder><SimpleGrid cols={count}><Fields count={count} /></SimpleGrid></Card>
           {view === 'service' && <><Title order={4}>Endpoints</Title><TablePlaceholder columns={3} /></>}
         </>
       );
+    }
     case 'environment':
     case 'bucket':
     case 'consumer':
-    case 'stream':
+    case 'stream': {
+      const detailColumns = { base: 1, sm: 2, md: view === 'environment' ? 2 : 4 };
       return (
         <>
-          <SimpleGrid cols={view === 'bucket' ? 4 : { base: 1, sm: 2, md: view === 'environment' ? 2 : 4 }}>
+          <SimpleGrid cols={view === 'bucket' ? 4 : detailColumns}>
             {Array.from({ length: 4 }, (_, index) => (
               <Card key={index} withBorder p={view === 'bucket' ? 'sm' : 'md'}><Fields count={1} /></Card>
             ))}
@@ -147,10 +150,11 @@ function Content({ view }: { view: View }) {
           {view === 'consumer' && <Card withBorder><Title order={4} mb="sm">State</Title><Skeleton height={22} /></Card>}
         </>
       );
+    }
   }
 }
 
-export function LoadingState({ view, message = 'Loading…', route = false }: { view: View; message?: string; route?: boolean }) {
+export function LoadingState({ view, message = 'Loading…', route = false }: { readonly view: View; readonly message?: string; readonly route?: boolean }) {
   const title = view in lists ? lists[view as keyof typeof lists][0] : headings[view];
   return (
     <Stack>

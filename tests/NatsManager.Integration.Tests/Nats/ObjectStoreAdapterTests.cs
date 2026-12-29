@@ -74,7 +74,7 @@ public sealed class ObjectStoreAdapterTests(NatsFixture fixture) : NatsIntegrati
 
         var objects = await adapter.ListObjectsAsync(EnvironmentId, bucketName, ct);
 
-        objects.Count().ShouldBe(2);
+        objects.Count.ShouldBe(2);
         objects.Select(o => o.Name).ShouldContain("file1.txt");
         objects.Select(o => o.Name).ShouldContain("file2.txt");
     }

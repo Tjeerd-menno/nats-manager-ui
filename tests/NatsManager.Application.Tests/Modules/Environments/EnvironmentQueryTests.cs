@@ -35,7 +35,7 @@ public sealed class GetEnvironmentsQueryTests
         await _handler.ExecuteAsync(query, outputPort, CancellationToken.None);
 
         outputPort.IsSuccess.ShouldBeTrue();
-        outputPort.Value!.Items.Count().ShouldBe(2);
+        outputPort.Value!.Items.Count.ShouldBe(2);
         outputPort.Value!.TotalCount.ShouldBe(2);
         outputPort.Value!.Page.ShouldBe(1);
         outputPort.Value!.PageSize.ShouldBe(25);

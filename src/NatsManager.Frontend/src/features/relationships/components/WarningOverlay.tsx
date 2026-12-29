@@ -6,18 +6,18 @@ interface WarningOverlayProps {
   status: ResourceHealthStatus;
 }
 
-export function WarningOverlay({ status }: WarningOverlayProps) {
+export function WarningOverlay({ status }: Readonly<WarningOverlayProps>) {
   if (status === 'Healthy' || status === 'Unknown') {
     return null;
   }
 
-  const color = status === 'Warning' ? 'yellow' : status === 'Stale' ? 'gray' : 'red';
+  const colors = { Warning: 'yellow', Stale: 'gray', Unavailable: 'red', Degraded: 'red' };
 
   return (
     <Tooltip label={`Resource status: ${status}`}>
       <Badge
         aria-label={`Resource status ${status}`}
-        color={color}
+        color={colors[status]}
         leftSection={<IconAlertTriangle size={10} />}
         size="xs"
         variant="filled"

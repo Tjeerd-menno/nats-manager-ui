@@ -17,32 +17,12 @@ public sealed class PermissionManifestOptions
 
     public string? ApplicationVersion { get; init; }
 
-    public static bool IsValid(PermissionManifestOptions options)
-    {
-        if (options.ExposureMode is not (PermissionManifestExposureMode.Public or PermissionManifestExposureMode.Restricted))
-        {
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(options.ApplicationId)
-            || string.IsNullOrWhiteSpace(options.ApplicationName))
-        {
-            return false;
-        }
-
-        if (options.ApplicationVersion is not null
-            && string.IsNullOrWhiteSpace(options.ApplicationVersion))
-        {
-            return false;
-        }
-
-        if (options.ExposureMode == PermissionManifestExposureMode.Restricted)
-        {
-            return IsSha256Hash(options.RestrictedAccessKeyHash);
-        }
-
-        return true;
-    }
+    public static bool IsValid(PermissionManifestOptions options) =>
+        options.ExposureMode is PermissionManifestExposureMode.Public or PermissionManifestExposureMode.Restricted
+        && !string.IsNullOrWhiteSpace(options.ApplicationId)
+        && !string.IsNullOrWhiteSpace(options.ApplicationName)
+        && (options.ApplicationVersion is null || !string.IsNullOrWhiteSpace(options.ApplicationVersion))
+        && (options.ExposureMode != PermissionManifestExposureMode.Restricted || IsSha256Hash(options.RestrictedAccessKeyHash));
 
     public static string HashAccessKey(string accessKey)
     {

@@ -32,7 +32,7 @@ public sealed class DeleteEnvironmentCommandHandler(
     IEnumerable<IEnvironmentScopedStore> environmentScopedStores,
     IAuditTrail auditTrail) : IUseCase<DeleteEnvironmentCommand, Unit>
 {
-    public async Task ExecuteAsync(DeleteEnvironmentCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(DeleteEnvironmentCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         var environment = await environmentRepository.GetByIdAsync(request.Id, cancellationToken);
         if (environment is null)

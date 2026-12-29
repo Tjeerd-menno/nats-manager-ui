@@ -9,7 +9,7 @@ interface EnvironmentSelectorProps {
   onSelect: (id: string | null) => void;
 }
 
-export function EnvironmentSelector({ selectedId, onSelect }: EnvironmentSelectorProps) {
+export function EnvironmentSelector({ selectedId, onSelect }: Readonly<EnvironmentSelectorProps>) {
   const environments = useEnvironmentChoices([selectedId]);
 
   const options = environments.map((env) => ({

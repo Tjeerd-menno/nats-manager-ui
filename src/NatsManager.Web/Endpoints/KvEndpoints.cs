@@ -40,18 +40,15 @@ public static class KvEndpoints
         return presenter.IsSuccess ? Results.Ok(new ListResponse<KvBucketInfo>(presenter.Value!)) : presenter.ToResult();
     }
 
-    private static async Task<IResult> GetBucketDetail(Guid envId, string bucket, IUseCase<GetKvBucketDetailQuery, KvBucketInfo> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new GetKvBucketDetailQuery(envId, bucket), cancellationToken);
-    }
+    private static Task<IResult> GetBucketDetail(Guid envId, string bucket, IUseCase<GetKvBucketDetailQuery, KvBucketInfo> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new GetKvBucketDetailQuery(envId, bucket), cancellationToken);
 
-    private static async Task<IResult> CreateBucket(
+    private static Task<IResult> CreateBucket(
         Guid envId,
         CreateKvBucketRequest request,
         IUseCase<CreateKvBucketCommand, Unit> useCase,
-        CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToCreatedResultAsync(new CreateKvBucketCommand
+        CancellationToken cancellationToken) =>
+        useCase.ExecuteToCreatedResultAsync(new CreateKvBucketCommand
         {
             EnvironmentId = envId,
             BucketName = request.BucketName,
@@ -60,14 +57,11 @@ public static class KvEndpoints
             MaxValueSize = request.MaxValueSize ?? -1,
             Ttl = request.Ttl.HasValue ? TimeSpan.FromSeconds(request.Ttl.Value) : null,
         }, _ => $"/api/environments/{envId}/kv/buckets/{request.BucketName}", cancellationToken);
-    }
 
-    private static async Task<IResult> DeleteBucket(
+    private static Task<IResult> DeleteBucket(
         Guid envId, string bucket,
-        IUseCase<DeleteKvBucketCommand, Unit> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToNoContentResultAsync(new DeleteKvBucketCommand { EnvironmentId = envId, BucketName = bucket }, cancellationToken);
-    }
+        IUseCase<DeleteKvBucketCommand, Unit> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToNoContentResultAsync(new DeleteKvBucketCommand { EnvironmentId = envId, BucketName = bucket }, cancellationToken);
 
     private static async Task<IResult> GetKeys(
         Guid envId, string bucket,
@@ -79,10 +73,8 @@ public static class KvEndpoints
         return presenter.IsSuccess ? Results.Ok(new ListResponse<KvEntry>(presenter.Value!)) : presenter.ToResult();
     }
 
-    private static async Task<IResult> GetKeyDetail(Guid envId, string bucket, string key, IUseCase<GetKvKeyDetailQuery, KvEntry> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToResultAsync(new GetKvKeyDetailQuery(envId, bucket, key), cancellationToken);
-    }
+    private static Task<IResult> GetKeyDetail(Guid envId, string bucket, string key, IUseCase<GetKvKeyDetailQuery, KvEntry> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToResultAsync(new GetKvKeyDetailQuery(envId, bucket, key), cancellationToken);
 
     private static async Task<IResult> GetKeyHistory(Guid envId, string bucket, string key, IUseCase<GetKvKeyHistoryQuery, IReadOnlyList<KvKeyHistoryEntry>> useCase, CancellationToken cancellationToken)
     {
@@ -108,16 +100,13 @@ public static class KvEndpoints
             Value = request.Value,
             ExpectedRevision = request.ExpectedRevision,
         }, presenter, cancellationToken);
-        if (presenter.IsSuccess) return Results.Ok(new { revision = presenter.Value });
-        return presenter.ToResult();
+        return presenter.IsSuccess ? Results.Ok(new { revision = presenter.Value }) : presenter.ToResult();
     }
 
-    private static async Task<IResult> DeleteKey(
+    private static Task<IResult> DeleteKey(
         Guid envId, string bucket, string key,
-        IUseCase<DeleteKvKeyCommand, Unit> useCase, CancellationToken cancellationToken)
-    {
-        return await useCase.ExecuteToNoContentResultAsync(new DeleteKvKeyCommand { EnvironmentId = envId, BucketName = bucket, Key = key }, cancellationToken);
-    }
+        IUseCase<DeleteKvKeyCommand, Unit> useCase, CancellationToken cancellationToken) =>
+        useCase.ExecuteToNoContentResultAsync(new DeleteKvKeyCommand { EnvironmentId = envId, BucketName = bucket, Key = key }, cancellationToken);
 }
 
 public sealed record CreateKvBucketRequest(string BucketName, int? History, long? MaxBytes, int? MaxValueSize, long? Ttl);

@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using NatsManager.Application.Modules.Audit.Ports;
+using NatsManager.Application.Modules.Audit.Queries;
 using NatsManager.Domain.Modules.Audit;
-using NatsManager.Domain.Modules.Common;
 
 namespace NatsManager.Infrastructure.Persistence;
 
@@ -14,64 +14,56 @@ public sealed class AuditEventRepository(AppDbContext context) : IAuditEventRepo
     }
 
     public async Task<(IReadOnlyList<AuditEvent> Items, int TotalCount)> GetPagedAsync(
-        int page,
-        int pageSize,
-        Guid? actorId = null,
-        ActionType? actionType = null,
-        ResourceType? resourceType = null,
-        Guid? environmentId = null,
-        DateTimeOffset? fromDate = null,
-        DateTimeOffset? toDate = null,
-        AuditSource? source = null,
+        GetAuditEventsQuery request,
         CancellationToken cancellationToken = default)
     {
         var query = context.AuditEvents.AsNoTracking().AsQueryable();
 
-        if (actorId.HasValue)
+        if (request.ActorId.HasValue)
         {
-            query = query.Where(e => e.ActorId == actorId.Value);
+            query = query.Where(e => e.ActorId == request.ActorId.Value);
         }
 
-        if (actionType.HasValue)
+        if (request.ActionType.HasValue)
         {
-            query = query.Where(e => e.ActionType == actionType.Value);
+            query = query.Where(e => e.ActionType == request.ActionType.Value);
         }
 
-        if (resourceType.HasValue)
+        if (request.ResourceType.HasValue)
         {
-            query = query.Where(e => e.ResourceType == resourceType.Value);
+            query = query.Where(e => e.ResourceType == request.ResourceType.Value);
         }
 
-        if (environmentId.HasValue)
+        if (request.EnvironmentId.HasValue)
         {
-            query = query.Where(e => e.EnvironmentId == environmentId.Value);
+            query = query.Where(e => e.EnvironmentId == request.EnvironmentId.Value);
         }
 
-        if (source.HasValue)
+        if (request.Source.HasValue)
         {
-            query = query.Where(e => e.Source == source.Value);
+            query = query.Where(e => e.Source == request.Source.Value);
         }
 
         if (context.Database.IsSqlite())
         {
-            return await GetPagedForSqliteAsync(query, page, pageSize, fromDate, toDate, cancellationToken);
+            return await GetPagedForSqliteAsync(query, request.Page, request.PageSize, request.FromDate, request.ToDate, cancellationToken);
         }
 
-        if (fromDate.HasValue)
+        if (request.FromDate.HasValue)
         {
-            query = query.Where(e => e.Timestamp >= fromDate.Value);
+            query = query.Where(e => e.Timestamp >= request.FromDate.Value);
         }
 
-        if (toDate.HasValue)
+        if (request.ToDate.HasValue)
         {
-            query = query.Where(e => e.Timestamp <= toDate.Value);
+            query = query.Where(e => e.Timestamp <= request.ToDate.Value);
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
         var items = await query
             .OrderByDescending(e => e.Timestamp)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
+            .Skip((request.Page - 1) * request.PageSize)
+            .Take(request.PageSize)
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);

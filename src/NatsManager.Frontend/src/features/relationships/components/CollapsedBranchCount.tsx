@@ -14,7 +14,7 @@ export function CollapsedBranchCount({
   maxNodes,
   maxEdges,
   onIncreaseLimits,
-}: CollapsedBranchCountProps) {
+}: Readonly<CollapsedBranchCountProps>) {
   const collapsedTotal = omittedCounts.collapsedNodes + omittedCounts.collapsedEdges;
   if (collapsedTotal === 0) {
     return null;

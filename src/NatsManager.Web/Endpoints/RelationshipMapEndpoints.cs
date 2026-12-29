@@ -8,6 +8,8 @@ namespace NatsManager.Web.Endpoints;
 
 public static partial class RelationshipMapEndpoints
 {
+    private const string LogCategory = "NatsManager.Web.Endpoints.RelationshipMapEndpoints.RelationshipMapEndpointLogCategory";
+
     public static IEndpointRouteBuilder MapRelationshipMapEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/environments")
@@ -27,10 +29,11 @@ public static partial class RelationshipMapEndpoints
     private static async Task<IResult> GetRelationshipMap(
         [AsParameters] RelationshipMapRequest request,
         HttpContext httpContext,
-        ILogger<RelationshipMapEndpointLogCategory> logger,
+        ILoggerFactory loggerFactory,
         GetRelationshipMapQueryHandler handler,
         CancellationToken ct = default)
     {
+        var logger = loggerFactory.CreateLogger(LogCategory);
         var focalType = request.ResourceType ?? request.Type;
         var focalId = request.ResourceId ?? request.Id;
         if (string.IsNullOrWhiteSpace(focalType))
@@ -194,10 +197,11 @@ public static partial class RelationshipMapEndpoints
         Guid environmentId,
         string nodeId,
         HttpContext httpContext,
-        ILogger<RelationshipMapEndpointLogCategory> logger,
+        ILoggerFactory loggerFactory,
         GetRelationshipNodeQueryHandler handler = default!,
         CancellationToken ct = default)
     {
+        var logger = loggerFactory.CreateLogger(LogCategory);
         var result = await handler.HandleAsync(new GetRelationshipNodeQuery(environmentId, nodeId), ct);
         if (result.IsInvalid)
         {
@@ -232,8 +236,6 @@ public static partial class RelationshipMapEndpoints
 
     private static string GetNodeRejectionReason(RelationshipNodeResult result) =>
         result.RejectionReason?.ToString() ?? "Unknown";
-
-    private sealed class RelationshipMapEndpointLogCategory;
 }
 
 public sealed record RelationshipMapRequest

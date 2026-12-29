@@ -13,7 +13,7 @@ public sealed record GetStreamMessagesQuery(
 public sealed class GetStreamMessagesQueryHandler(
     IJetStreamAdapter adapter) : IUseCase<GetStreamMessagesQuery, IReadOnlyList<StreamMessage>>
 {
-    public async Task ExecuteAsync(GetStreamMessagesQuery request, IOutputPort<IReadOnlyList<StreamMessage>> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(GetStreamMessagesQuery request, IOutputPort<IReadOnlyList<StreamMessage>> outputPort, CancellationToken cancellationToken = default)
     {
         var result = await adapter.GetStreamMessagesAsync(
             request.EnvironmentId,

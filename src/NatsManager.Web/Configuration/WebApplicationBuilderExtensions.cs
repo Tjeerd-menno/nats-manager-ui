@@ -63,7 +63,7 @@ public static class WebApplicationBuilderExtensions
     private static IServiceCollection AddApplicationLayer(this IServiceCollection services)
     {
         // Use cases + FluentValidation
-        var applicationAssembly = typeof(PaginatedQuery<object>).Assembly;
+        var applicationAssembly = typeof(PaginatedQuery).Assembly;
         services.AddUseCases(applicationAssembly);
         services.AddValidatorsFromAssembly(applicationAssembly);
         return services;
@@ -232,132 +232,22 @@ public static class WebApplicationBuilderExtensions
 
         var oidcOptions = configuration.GetSection(OidcOptions.SectionName).Get<OidcOptions>() ?? new OidcOptions();
 
-        var authenticationBuilder = services.AddAuthentication(options =>
-        {
-            options.DefaultAuthenticateScheme = NatsManagerAuthenticationSchemes.Composite;
-            options.DefaultChallengeScheme = SessionAuthHandler.SchemeName;
-        });
-        authenticationBuilder.AddPolicyScheme(
-            NatsManagerAuthenticationSchemes.Composite,
-            "NATS Manager session or OpenID Connect cookie",
-            options =>
-            {
-                options.ForwardDefaultSelector = context =>
-                {
-                    if (!string.IsNullOrWhiteSpace(context.Session.GetString("UserId")))
-                    {
-                        return SessionAuthHandler.SchemeName;
-                    }
-
-                    return NatsManagerAuthenticationSchemes.OidcCookie;
-                };
-            });
-        authenticationBuilder.AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, SessionAuthHandler>(SessionAuthHandler.SchemeName, null);
-        authenticationBuilder.AddCookie(NatsManagerAuthenticationSchemes.OidcCookie, options =>
-        {
-            options.Cookie.Name = NatsManagerAuthenticationSchemes.OidcCookieName;
-            options.Cookie.HttpOnly = true;
-            options.Cookie.IsEssential = true;
-            options.Cookie.SameSite = crossOriginEnabled ? SameSiteMode.None : SameSiteMode.Lax;
-            options.Cookie.SecurePolicy = crossOriginEnabled
-                ? CookieSecurePolicy.Always
-                : CookieSecurePolicy.SameAsRequest;
-            options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
-            options.SlidingExpiration = true;
-        });
-
-        if (oidcOptions.Enabled)
-        {
-            authenticationBuilder.AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme, options =>
-            {
-                options.SignInScheme = NatsManagerAuthenticationSchemes.OidcCookie;
-                options.Authority = oidcOptions.Authority;
-                options.ClientId = oidcOptions.ClientId;
-                if (!string.IsNullOrWhiteSpace(oidcOptions.ClientSecret))
-                {
-                    options.ClientSecret = oidcOptions.ClientSecret;
-                }
-
-                options.ResponseType = OpenIdConnectResponseType.Code;
-                options.UsePkce = true;
-                options.SaveTokens = true;
-                options.GetClaimsFromUserInfoEndpoint = true;
-                options.RequireHttpsMetadata = oidcOptions.RequireHttpsMetadata;
-                options.CallbackPath = oidcOptions.CallbackPath;
-                options.SignedOutCallbackPath = oidcOptions.SignedOutCallbackPath;
-                options.MapInboundClaims = false;
-                options.TokenValidationParameters = new TokenValidationParameters
-                {
-                    NameClaimType = ClaimTypes.Name,
-                    RoleClaimType = ClaimTypes.Role
-                };
-
-                options.Scope.Clear();
-                foreach (var scope in oidcOptions.Scopes)
-                {
-                    options.Scope.Add(scope);
-                }
-
-                options.ClaimActions.MapUniqueJsonKey("preferred_username", "preferred_username");
-                options.ClaimActions.MapUniqueJsonKey("email", "email");
-                options.ClaimActions.MapJsonKey("role", "role");
-                options.ClaimActions.MapJsonKey("roles", "roles");
-
-                options.Events.OnRedirectToIdentityProvider = context =>
-                {
-                    if (!string.IsNullOrWhiteSpace(oidcOptions.PublicOrigin))
-                    {
-                        context.ProtocolMessage.RedirectUri =
-                            $"{oidcOptions.PublicOrigin.TrimEnd('/')}{oidcOptions.CallbackPath}";
-                    }
-
-                    return Task.CompletedTask;
-                };
-                options.Events.OnRedirectToIdentityProviderForSignOut = context =>
-                {
-                    if (!string.IsNullOrWhiteSpace(oidcOptions.PublicOrigin))
-                    {
-                        context.ProtocolMessage.PostLogoutRedirectUri =
-                            $"{oidcOptions.PublicOrigin.TrimEnd('/')}{oidcOptions.SignedOutCallbackPath}";
-                    }
-                    else if (!string.IsNullOrWhiteSpace(oidcOptions.PostLogoutRedirectUri))
-                    {
-                        context.ProtocolMessage.PostLogoutRedirectUri = oidcOptions.PostLogoutRedirectUri;
-                    }
-
-                    return Task.CompletedTask;
-                };
-                options.Events.OnTicketReceived = context =>
-                {
-                    if (context.Principal is not null)
-                    {
-                        OidcClaimsAugmentor.Apply(context.Principal, oidcOptions);
-                    }
-
-                    return Task.CompletedTask;
-                };
-            });
-        }
-        services.AddAuthorization(options =>
-        {
-            options.AddPolicy(AuthorizationPolicyNames.AdminOnly, policy =>
+        services.AddSessionAuthentication(crossOriginEnabled, oidcOptions);
+        services.AddAuthorizationBuilder()
+            .AddPolicy(AuthorizationPolicyNames.AdminOnly, policy =>
                 policy.RequireAuthenticatedUser()
-                    .RequireRole(Role.PredefinedNames.Administrator));
-
-            options.AddPolicy(AuthorizationPolicyNames.AuditRead, policy =>
+                    .RequireRole(Role.PredefinedNames.Administrator))
+            .AddPolicy(AuthorizationPolicyNames.AuditRead, policy =>
                 policy.RequireAuthenticatedUser()
-                    .RequireRole(Role.PredefinedNames.Administrator, Role.PredefinedNames.Auditor));
-
-            options.AddPolicy(AuthorizationPolicyNames.OperatorAccess, policy =>
+                    .RequireRole(Role.PredefinedNames.Administrator, Role.PredefinedNames.Auditor))
+            .AddPolicy(AuthorizationPolicyNames.OperatorAccess, policy =>
                 policy.RequireAuthenticatedUser()
                     .AddRequirements(new EnvironmentScopedRoleRequirement(
                         Role.PredefinedNames.Administrator,
-                        Role.PredefinedNames.Operator)));
-
-            options.AddPolicy(AuthorizationPolicyNames.EnvironmentReadAccess, policy =>
+                        Role.PredefinedNames.Operator)))
+            .AddPolicy(AuthorizationPolicyNames.EnvironmentReadAccess, policy =>
                 policy.RequireAuthenticatedUser()
                     .AddRequirements(new EnvironmentScopedRoleRequirement(EnvironmentAccess.ReadRoles)));
-        });
 
         // CORS — opt-in. With no allowed origins configured the middleware is a no-op
         // for cross-origin requests (deny-by-default).
@@ -383,8 +273,117 @@ public static class WebApplicationBuilderExtensions
         return services;
     }
 
-    private static IServiceCollection AddRateLimiterPolicies(this IServiceCollection services)
+    private static void AddSessionAuthentication(this IServiceCollection services, bool crossOriginEnabled, OidcOptions oidcOptions)
     {
+        var authenticationBuilder = services.AddAuthentication(options =>
+        {
+            options.DefaultAuthenticateScheme = NatsManagerAuthenticationSchemes.Composite;
+            options.DefaultChallengeScheme = SessionAuthHandler.SchemeName;
+        });
+        authenticationBuilder.AddPolicyScheme(
+            NatsManagerAuthenticationSchemes.Composite,
+            "NATS Manager session or OpenID Connect cookie",
+            options =>
+            {
+                options.ForwardDefaultSelector = context =>
+                {
+                    return !string.IsNullOrWhiteSpace(context.Session.GetString("UserId"))
+                        ? SessionAuthHandler.SchemeName
+                        : NatsManagerAuthenticationSchemes.OidcCookie;
+                };
+            });
+        authenticationBuilder.AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, SessionAuthHandler>(SessionAuthHandler.SchemeName, null);
+        authenticationBuilder.AddCookie(NatsManagerAuthenticationSchemes.OidcCookie, options =>
+        {
+            options.Cookie.Name = NatsManagerAuthenticationSchemes.OidcCookieName;
+            options.Cookie.HttpOnly = true;
+            options.Cookie.IsEssential = true;
+            options.Cookie.SameSite = crossOriginEnabled ? SameSiteMode.None : SameSiteMode.Lax;
+            options.Cookie.SecurePolicy = crossOriginEnabled
+                ? CookieSecurePolicy.Always
+                : CookieSecurePolicy.SameAsRequest;
+            options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
+            options.SlidingExpiration = true;
+        });
+
+        if (oidcOptions.Enabled)
+        {
+            authenticationBuilder.AddOpenIdConnect(OpenIdConnectDefaults.AuthenticationScheme,
+                options => ConfigureOpenIdConnect(options, oidcOptions));
+        }
+    }
+
+    private static void ConfigureOpenIdConnect(OpenIdConnectOptions options, OidcOptions oidcOptions)
+    {
+        options.SignInScheme = NatsManagerAuthenticationSchemes.OidcCookie;
+        options.Authority = oidcOptions.Authority;
+        options.ClientId = oidcOptions.ClientId;
+        if (!string.IsNullOrWhiteSpace(oidcOptions.ClientSecret))
+        {
+            options.ClientSecret = oidcOptions.ClientSecret;
+        }
+
+        options.ResponseType = OpenIdConnectResponseType.Code;
+        options.UsePkce = true;
+        options.SaveTokens = true;
+        options.GetClaimsFromUserInfoEndpoint = true;
+        options.RequireHttpsMetadata = oidcOptions.RequireHttpsMetadata;
+        options.CallbackPath = oidcOptions.CallbackPath;
+        options.SignedOutCallbackPath = oidcOptions.SignedOutCallbackPath;
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            NameClaimType = ClaimTypes.Name,
+            RoleClaimType = ClaimTypes.Role
+        };
+
+        options.Scope.Clear();
+        foreach (var scope in oidcOptions.Scopes)
+        {
+            options.Scope.Add(scope);
+        }
+
+        options.ClaimActions.MapUniqueJsonKey("preferred_username", "preferred_username");
+        options.ClaimActions.MapUniqueJsonKey("email", "email");
+        options.ClaimActions.MapJsonKey("role", "role");
+        options.ClaimActions.MapJsonKey("roles", "roles");
+
+        options.Events.OnRedirectToIdentityProvider = context =>
+        {
+            if (!string.IsNullOrWhiteSpace(oidcOptions.PublicOrigin))
+            {
+                context.ProtocolMessage.RedirectUri =
+                    $"{oidcOptions.PublicOrigin.TrimEnd('/')}{oidcOptions.CallbackPath}";
+            }
+
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToIdentityProviderForSignOut = context =>
+        {
+            if (!string.IsNullOrWhiteSpace(oidcOptions.PublicOrigin))
+            {
+                context.ProtocolMessage.PostLogoutRedirectUri =
+                    $"{oidcOptions.PublicOrigin.TrimEnd('/')}{oidcOptions.SignedOutCallbackPath}";
+            }
+            else if (!string.IsNullOrWhiteSpace(oidcOptions.PostLogoutRedirectUri))
+            {
+                context.ProtocolMessage.PostLogoutRedirectUri = oidcOptions.PostLogoutRedirectUri;
+            }
+
+            return Task.CompletedTask;
+        };
+        options.Events.OnTicketReceived = context =>
+        {
+            if (context.Principal is not null)
+            {
+                OidcClaimsAugmentor.Apply(context.Principal, oidcOptions);
+            }
+
+            return Task.CompletedTask;
+        };
+    }
+
+    private static void AddRateLimiterPolicies(this IServiceCollection services) =>
         // Rate limiting — protects authentication and other sensitive endpoints from
         // brute-force and abusive traffic. Keyed by authenticated user when available,
         // otherwise by remote IP.
@@ -430,10 +429,7 @@ public static class WebApplicationBuilderExtensions
             });
         });
 
-        return services;
-    }
-
-    private static IServiceCollection AddWebHosting(this IServiceCollection services, ConfigurationManager configuration)
+    private static void AddWebHosting(this IServiceCollection services, ConfigurationManager configuration)
     {
         services.AddOptions<ObjectStoreUploadOptions>()
             .Bind(configuration.GetSection(ObjectStoreUploadOptions.SectionName))
@@ -451,7 +447,5 @@ public static class WebApplicationBuilderExtensions
         services.AddHostedService<EnvironmentHealthPoller>();
         services.AddHostedService<MonitoringPoller>();
         services.AddHostedService<ClusterObservationPoller>();
-
-        return services;
     }
 }

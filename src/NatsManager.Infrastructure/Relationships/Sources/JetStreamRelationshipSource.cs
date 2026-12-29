@@ -11,6 +11,8 @@ namespace NatsManager.Infrastructure.Relationships.Sources;
 /// </summary>
 public sealed class JetStreamRelationshipSource(IJetStreamAdapter jetStreamAdapter) : IRelationshipSource
 {
+    private const string StreamKey = "stream";
+
     public RelationshipSourceModule SourceModule => RelationshipSourceModule.JetStream;
 
     public async Task<IReadOnlyList<RelationshipEdge>> GetEdgesForAsync(
@@ -24,17 +26,17 @@ public sealed class JetStreamRelationshipSource(IJetStreamAdapter jetStreamAdapt
         {
             // Stream → consumers
             var consumers = await jetStreamAdapter.ListConsumersAsync(focal.EnvironmentId, focal.ResourceId, ct);
-            foreach (var consumer in consumers)
+            foreach (var consumerName in consumers.Select(consumer => consumer.Name))
             {
                 var streamNodeId = ResourceNode.BuildNodeId(focal.EnvironmentId, ResourceType.Stream, focal.ResourceId);
-                var consumerNodeId = ResourceNode.BuildNodeId(focal.EnvironmentId, ResourceType.Consumer, $"{focal.ResourceId}/{consumer.Name}");
+                var consumerNodeId = ResourceNode.BuildNodeId(focal.EnvironmentId, ResourceType.Consumer, $"{focal.ResourceId}/{consumerName}");
                 var evidence = new RelationshipEvidence(
                     SourceModule: RelationshipSourceModule.JetStream,
                     EvidenceType: "ConsumerParent",
                     ObservedAt: DateTimeOffset.UtcNow,
                     Freshness: RelationshipFreshness.Live,
-                    Summary: $"Consumer {consumer.Name} belongs to stream {focal.ResourceId}",
-                    SafeFields: new Dictionary<string, string> { ["stream"] = focal.ResourceId, ["consumer"] = consumer.Name });
+                    Summary: $"Consumer {consumerName} belongs to stream {focal.ResourceId}",
+                    SafeFields: new Dictionary<string, string> { [StreamKey] = focal.ResourceId, ["consumer"] = consumerName });
 
                 edges.Add(RelationshipEdge.ObservedHealthy(
                     focal.EnvironmentId, streamNodeId, consumerNodeId,
@@ -55,7 +57,7 @@ public sealed class JetStreamRelationshipSource(IJetStreamAdapter jetStreamAdapt
                         ObservedAt: DateTimeOffset.UtcNow,
                         Freshness: RelationshipFreshness.Live,
                         Summary: $"Stream {focal.ResourceId} captures subject {subject}",
-                        SafeFields: new Dictionary<string, string> { ["stream"] = focal.ResourceId, ["subject"] = subject });
+                        SafeFields: new Dictionary<string, string> { [StreamKey] = focal.ResourceId, ["subject"] = subject });
 
                     edges.Add(RelationshipEdge.ObservedHealthy(
                         focal.EnvironmentId, streamNodeId, subjectNodeId,
@@ -78,7 +80,7 @@ public sealed class JetStreamRelationshipSource(IJetStreamAdapter jetStreamAdapt
                     ObservedAt: DateTimeOffset.UtcNow,
                     Freshness: RelationshipFreshness.Live,
                     Summary: $"Consumer {parts[1]} is backed by stream {streamName}",
-                    SafeFields: new Dictionary<string, string> { ["stream"] = streamName, ["consumer"] = parts[1] });
+                    SafeFields: new Dictionary<string, string> { [StreamKey] = streamName, ["consumer"] = parts[1] });
 
                 edges.Add(RelationshipEdge.ObservedHealthy(
                     focal.EnvironmentId, consumerNodeId, streamNodeId,
@@ -101,46 +103,39 @@ public sealed class JetStreamRelationshipSource(IJetStreamAdapter jetStreamAdapt
             var parts = nodeId.Split(':', 3);
             if (parts.Length != 3) continue;
 
-            if (parts[1] == "stream")
+            ResourceType type;
+            string displayName;
+            if (parts[1] == StreamKey)
             {
                 // The ordinary stream listing excludes KV and Object Store backing streams.
                 var stream = await jetStreamAdapter.GetStreamAsync(environmentId, parts[2], ct);
                 if (stream is null) continue;
-
-                nodes.Add(new ResourceNode(
-                    NodeId: nodeId,
-                    EnvironmentId: environmentId,
-                    ResourceType: ResourceType.Stream,
-                    ResourceId: parts[2],
-                    DisplayName: stream.Name,
-                    Status: ResourceHealthStatus.Healthy,
-                    Freshness: RelationshipFreshness.Live,
-                    IsFocal: false,
-                    DetailRoute: null,
-                    Metadata: new Dictionary<string, string>()));
+                type = ResourceType.Stream;
+                displayName = stream.Name;
             }
-            else if (parts[1] == "consumer")
+            else if (parts[1] == "consumer" && parts[2].Split('/', 2) is [var streamName, var consumerName])
             {
-                var consumerParts = parts[2].Split('/', 2);
-                if (consumerParts.Length == 2)
-                {
-                    var consumer = await jetStreamAdapter.GetConsumerAsync(environmentId, consumerParts[0], consumerParts[1], ct);
-                    if (consumer != null)
-                    {
-                        nodes.Add(new ResourceNode(
-                            NodeId: nodeId,
-                            EnvironmentId: environmentId,
-                            ResourceType: ResourceType.Consumer,
-                            ResourceId: parts[2],
-                            DisplayName: consumer.Name,
-                            Status: ResourceHealthStatus.Healthy,
-                            Freshness: RelationshipFreshness.Live,
-                            IsFocal: false,
-                            DetailRoute: null,
-                            Metadata: new Dictionary<string, string>()));
-                    }
-                }
+                var consumer = await jetStreamAdapter.GetConsumerAsync(environmentId, streamName, consumerName, ct);
+                if (consumer is null) continue;
+                type = ResourceType.Consumer;
+                displayName = consumer.Name;
             }
+            else
+            {
+                continue;
+            }
+
+            nodes.Add(new ResourceNode(
+                NodeId: nodeId,
+                EnvironmentId: environmentId,
+                ResourceType: type,
+                ResourceId: parts[2],
+                DisplayName: displayName,
+                Status: ResourceHealthStatus.Healthy,
+                Freshness: RelationshipFreshness.Live,
+                IsFocal: false,
+                DetailRoute: null,
+                Metadata: new Dictionary<string, string>()));
         }
 
         return nodes;

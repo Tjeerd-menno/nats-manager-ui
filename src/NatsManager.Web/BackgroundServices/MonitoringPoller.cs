@@ -72,21 +72,15 @@ public sealed partial class MonitoringPoller(
 
         var configuredIds = monitorableEnvironments.Select(e => e.Id).ToHashSet();
         var environmentIds = environments.Select(e => e.Id).ToHashSet();
-        foreach (var trackedId in _nextPollTimes.Keys)
+        foreach (var trackedId in _nextPollTimes.Keys.Where(id => !configuredIds.Contains(id)))
         {
-            if (!configuredIds.Contains(trackedId))
-            {
-                _nextPollTimes.TryRemove(trackedId, out _);
-                _lastSnapshots.TryRemove(trackedId, out _);
-            }
+            _nextPollTimes.TryRemove(trackedId, out _);
+            _lastSnapshots.TryRemove(trackedId, out _);
         }
 
-        foreach (var trackedId in _missingMonitoringUrlLogged.Keys)
+        foreach (var trackedId in _missingMonitoringUrlLogged.Keys.Where(id => !environmentIds.Contains(id)))
         {
-            if (!environmentIds.Contains(trackedId))
-            {
-                _missingMonitoringUrlLogged.TryRemove(trackedId, out _);
-            }
+            _missingMonitoringUrlLogged.TryRemove(trackedId, out _);
         }
 
         var now = DateTimeOffset.UtcNow;

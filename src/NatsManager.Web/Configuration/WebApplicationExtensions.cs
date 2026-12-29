@@ -65,57 +65,62 @@ public static class WebApplicationExtensions
         return app;
     }
 
-    private static void UseApiAntiforgeryTokens(this WebApplication app, bool crossOriginEnabled)
-    {
+    private static void UseApiAntiforgeryTokens(this WebApplication app, bool crossOriginEnabled) =>
         app.Use(async (context, next) =>
         {
-            if (context.Request.Path.StartsWithSegments("/api"))
+            var request = context.Request;
+            if (!request.Path.StartsWithSegments("/api"))
             {
-                var antiforgery = context.RequestServices.GetRequiredService<IAntiforgery>();
+                await next(context);
+                return;
+            }
 
-                if (!HttpMethods.IsGet(context.Request.Method)
-                    && !HttpMethods.IsHead(context.Request.Method)
-                    && !HttpMethods.IsOptions(context.Request.Method)
-                    && !HttpMethods.IsTrace(context.Request.Method)
-                    && !context.Request.Path.Equals("/api/auth/login", StringComparison.OrdinalIgnoreCase))
+            var antiforgery = context.RequestServices.GetRequiredService<IAntiforgery>();
+            if (HttpMethods.IsGet(request.Method))
+            {
+                IssueAntiforgeryCookie(context, antiforgery, crossOriginEnabled);
+            }
+            else if (!HttpMethods.IsHead(request.Method)
+                && !HttpMethods.IsOptions(request.Method)
+                && !HttpMethods.IsTrace(request.Method)
+                && !request.Path.Equals("/api/auth/login", StringComparison.OrdinalIgnoreCase))
+            {
+                try
                 {
-                    try
-                    {
-                        await antiforgery.ValidateRequestAsync(context);
-                    }
-                    catch (AntiforgeryValidationException)
-                    {
-                        await Results.Problem(
-                            title: "Invalid antiforgery token",
-                            detail: "Unsafe API requests require a valid X-XSRF-TOKEN header.",
-                            statusCode: StatusCodes.Status400BadRequest)
-                            .ExecuteAsync(context);
-                        return;
-                    }
+                    await antiforgery.ValidateRequestAsync(context);
                 }
-                else if (HttpMethods.IsGet(context.Request.Method))
+                catch (AntiforgeryValidationException)
                 {
-                    var tokens = antiforgery.GetAndStoreTokens(context);
-
-                    if (!string.IsNullOrEmpty(tokens.RequestToken))
-                    {
-                        // Double-submit antiforgery cookie: it is intentionally readable by the SPA
-                        // (HttpOnly = false) so the client can echo the value back in the X-XSRF-TOKEN
-                        // header. It carries no secret/session material. Secure is enabled whenever the
-                        // request is HTTPS (or cross-origin), while still allowing plain-HTTP local dev.
-                        context.Response.Cookies.Append("XSRF-TOKEN", tokens.RequestToken, new CookieOptions
-                        {
-                            HttpOnly = false,
-                            IsEssential = true,
-                            SameSite = crossOriginEnabled ? SameSiteMode.None : SameSiteMode.Strict,
-                            Secure = crossOriginEnabled || context.Request.IsHttps
-                        });
-                    }
+                    await Results.Problem(
+                        title: "Invalid antiforgery token",
+                        detail: "Unsafe API requests require a valid X-XSRF-TOKEN header.",
+                        statusCode: StatusCodes.Status400BadRequest)
+                        .ExecuteAsync(context);
+                    return;
                 }
             }
 
             await next(context);
         });
+
+    private static void IssueAntiforgeryCookie(HttpContext context, IAntiforgery antiforgery, bool crossOriginEnabled)
+    {
+        var tokens = antiforgery.GetAndStoreTokens(context);
+
+        if (!string.IsNullOrEmpty(tokens.RequestToken))
+        {
+            // Double-submit antiforgery cookie: it is intentionally readable by the SPA
+            // (HttpOnly = false) so the client can echo the value back in the X-XSRF-TOKEN
+            // header. It carries no secret/session material. Secure is enabled whenever the
+            // request is HTTPS (or cross-origin), while still allowing plain-HTTP local dev.
+            context.Response.Cookies.Append("XSRF-TOKEN", tokens.RequestToken, new CookieOptions
+            {
+                HttpOnly = false,
+                IsEssential = true,
+                SameSite = crossOriginEnabled ? SameSiteMode.None : SameSiteMode.Strict,
+                Secure = crossOriginEnabled || context.Request.IsHttps
+            });
+        }
     }
 
     /// <summary>Maps SignalR hubs and all module API endpoints.</summary>

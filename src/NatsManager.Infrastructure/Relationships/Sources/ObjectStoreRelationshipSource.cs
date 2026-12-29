@@ -37,16 +37,16 @@ public sealed class ObjectStoreRelationshipSource(IObjectStoreAdapter objectStor
 
             // Bucket → objects (sampled)
             var objects = await objectStoreAdapter.ListObjectsAsync(focal.EnvironmentId, focal.ResourceId, ct);
-            foreach (var obj in objects.Take(20))
+            foreach (var objectName in objects.Take(20).Select(obj => obj.Name))
             {
-                var objectNodeId = ResourceNode.BuildNodeId(focal.EnvironmentId, ResourceType.ObjectStoreObject, $"{focal.ResourceId}/{obj.Name}");
+                var objectNodeId = ResourceNode.BuildNodeId(focal.EnvironmentId, ResourceType.ObjectStoreObject, $"{focal.ResourceId}/{objectName}");
                 var objEvidence = new RelationshipEvidence(
                     SourceModule: RelationshipSourceModule.ObjectStore,
                     EvidenceType: "ObjectInBucket",
                     ObservedAt: DateTimeOffset.UtcNow,
                     Freshness: RelationshipFreshness.Live,
-                    Summary: $"Object {obj.Name} exists in bucket {focal.ResourceId}",
-                    SafeFields: new Dictionary<string, string> { ["bucket"] = focal.ResourceId, ["object"] = obj.Name });
+                    Summary: $"Object {objectName} exists in bucket {focal.ResourceId}",
+                    SafeFields: new Dictionary<string, string> { ["bucket"] = focal.ResourceId, ["object"] = objectName });
 
                 edges.Add(RelationshipEdge.ObservedHealthy(
                     focal.EnvironmentId, bucketNodeId, objectNodeId,
@@ -89,43 +89,49 @@ public sealed class ObjectStoreRelationshipSource(IObjectStoreAdapter objectStor
                 if (objectParts.Length != 2 || !bucketMap.ContainsKey(objectParts[0]))
                     continue;
 
-                ObjectInfo? obj;
-                try
-                {
-                    obj = await objectStoreAdapter.GetObjectInfoAsync(environmentId, objectParts[0], objectParts[1], ct);
-                }
-                catch (ConnectionException)
-                {
-                    // The bucket listing established membership even if this metadata read failed.
-                    nodes.Add(new ResourceNode(
-                        nodeId, environmentId, ResourceType.ObjectStoreObject, parts[2], objectParts[1],
-                        ResourceHealthStatus.Unavailable, RelationshipFreshness.Unavailable,
-                        IsFocal: false, DetailRoute: null, Metadata: new Dictionary<string, string>()));
-                    continue;
-                }
-
-                if (obj is null)
-                    continue;
-
-                nodes.Add(new ResourceNode(
-                    NodeId: nodeId,
-                    EnvironmentId: environmentId,
-                    ResourceType: ResourceType.ObjectStoreObject,
-                    ResourceId: parts[2],
-                    DisplayName: obj.Name,
-                    Status: ResourceHealthStatus.Healthy,
-                    Freshness: RelationshipFreshness.Live,
-                    IsFocal: false,
-                    DetailRoute: $"/objectstore/buckets/{Uri.EscapeDataString(objectParts[0])}/objects/{Uri.EscapeDataString(objectParts[1])}",
-                    Metadata: new Dictionary<string, string>
-                    {
-                        ["bucket"] = objectParts[0],
-                        ["size"] = obj.Size.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        ["chunks"] = obj.Chunks.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    }));
+                var node = await ResolveObjectAsync(environmentId, nodeId, parts[2], objectParts[0], objectParts[1], ct);
+                if (node is not null)
+                    nodes.Add(node);
             }
         }
 
         return nodes;
+    }
+
+    private async Task<ResourceNode?> ResolveObjectAsync(
+        Guid environmentId, string nodeId, string resourceId, string bucket, string name, CancellationToken ct)
+    {
+        ObjectInfo? obj;
+        try
+        {
+            obj = await objectStoreAdapter.GetObjectInfoAsync(environmentId, bucket, name, ct);
+        }
+        catch (ConnectionException)
+        {
+            // The bucket listing established membership even if this metadata read failed.
+            return new ResourceNode(
+                nodeId, environmentId, ResourceType.ObjectStoreObject, resourceId, name,
+                ResourceHealthStatus.Unavailable, RelationshipFreshness.Unavailable,
+                IsFocal: false, DetailRoute: null, Metadata: new Dictionary<string, string>());
+        }
+
+        return obj is null
+            ? null
+            : new ResourceNode(
+                NodeId: nodeId,
+                EnvironmentId: environmentId,
+                ResourceType: ResourceType.ObjectStoreObject,
+                ResourceId: resourceId,
+                DisplayName: obj.Name,
+                Status: ResourceHealthStatus.Healthy,
+                Freshness: RelationshipFreshness.Live,
+                IsFocal: false,
+                DetailRoute: $"/objectstore/buckets/{Uri.EscapeDataString(bucket)}/objects/{Uri.EscapeDataString(name)}",
+                Metadata: new Dictionary<string, string>
+                {
+                    ["bucket"] = bucket,
+                    ["size"] = obj.Size.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["chunks"] = obj.Chunks.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                });
     }
 }

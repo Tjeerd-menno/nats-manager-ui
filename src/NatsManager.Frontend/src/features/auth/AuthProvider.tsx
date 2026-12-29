@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { apiClient } from '../../api/client';
 import { clearEnvironmentSelections } from '../environments/EnvironmentContext';
 import { preloadAppLayout } from './loadAppLayout';
@@ -130,20 +130,16 @@ export function AuthProvider({
     [user]
   );
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        authConfig,
-        isLoading,
-        isAuthenticated: user !== null,
-        login,
-        loginWithOidc,
-        logout,
-        hasRole,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
+  const value = useMemo(() => ({
+    user,
+    authConfig,
+    isLoading,
+    isAuthenticated: user !== null,
+    login,
+    loginWithOidc,
+    logout,
+    hasRole,
+  }), [user, authConfig, isLoading, login, loginWithOidc, logout, hasRole]);
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

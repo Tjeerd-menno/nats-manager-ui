@@ -50,16 +50,16 @@ function boolParam(value: string | null, fallback: boolean): boolean {
 }
 
 function getMapConnectionStatus(map: RelationshipMap): 'Available' | 'Degraded' | 'Unavailable' {
-  const freshnessValues: RelationshipFreshness[] = [
+  const freshnessValues = new Set<RelationshipFreshness>([
     ...map.nodes.map((node) => node.freshness),
     ...map.edges.map((edge) => edge.freshness),
     ...map.edges.flatMap((edge) => edge.evidence.map((evidence) => evidence.freshness)),
-  ];
+  ]);
 
-  if (freshnessValues.includes('Unavailable')) return 'Unavailable';
+  if (freshnessValues.has('Unavailable')) return 'Unavailable';
   if (
-    freshnessValues.includes('Partial') ||
-    freshnessValues.includes('Stale') ||
+    freshnessValues.has('Partial') ||
+    freshnessValues.has('Stale') ||
     map.omittedCounts.unsafeRelationships > 0
   ) {
     return 'Degraded';

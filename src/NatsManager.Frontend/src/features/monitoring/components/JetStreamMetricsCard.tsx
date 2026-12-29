@@ -27,11 +27,12 @@ function formatDelta(n: number): string {
   return `${n > 0 ? '+' : ''}${formatLarge(n)}`;
 }
 
-function DeltaText({ value }: { value: number }) {
-  return <Text size="xs" c={value > 0 ? 'green' : value < 0 ? 'red' : 'dimmed'}>{formatDelta(value)}</Text>;
+function DeltaText({ value }: { readonly value: number }) {
+  const changeColor = value > 0 ? 'green' : 'red';
+  return <Text size="xs" c={value === 0 ? 'dimmed' : changeColor}>{formatDelta(value)}</Text>;
 }
 
-export function JetStreamMetricsCard({ snapshots }: Props) {
+export function JetStreamMetricsCard({ snapshots }: Readonly<Props>) {
   const latestJetStreamSnapshot = snapshots.find(s => s.status !== 'Unavailable' && s.jetStream !== null);
   const js = latestJetStreamSnapshot?.jetStream ?? null;
 

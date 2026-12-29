@@ -3,7 +3,7 @@ using NatsManager.Application.Modules.Environments.Ports;
 
 namespace NatsManager.Application.Modules.Environments.Queries;
 
-public sealed record GetEnvironmentsQuery : PaginatedQuery<EnvironmentListItem>
+public sealed record GetEnvironmentsQuery : PaginatedQuery
 {
     /// <summary>
     /// Environments the caller may read; null means all of them. Required, so that no caller

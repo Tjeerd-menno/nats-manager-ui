@@ -10,7 +10,7 @@ interface ActionRowProps {
   children: ReactNode;
 }
 
-export function ActionRow({ label, onActivate, expanded, children }: ActionRowProps) {
+export function ActionRow({ label, onActivate, expanded, children }: Readonly<ActionRowProps>) {
   const activation = useRowActivation(onActivate);
   const Chevron = expanded ? IconChevronDown : IconChevronRight;
 

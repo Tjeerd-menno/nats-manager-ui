@@ -10,7 +10,7 @@ interface EnvironmentDetailProps {
   environmentId: string;
 }
 
-export function EnvironmentDetail({ environmentId }: EnvironmentDetailProps) {
+export function EnvironmentDetail({ environmentId }: Readonly<EnvironmentDetailProps>) {
   const { data: environment, isLoading, error } = useEnvironment(environmentId);
   if (isAxiosError(error) && (error.response?.status === 404 || error.response?.status === 403)) {
     return <Text role="alert">Environment not found or no longer accessible.</Text>;
@@ -24,7 +24,7 @@ export function EnvironmentDetail({ environmentId }: EnvironmentDetailProps) {
   return <EnvironmentView key={JSON.stringify(target)} environment={environment} />;
 }
 
-function EnvironmentView({ environment }: { environment: Environment }) {
+function EnvironmentView({ environment }: { readonly environment: Environment }) {
   const testMutation = useTestConnection();
   return (
     <Stack>

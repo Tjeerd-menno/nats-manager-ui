@@ -55,6 +55,11 @@ describe('AuthProvider', () => {
     otherTab.onmessage = ({ data }) => received(data);
   });
 
+  afterEach(() => {
+    otherTab.close();
+    sessionStorage.clear();
+  });
+
   it('offers configured OIDC sign-in without requesting the current user on /login', async () => {
     mockGet.mockResolvedValue({ data: { oidcEnabled: true, oidcLoginPath: '/api/auth/oidc/login' } });
 
@@ -62,11 +67,6 @@ describe('AuthProvider', () => {
 
     expect(await screen.findByRole('button', { name: 'Sign in with OpenID Connect' })).toBeVisible();
     expect(mockGet).not.toHaveBeenCalledWith('/auth/me');
-  });
-
-  afterEach(() => {
-    otherTab.close();
-    sessionStorage.clear();
   });
 
   it.each(['/login', '/dashboard'])('drops the current identity and selection when another tab switches to %s', async (path) => {

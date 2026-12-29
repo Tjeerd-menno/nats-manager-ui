@@ -21,7 +21,12 @@ export default function ServicesPage() {
   return <ServiceList environmentId={selectedEnvironmentId} />;
 }
 
-function ServiceList({ environmentId }: { environmentId: string | null }) {
+function errorCount(count: number | undefined) {
+  if (count === undefined) return '—';
+  return count > 0 ? <Badge color="red">{count}</Badge> : 0;
+}
+
+function ServiceList({ environmentId }: { readonly environmentId: string | null }) {
   const navigate = useNavigate();
   const { data: services, isLoading } = useServices(environmentId);
 
@@ -58,11 +63,7 @@ function ServiceList({ environmentId }: { environmentId: string | null }) {
               <Table.Td>{svc.version}</Table.Td>
               <Table.Td>{svc.endpoints.length}</Table.Td>
               <Table.Td>{svc.stats?.numRequests ?? '—'}</Table.Td>
-              <Table.Td>
-                {svc.stats
-                  ? (svc.stats.numErrors > 0 ? <Badge color="red">{svc.stats.numErrors}</Badge> : 0)
-                  : '—'}
-              </Table.Td>
+              <Table.Td>{errorCount(svc.stats?.numErrors)}</Table.Td>
             </ActionRow>
           ))}
           {services?.length === 0 && (
@@ -74,7 +75,7 @@ function ServiceList({ environmentId }: { environmentId: string | null }) {
   );
 }
 
-function ServiceDetail({ environmentId, serviceName }: { environmentId: string | null; serviceName: string }) {
+function ServiceDetail({ environmentId, serviceName }: { readonly environmentId: string | null; readonly serviceName: string }) {
   const { data: service, isLoading } = useService(environmentId, serviceName);
   const testMutation = useTestService(environmentId);
   const [testModalOpen, setTestModalOpen] = useState(false);

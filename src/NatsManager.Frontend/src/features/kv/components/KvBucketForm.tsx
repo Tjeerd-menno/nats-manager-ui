@@ -9,7 +9,7 @@ interface KvBucketFormProps {
   onClose: () => void;
 }
 
-export function KvBucketForm({ opened, onClose }: KvBucketFormProps) {
+export function KvBucketForm({ opened, onClose }: Readonly<KvBucketFormProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const createBucket = useCreateKvBucket(selectedEnvironmentId);
 

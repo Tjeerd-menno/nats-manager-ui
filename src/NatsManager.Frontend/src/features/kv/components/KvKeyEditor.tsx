@@ -16,7 +16,7 @@ interface KvKeyEditorProps {
   latin1?: boolean;
 }
 
-export function KvKeyEditor({ opened, onClose, bucketName, editKey, editValue, editRevision, latin1 }: KvKeyEditorProps) {
+export function KvKeyEditor({ opened, onClose, bucketName, editKey, editValue, editRevision, latin1 }: Readonly<KvKeyEditorProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const putKey = usePutKvKey(selectedEnvironmentId, bucketName);
   const isEdit = !!editKey;
@@ -51,7 +51,7 @@ export function KvKeyEditor({ opened, onClose, bucketName, editKey, editValue, e
     if (!latin1) {
       binary = '';
       for (const byte of new TextEncoder().encode(values.value)) {
-        binary += String.fromCharCode(byte);
+        binary += String.fromCodePoint(byte);
       }
     }
     putKey.mutate(

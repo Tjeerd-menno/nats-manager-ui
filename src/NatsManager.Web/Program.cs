@@ -52,7 +52,7 @@ app.MapFallback(serveSpa);
 app.MapFallback("/kv/buckets/{bucket}/keys/{key}", serveSpa);
 app.MapFallback("/objectstore/buckets/{bucket}/objects/{objectName}", serveSpa);
 
-app.Run();
+await app.RunAsync();
 
 static async Task ServeSpaAsync(HttpContext context, IWebHostEnvironment environment)
 {

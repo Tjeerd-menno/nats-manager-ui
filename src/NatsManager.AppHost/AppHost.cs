@@ -165,4 +165,4 @@ if (openIdentityStackEnabled)
         .WaitFor(openIdentityApi);
 }
 
-builder.Build().Run();
+await builder.Build().RunAsync();

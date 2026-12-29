@@ -17,8 +17,8 @@ Object.defineProperty(window, 'matchMedia', {
 
 // ResizeObserver polyfill for Mantine
 class ResizeObserverStub {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
 }
 window.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;

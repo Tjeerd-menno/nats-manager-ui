@@ -6,7 +6,7 @@ interface EmptyFilterStateProps {
   onClearFilters: () => void;
 }
 
-export function EmptyFilterState({ onClearFilters }: EmptyFilterStateProps) {
+export function EmptyFilterState({ onClearFilters }: Readonly<EmptyFilterStateProps>) {
   return (
     <EmptyState
       icon={IconFilterOff}

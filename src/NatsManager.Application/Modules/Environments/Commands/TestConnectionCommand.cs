@@ -37,7 +37,7 @@ public sealed class TestConnectionCommandHandler(
     INatsHealthChecker healthChecker,
     IAuditTrail auditTrail) : IUseCase<TestConnectionCommand, TestConnectionResult>
 {
-    public async Task ExecuteAsync(TestConnectionCommand request, IOutputPort<TestConnectionResult> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(TestConnectionCommand request, IOutputPort<TestConnectionResult> outputPort, CancellationToken cancellationToken = default)
     {
         var environment = await environmentRepository.GetByIdAsync(request.Id, cancellationToken);
         if (environment is null)

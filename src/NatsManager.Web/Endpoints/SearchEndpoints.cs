@@ -30,9 +30,9 @@ public static class SearchEndpoints
         CancellationToken cancellationToken)
     {
         var userId = GetUserId(httpContext);
-        if (userId is null) return Results.Unauthorized();
-
-        return await useCase.ExecuteToResultAsync(
+        return userId is null
+            ? Results.Unauthorized()
+            : await useCase.ExecuteToResultAsync(
             new SearchQuery(userId.Value, request.Q, request.EnvironmentId, request.Type),
             cancellationToken);
     }
@@ -40,9 +40,9 @@ public static class SearchEndpoints
     private static async Task<IResult> GetBookmarks(HttpContext httpContext, IUseCase<GetBookmarksQuery, IReadOnlyList<BookmarkDto>> useCase, CancellationToken cancellationToken)
     {
         var userId = GetUserId(httpContext);
-        if (userId is null) return Results.Unauthorized();
-
-        return await useCase.ExecuteToResultAsync(new GetBookmarksQuery(userId.Value), cancellationToken);
+        return userId is null
+            ? Results.Unauthorized()
+            : await useCase.ExecuteToResultAsync(new GetBookmarksQuery(userId.Value), cancellationToken);
     }
 
     private static async Task<IResult> AddBookmark(AddBookmarkRequest request, HttpContext httpContext, IUseCase<AddBookmarkCommand, Guid> useCase, CancellationToken cancellationToken)
@@ -52,32 +52,33 @@ public static class SearchEndpoints
 
         var presenter = new Presenter<Guid>();
         await useCase.ExecuteAsync(new AddBookmarkCommand(userId.Value, request.EnvironmentId, request.ResourceType, request.ResourceId, request.DisplayName), presenter, cancellationToken);
-        if (presenter.IsSuccess) return Results.Created($"/api/bookmarks/{presenter.Value}", new { Id = presenter.Value });
-        return presenter.ToResult();
+        return presenter.IsSuccess
+            ? Results.Created($"/api/bookmarks/{presenter.Value}", new { Id = presenter.Value })
+            : presenter.ToResult();
     }
 
     private static async Task<IResult> RemoveBookmark(Guid bookmarkId, HttpContext httpContext, IUseCase<RemoveBookmarkCommand, Unit> useCase, CancellationToken cancellationToken)
     {
         var userId = GetUserId(httpContext);
-        if (userId is null) return Results.Unauthorized();
-
-        return await useCase.ExecuteToNoContentResultAsync(new RemoveBookmarkCommand(userId.Value, bookmarkId), cancellationToken);
+        return userId is null
+            ? Results.Unauthorized()
+            : await useCase.ExecuteToNoContentResultAsync(new RemoveBookmarkCommand(userId.Value, bookmarkId), cancellationToken);
     }
 
     private static async Task<IResult> GetPreferences(HttpContext httpContext, IUseCase<GetUserPreferencesQuery, Dictionary<string, string>> useCase, CancellationToken cancellationToken)
     {
         var userId = GetUserId(httpContext);
-        if (userId is null) return Results.Unauthorized();
-
-        return await useCase.ExecuteToResultAsync(new GetUserPreferencesQuery(userId.Value), cancellationToken);
+        return userId is null
+            ? Results.Unauthorized()
+            : await useCase.ExecuteToResultAsync(new GetUserPreferencesQuery(userId.Value), cancellationToken);
     }
 
     private static async Task<IResult> SetPreference(string key, SetPreferenceRequest request, HttpContext httpContext, IUseCase<SetPreferenceCommand, Unit> useCase, CancellationToken cancellationToken)
     {
         var userId = GetUserId(httpContext);
-        if (userId is null) return Results.Unauthorized();
-
-        return await useCase.ExecuteToNoContentResultAsync(new SetPreferenceCommand(userId.Value, key, request.Value), cancellationToken);
+        return userId is null
+            ? Results.Unauthorized()
+            : await useCase.ExecuteToNoContentResultAsync(new SetPreferenceCommand(userId.Value, key, request.Value), cancellationToken);
     }
 
     private static Guid? GetUserId(HttpContext httpContext)

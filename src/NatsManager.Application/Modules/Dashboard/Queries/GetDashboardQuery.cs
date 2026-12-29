@@ -13,7 +13,7 @@ public sealed class GetDashboardQueryHandler(
     IJetStreamAdapter jetStreamAdapter,
     IKvStoreAdapter kvStoreAdapter) : IUseCase<GetDashboardQuery, DashboardSummary>
 {
-    public async Task ExecuteAsync(GetDashboardQuery request, IOutputPort<DashboardSummary> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(GetDashboardQuery request, IOutputPort<DashboardSummary> outputPort, CancellationToken cancellationToken = default)
     {
         var env = await environmentRepository.GetByIdAsync(request.EnvironmentId, cancellationToken);
         var envHealth = new EnvironmentHealth(

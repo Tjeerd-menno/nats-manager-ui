@@ -34,7 +34,7 @@ const ackPolicyOptions = [
   { value: 'All', label: 'All' },
 ];
 
-export function ConsumerForm({ opened, onClose, streamName }: ConsumerFormProps) {
+export function ConsumerForm({ opened, onClose, streamName }: Readonly<ConsumerFormProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const createMutation = useCreateConsumer(selectedEnvironmentId, streamName);
 

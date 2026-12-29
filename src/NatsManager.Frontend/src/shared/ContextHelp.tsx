@@ -18,7 +18,7 @@ const NATS_CONCEPTS: Record<string, string> = {
   'object-store': 'A NATS Object Store backed by JetStream for storing large binary objects in chunks.',
 };
 
-export function ContextHelp({ term, description }: ContextHelpProps) {
+export function ContextHelp({ term, description }: Readonly<ContextHelpProps>) {
   const tooltip = NATS_CONCEPTS[term] ?? description;
 
   return (

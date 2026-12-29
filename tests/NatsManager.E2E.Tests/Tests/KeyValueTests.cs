@@ -8,6 +8,8 @@ namespace NatsManager.E2E.Tests.Tests;
 /// </summary>
 public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
 {
+    private static readonly string[] HistoryValues = ["v1", "v2", "v3"];
+
     [Fact]
     public async Task KvPage_ShowsNoEnvironmentMessage_WhenNoEnvironmentSelected()
     {
@@ -154,7 +156,7 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
             createResponse.EnsureSuccessStatusCode();
 
             // Put the same key multiple times to generate history
-            var valuesB64 = new[] { "v1", "v2", "v3" }
+            var valuesB64 = HistoryValues
                 .Select(v => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(v)));
             foreach (var b64 in valuesB64)
             {

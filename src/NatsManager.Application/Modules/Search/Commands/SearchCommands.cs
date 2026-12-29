@@ -18,7 +18,7 @@ public sealed class AddBookmarkCommandValidator : AbstractValidator<AddBookmarkC
 
 public sealed class AddBookmarkCommandHandler(IBookmarkRepository repository) : IUseCase<AddBookmarkCommand, Guid>
 {
-    public async Task ExecuteAsync(AddBookmarkCommand request, IOutputPort<Guid> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(AddBookmarkCommand request, IOutputPort<Guid> outputPort, CancellationToken cancellationToken = default)
     {
         var bookmark = Bookmark.Create(request.UserId, request.EnvironmentId, request.ResourceType, request.ResourceId, request.DisplayName);
         await repository.AddAsync(bookmark, cancellationToken);
@@ -30,7 +30,7 @@ public sealed record RemoveBookmarkCommand(Guid UserId, Guid BookmarkId);
 
 public sealed class RemoveBookmarkCommandHandler(IBookmarkRepository repository) : IUseCase<RemoveBookmarkCommand, Unit>
 {
-    public async Task ExecuteAsync(RemoveBookmarkCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(RemoveBookmarkCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         var bookmark = await repository.GetByIdAsync(request.BookmarkId, cancellationToken);
         if (bookmark is null || bookmark.UserId != request.UserId)
@@ -56,7 +56,7 @@ public sealed class SetPreferenceCommandValidator : AbstractValidator<SetPrefere
 
 public sealed class SetPreferenceCommandHandler(IUserPreferenceRepository repository) : IUseCase<SetPreferenceCommand, Unit>
 {
-    public async Task ExecuteAsync(SetPreferenceCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(SetPreferenceCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         var existing = await repository.GetAsync(request.UserId, request.Key, cancellationToken);
         if (existing is not null)

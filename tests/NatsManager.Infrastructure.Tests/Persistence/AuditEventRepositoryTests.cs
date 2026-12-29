@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using NatsManager.Application.Modules.Audit.Queries;
 using NatsManager.Domain.Modules.Audit;
 using NatsManager.Domain.Modules.Common;
 using NatsManager.Infrastructure.Persistence;
@@ -31,8 +32,8 @@ public sealed class AuditEventRepositoryTests
             ActionType action = ActionType.Create, ResourceType resource = ResourceType.Stream,
             AuditSource source = AuditSource.UserInitiated)
         {
-            var entry = AuditEvent.Create(actorId, "operator", action, resource, "orders", "Orders",
-                environmentId, Outcome.Success, null, source);
+            var entry = AuditEvent.Create(actorId, "operator", action,
+                new AuditTarget(resource, "orders", "Orders", environmentId), Outcome.Success, null, source);
             context.Entry(entry).Property(e => e.Timestamp).CurrentValue = start.AddMinutes(minute);
             await repository.AddAsync(entry, ct);
             return entry.Id;
@@ -52,8 +53,18 @@ public sealed class AuditEventRepositoryTests
         await AddEvent(1, actor, environment, source: AuditSource.SystemGenerated);
 
         Task<(IReadOnlyList<AuditEvent> Items, int TotalCount)> Page(int page) =>
-            repository.GetPagedAsync(page, 2, actor, ActionType.Create, ResourceType.Stream,
-                environment, start, start.AddMinutes(2), AuditSource.UserInitiated, ct);
+            repository.GetPagedAsync(new GetAuditEventsQuery
+            {
+                Page = page,
+                PageSize = 2,
+                ActorId = actor,
+                ActionType = ActionType.Create,
+                ResourceType = ResourceType.Stream,
+                EnvironmentId = environment,
+                FromDate = start,
+                ToDate = start.AddMinutes(2),
+                Source = AuditSource.UserInitiated
+            }, ct);
 
         var first = await Page(1);
         var second = await Page(2);

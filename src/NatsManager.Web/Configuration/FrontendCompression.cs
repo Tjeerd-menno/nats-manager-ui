@@ -10,41 +10,41 @@ internal static class FrontendCompression
     {
         var environment = app.ApplicationServices.GetRequiredService<IWebHostEnvironment>();
         return app.Use((HttpContext context, RequestDelegate next) =>
+            ServeAssetAsync(context, next, environment, spaFallback));
+    }
+
+    private static Task ServeAssetAsync(HttpContext context, RequestDelegate next, IWebHostEnvironment environment, bool spaFallback)
+    {
+        var request = context.Request;
+        if (spaFallback && (request.Path.StartsWithSegments("/api") || request.Path.StartsWithSegments("/hubs")))
         {
-            var request = context.Request;
-            if (spaFallback && (request.Path.StartsWithSegments("/api") || request.Path.StartsWithSegments("/hubs")))
-            {
-                return Results.NotFound().ExecuteAsync(context);
-            }
+            return Results.NotFound().ExecuteAsync(context);
+        }
 
-            var path = spaFallback ? "index.html" : request.Path.Value!.TrimStart('/');
-            var extension = Path.GetExtension(path).ToUpperInvariant();
-            if (extension is ".GZ" or ".BR")
-            {
-                return Results.NotFound().ExecuteAsync(context);
-            }
+        var path = spaFallback ? "index.html" : request.Path.Value!.TrimStart('/');
+        var extension = Path.GetExtension(path).ToUpperInvariant();
+        if (extension is ".GZ" or ".BR")
+        {
+            return Results.NotFound().ExecuteAsync(context);
+        }
 
-            var contentType = extension switch
-            {
-                ".HTML" => "text/html; charset=utf-8",
-                ".JS" => "text/javascript",
-                ".CSS" => "text/css",
-                _ => null
-            };
-            if (contentType is null || !(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)))
-            {
-                return next(context);
-            }
+        var contentType = extension switch
+        {
+            ".HTML" => "text/html; charset=utf-8",
+            ".JS" => "text/javascript",
+            ".CSS" => "text/css",
+            _ => null
+        };
+        if (contentType is null || !(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)))
+        {
+            return next(context);
+        }
 
-            var files = environment.WebRootFileProvider;
-            var original = files.GetFileInfo(path);
-            if (!original.Exists || original.IsDirectory)
-            {
-                return next(context);
-            }
-
-            return ServeFileAsync(context, files, original, path, contentType);
-        });
+        var files = environment.WebRootFileProvider;
+        var original = files.GetFileInfo(path);
+        return !original.Exists || original.IsDirectory
+            ? next(context)
+            : ServeFileAsync(context, files, original, path, contentType);
     }
 
     private static Task ServeFileAsync(HttpContext context, IFileProvider files, IFileInfo original,
@@ -101,7 +101,7 @@ internal static class FrontendCompression
         var gzip = Quality("gzip") ?? wildcard ?? 0;
         var identity = Quality("identity");
         if (br > 0 && br >= gzip && br >= (identity ?? 0)) return "br";
-        if (gzip > 0 && gzip >= (identity ?? 0)) return "gzip";
-        return identity == 0 || (identity is null && wildcard == 0) ? null : "identity";
+        var fallback = identity == 0 || (identity is null && wildcard == 0) ? null : "identity";
+        return gzip > 0 && gzip >= (identity ?? 0) ? "gzip" : fallback;
     }
 }

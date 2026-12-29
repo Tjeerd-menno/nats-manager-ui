@@ -8,7 +8,7 @@ public sealed record GetCoreStatusQuery(Guid EnvironmentId);
 
 public sealed class GetCoreStatusQueryHandler(ICoreNatsAdapter adapter) : IUseCase<GetCoreStatusQuery, NatsServerInfo>
 {
-    public async Task ExecuteAsync(GetCoreStatusQuery request, IOutputPort<NatsServerInfo> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(GetCoreStatusQuery request, IOutputPort<NatsServerInfo> outputPort, CancellationToken cancellationToken = default)
     {
         var result = await adapter.GetServerInfoAsync(request.EnvironmentId, cancellationToken);
         if (result is null) { outputPort.NotFound("NatsServer", request.EnvironmentId.ToString()); return; }
@@ -31,7 +31,7 @@ public sealed record GetClientsQuery(Guid EnvironmentId);
 
 public sealed class GetClientsQueryHandler(ICoreNatsAdapter adapter) : IUseCase<GetClientsQuery, IReadOnlyList<NatsClientInfo>>
 {
-    public async Task ExecuteAsync(GetClientsQuery request, IOutputPort<IReadOnlyList<NatsClientInfo>> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(GetClientsQuery request, IOutputPort<IReadOnlyList<NatsClientInfo>> outputPort, CancellationToken cancellationToken = default)
     {
         var result = await adapter.ListClientsAsync(request.EnvironmentId, cancellationToken);
         outputPort.Success(result);

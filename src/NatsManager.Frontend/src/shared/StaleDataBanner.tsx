@@ -5,7 +5,7 @@ interface StaleDataBannerProps {
   connectionStatus?: string;
 }
 
-export function StaleDataBanner({ lastUpdated, connectionStatus }: StaleDataBannerProps) {
+export function StaleDataBanner({ lastUpdated, connectionStatus }: Readonly<StaleDataBannerProps>) {
   if (connectionStatus === 'Available') return null;
 
   const isUnreachable = connectionStatus === 'Unavailable';

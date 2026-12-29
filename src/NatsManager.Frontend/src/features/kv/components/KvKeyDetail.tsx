@@ -24,7 +24,7 @@ function tryDecodeBase64(value: string | null) {
     return null;
   }
 
-  const bytes = Uint8Array.from(raw, (char) => char.charCodeAt(0));
+  const bytes = Uint8Array.from(raw, (char) => char.codePointAt(0) ?? 0);
   if (bytes.some((b) => b < 32 && b !== 9 && b !== 10 && b !== 13)) return null;
   try {
     return { text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes), latin1: false };
@@ -34,7 +34,7 @@ function tryDecodeBase64(value: string | null) {
   }
 }
 
-export function KvKeyDetail({ bucketName, keyName }: KvKeyDetailProps) {
+export function KvKeyDetail({ bucketName, keyName }: Readonly<KvKeyDetailProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const [editing, setEditing] = useState<KvEntry | null>(null);
 
@@ -61,6 +61,7 @@ export function KvKeyDetail({ bucketName, keyName }: KvKeyDetailProps) {
   };
 
   const decodedValue = tryDecodeBase64(entry.value);
+  const textLabel = decodedValue?.latin1 ? 'Value (Base64)' : 'Value';
 
   return (
     <Stack>
@@ -96,7 +97,7 @@ export function KvKeyDetail({ bucketName, keyName }: KvKeyDetailProps) {
       </Card>
 
       <Stack gap="xs">
-        <Text fw={500}>{decodedValue === null ? 'Binary value (Base64, read-only)' : decodedValue.latin1 ? 'Value (Base64)' : 'Value'}</Text>
+        <Text fw={500}>{decodedValue === null ? 'Binary value (Base64, read-only)' : textLabel}</Text>
         <Code block style={{ maxHeight: 300, overflow: 'auto' }}>{!decodedValue || decodedValue.latin1 ? entry.value : decodedValue.text || '(empty)'}</Code>
       </Stack>
 

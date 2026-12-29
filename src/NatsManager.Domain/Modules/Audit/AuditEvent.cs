@@ -2,6 +2,8 @@ using NatsManager.Domain.Modules.Common;
 
 namespace NatsManager.Domain.Modules.Audit;
 
+public readonly record struct AuditTarget(ResourceType Type, string Id, string Name, Guid? EnvironmentId);
+
 public sealed class AuditEvent
 {
     public Guid Id { get; private set; }
@@ -23,15 +25,13 @@ public sealed class AuditEvent
         Guid? actorId,
         string actorName,
         ActionType actionType,
-        ResourceType resourceType,
-        string resourceId,
-        string resourceName,
-        Guid? environmentId,
+        AuditTarget target,
         Outcome outcome,
         string? details,
         AuditSource source)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(actorName);
+        var (resourceType, resourceId, resourceName, environmentId) = target;
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceId);
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceName);
 

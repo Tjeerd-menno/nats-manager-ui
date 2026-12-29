@@ -18,16 +18,9 @@ public sealed class OidcOptions
     public List<string> DefaultRoles { get; init; } = [];
     public Dictionary<string, string> RoleMappings { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public static bool IsValid(OidcOptions options)
-    {
-        if (!options.Enabled)
-        {
-            return true;
-        }
-
-        return !string.IsNullOrWhiteSpace(options.Authority)
+    public static bool IsValid(OidcOptions options) =>
+        !options.Enabled || (!string.IsNullOrWhiteSpace(options.Authority)
             && Uri.TryCreate(options.Authority, UriKind.Absolute, out _)
             && !string.IsNullOrWhiteSpace(options.ClientId)
-            && options.Scopes.Any(scope => string.Equals(scope, "openid", StringComparison.Ordinal));
-    }
+            && options.Scopes.Any(scope => string.Equals(scope, "openid", StringComparison.Ordinal)));
 }

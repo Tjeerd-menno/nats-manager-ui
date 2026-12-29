@@ -73,12 +73,8 @@ internal static class RelationshipWarningPropagation
 
     private static ResourceHealthStatus GetPropagatedStatus(RelationshipEdge edge, bool focalHasIncidentStatus)
     {
-        if (IsIncidentStatus(edge.Status))
-            return edge.Status;
-
-        return focalHasIncidentStatus
-            ? ResourceHealthStatus.Warning
-            : ResourceHealthStatus.Healthy;
+        var neighborStatus = focalHasIncidentStatus ? ResourceHealthStatus.Warning : ResourceHealthStatus.Healthy;
+        return IsIncidentStatus(edge.Status) ? edge.Status : neighborStatus;
     }
 
     private static ResourceHealthStatus GetMoreSevereStatus(
