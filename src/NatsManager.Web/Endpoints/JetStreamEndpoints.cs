@@ -3,7 +3,6 @@ using NatsManager.Application.Common;
 using NatsManager.Application.Modules.JetStream.Commands;
 using NatsManager.Application.Modules.JetStream.Models;
 using NatsManager.Application.Modules.JetStream.Queries;
-using NatsManager.Web.Presenters;
 using NatsManager.Web.Security;
 
 namespace NatsManager.Web.Endpoints;
@@ -44,7 +43,7 @@ public static class JetStreamEndpoints
 
     private static async Task<IResult> GetStreams(
         Guid envId,
-        [AsParameters] GetStreamsQueryParams queryParams,
+        [AsParameters] PagedQueryParams queryParams,
         IUseCase<GetStreamsQuery, PaginatedResult<StreamListItem>> useCase,
         CancellationToken cancellationToken)
     {
@@ -58,9 +57,7 @@ public static class JetStreamEndpoints
             Search = queryParams.Search
         };
 
-        var presenter = new Presenter<PaginatedResult<StreamListItem>>();
-        await useCase.ExecuteAsync(query, presenter, cancellationToken);
-        return presenter.ToResult();
+        return await useCase.ExecuteToResultAsync(query, cancellationToken);
     }
 
     private static async Task<IResult> GetStreamDetail(
@@ -75,20 +72,18 @@ public static class JetStreamEndpoints
     private static async Task<IResult> GetConsumers(
         Guid envId,
         string streamName,
-        [AsParameters] GetConsumersQueryParams queryParams,
+        [AsParameters] PagedQueryParams queryParams,
         IUseCase<GetConsumersQuery, PaginatedResult<ConsumerInfo>> useCase,
         CancellationToken cancellationToken)
     {
-        var presenter = new Presenter<PaginatedResult<ConsumerInfo>>();
-        await useCase.ExecuteAsync(new GetConsumersQuery(envId, streamName)
+        return await useCase.ExecuteToResultAsync(new GetConsumersQuery(envId, streamName)
         {
             Page = queryParams.Page ?? 1,
             PageSize = queryParams.PageSize ?? 25,
             SortBy = queryParams.SortBy,
             SortDescending = string.Equals(queryParams.SortOrder, "desc", StringComparison.OrdinalIgnoreCase),
             Search = queryParams.Search
-        }, presenter, cancellationToken);
-        return presenter.ToResult();
+        }, cancellationToken);
     }
 
     private static async Task<IResult> GetConsumerDetail(
@@ -115,9 +110,7 @@ public static class JetStreamEndpoints
             return ApiProblemResults.ValidationProblem("count", $"count must be between 1 and {MaxStreamMessageCount}.");
         }
 
-        var presenter = new Presenter<IReadOnlyList<StreamMessage>>();
-        await useCase.ExecuteAsync(new GetStreamMessagesQuery(envId, streamName, startSequence, requestedCount), presenter, cancellationToken);
-        return presenter.ToResult();
+        return await useCase.ExecuteToResultAsync(new GetStreamMessagesQuery(envId, streamName, startSequence, requestedCount), cancellationToken);
     }
 
     private static async Task<IResult> CreateStream(
@@ -213,24 +206,6 @@ public static class JetStreamEndpoints
     {
         return await useCase.ExecuteToNoContentResultAsync(new DeleteConsumerCommand { EnvironmentId = envId, StreamName = streamName, Name = consumerName }, cancellationToken);
     }
-}
-
-public sealed record GetStreamsQueryParams
-{
-    [FromQuery] public int? Page { get; init; }
-    [FromQuery] public int? PageSize { get; init; }
-    [FromQuery] public string? SortBy { get; init; }
-    [FromQuery] public string? SortOrder { get; init; }
-    [FromQuery] public string? Search { get; init; }
-}
-
-public sealed record GetConsumersQueryParams
-{
-    [FromQuery] public int? Page { get; init; }
-    [FromQuery] public int? PageSize { get; init; }
-    [FromQuery] public string? SortBy { get; init; }
-    [FromQuery] public string? SortOrder { get; init; }
-    [FromQuery] public string? Search { get; init; }
 }
 
 public sealed record CreateStreamRequest(

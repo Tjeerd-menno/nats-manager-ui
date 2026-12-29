@@ -266,7 +266,7 @@ public sealed class SearchQueryTests
                 ResourceType.Stream,
                 $"orders-{index}",
                 $"Orders {index}"))
-            .Append(Bookmark.Create(userId, Guid.NewGuid(), ResourceType.Service, "orders-service", "Orders Service"))
+            .Prepend(Bookmark.Create(userId, Guid.NewGuid(), ResourceType.Service, "orders-service", "Orders Service"))
             .ToList();
 
         _repository.GetByUserAsync(userId, Arg.Any<CancellationToken>()).Returns(bookmarks);
@@ -276,9 +276,9 @@ public sealed class SearchQueryTests
 
         outputPort.IsSuccess.ShouldBeTrue();
         var results = outputPort.Value ?? throw new InvalidOperationException("Expected search results.");
-        results.Count.ShouldBe(expectedResultLimit);
+        results.Select(result => result.ResourceId)
+            .ShouldBe(Enumerable.Range(1, expectedResultLimit).Select(i => $"orders-{i}"));
         results.All(result => result.ResourceType == ResourceType.Stream).ShouldBeTrue();
-        results.Select(result => result.ResourceId).ShouldNotContain("orders-service");
     }
 }
 

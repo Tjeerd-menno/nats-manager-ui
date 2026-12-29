@@ -1,28 +1,15 @@
-import { relationshipEdgesCollection, relationshipEvidenceCollection, relationshipNodesCollection, resourceIndexCollection } from '../collections';
-import type { RelationshipMap, RelationshipEvidence, ResourceHealthStatus } from '../../features/relationships/types';
+import { indexResource } from '../collections/resource-index.collection';
+import type { RelationshipMap, ResourceHealthStatus } from '../../features/relationships/types';
 import type { HealthStatus } from '../types/common';
-import { makeEnvironmentScopedId, upsertRecord } from '../utils/collection-utils';
+import { makeEnvironmentScopedId } from '../utils/collection-utils';
 import { normalizeResourceIndexType } from './resource-query-sync';
 
-export function syncRelationshipMap(map: RelationshipMap) {
+export function syncRelationshipMap(map: Pick<RelationshipMap, 'nodes' | 'generatedAt'>) {
   for (const node of map.nodes) {
     const resourceType = normalizeResourceIndexType(node.resourceType);
     const resourceIndexId = makeEnvironmentScopedId(node.environmentId, resourceType, node.resourceId);
 
-    upsertRecord(relationshipNodesCollection, node.nodeId, {
-      id: node.nodeId,
-      environmentId: node.environmentId,
-      resourceType: node.resourceType,
-      resourceId: node.resourceId,
-      label: node.displayName,
-      healthStatus: node.status,
-      freshness: node.freshness,
-      detailRoute: node.detailRoute,
-      lastObservedAtUtc: map.generatedAt,
-      metadata: node.metadata,
-    });
-
-    upsertRecord(resourceIndexCollection, resourceIndexId, {
+    indexResource({
       id: resourceIndexId,
       environmentId: node.environmentId,
       resourceType,
@@ -38,39 +25,6 @@ export function syncRelationshipMap(map: RelationshipMap) {
       indexedAtUtc: map.generatedAt,
     });
   }
-
-  for (const edge of map.edges) {
-    upsertRecord(relationshipEdgesCollection, edge.edgeId, {
-      id: edge.edgeId,
-      environmentId: edge.environmentId,
-      sourceNodeId: edge.sourceNodeId,
-      targetNodeId: edge.targetNodeId,
-      relationshipType: edge.relationshipType,
-      confidence: edge.confidence,
-      inferred: edge.observationKind === 'Inferred',
-      stale: edge.freshness === 'Stale',
-      healthStatus: edge.status,
-      freshness: edge.freshness,
-      evidence: edge.evidence,
-      lastObservedAtUtc: map.generatedAt,
-    });
-
-    deleteEdgeEvidence(edge.edgeId);
-    edge.evidence.forEach((evidence, index) => {
-      upsertRecord(relationshipEvidenceCollection, `${edge.edgeId}:${index}`, toEvidenceRecord(edge.environmentId, edge.edgeId, evidence, index));
-    });
-  }
-}
-
-function toEvidenceRecord(environmentId: string, edgeId: string, evidence: RelationshipEvidence, index: number) {
-  return {
-    id: `${edgeId}:${index}`,
-    environmentId,
-    edgeId,
-    evidenceType: evidence.evidenceType,
-    summary: evidence.summary,
-    observedAtUtc: evidence.observedAt,
-  };
 }
 
 function toHealthStatus(status: ResourceHealthStatus): HealthStatus {
@@ -84,14 +38,4 @@ function toRelationshipFreshness(freshness: RelationshipMap['nodes'][number]['fr
   if (freshness === 'Live') return 'Live';
   if (freshness === 'Stale') return 'Stale';
   return 'Unknown';
-}
-
-function deleteEdgeEvidence(edgeId: string) {
-  const evidenceIds = relationshipEvidenceCollection.toArray
-    .filter(record => record.edgeId === edgeId)
-    .map(record => record.id);
-
-  if (evidenceIds.length > 0) {
-    relationshipEvidenceCollection.delete(evidenceIds);
-  }
 }

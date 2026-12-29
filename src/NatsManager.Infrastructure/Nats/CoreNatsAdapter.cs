@@ -213,9 +213,6 @@ public sealed partial class CoreNatsAdapter(
     private static int GetInt32(JsonElement element, string name) =>
         (int)GetInt64(element, name);
 
-    private static int GetInt32(JsonElement element, params string[] names) =>
-        (int)GetInt64(element, names);
-
     private static long GetInt64(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number)
             ? number

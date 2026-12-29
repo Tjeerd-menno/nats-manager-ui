@@ -267,16 +267,16 @@ They fail rather than skip when it is unavailable. `DatabaseInitializerPostgresT
 one suite that skips without Docker — except under CI, where it fails instead, so missing
 coverage is never reported as a pass.
 
-**Which suites gate a PR.** `pr-actions.yml` runs the four unit suites plus
-`Integration.Tests`. `E2E.Tests` runs nightly instead
-([`e2e-nightly.yml`](.github/workflows/e2e-nightly.yml)), and can be triggered by hand from
-the Actions tab. It is not a PR gate yet: the suite had never been executed in CI before
-2026-08-23, and its first run was 30 passing / 55 failing — a backlog from being built but
-never run. Move it back into `pr-actions.yml` once it is green.
+**Which suites gate a PR.** `pr-actions.yml` runs the frontend tests, four .NET unit suites,
+`Integration.Tests` and the Playwright `PreloadTests`. The frontend tests check the production
+bundle and gzip sizes. Playwright checks when Chromium requests the modules from Vite.
+The full `E2E.Tests` suite runs [nightly](.github/workflows/e2e-nightly.yml) and can also be
+triggered from the Actions tab.
 
-**Code coverage.** [`sonarqube.yml`](.github/workflows/sonarqube.yml) runs the PR-gating suites
-and the frontend tests with coverage and sends the result to SonarQube Cloud. Until it is set
-up, it skips with a warning. To set it up:
+**Code coverage.** [`sonarqube.yml`](.github/workflows/sonarqube.yml) sends coverage from the
+frontend tests and the `Domain`, `Application`, `Infrastructure`, `Web` and `Integration` .NET
+suites to SonarQube Cloud. The Playwright `PreloadTests` gate pull requests separately and
+do not contribute coverage. The workflow skips analysis with a warning until you set it up.
 
 1. In SonarQube Cloud, create a token. Add it on GitHub as `SONAR_TOKEN` in both the Actions
    secrets and the Dependabot secrets. Dependabot pull requests cannot read Actions secrets.
@@ -294,11 +294,7 @@ cd src/NatsManager.Frontend && npm run lint
 
 Both are enforced in CI (`.github/workflows/pr-actions.yml`) alongside the test suites.
 
-Plain `dotnet format` additionally runs an `analyzers` pass that auto-applies fixes for
-every analyzer diagnostic at warning level. That is useful to run by hand, but it is not
-part of the CI gate: it would currently rewrite ~125 test call sites for `xUnit1051`
-(pass `TestContext.Current.CancellationToken`). That rule is deliberately left visible
-rather than silenced, and migrating those call sites is its own change.
+Plain `dotnet format` also runs analyzer fixes that can change behavior, so CI checks only whitespace and style.
 
 ### Production container
 
@@ -314,8 +310,8 @@ docker run -d --name nats-admin \
   -e BootstrapAdmin__Password="<replace-with-a-strong-password>" \
   nats-admin:dev
 
-# Podman
-podman build -t nats-admin:dev -f src/NatsManager.Web/Dockerfile .
+# Use Docker image format so Podman retains the HEALTHCHECK.
+podman build --format docker -t nats-admin:dev -f src/NatsManager.Web/Dockerfile .
 podman run -d --name nats-admin \
   -p 8080:8080 \
   -v nats-admin-data:/data \
@@ -325,6 +321,8 @@ podman run -d --name nats-admin \
   -e BootstrapAdmin__Password="<replace-with-a-strong-password>" \
   nats-admin:dev
 ```
+
+The container checks `/alive` for the plain-text response `Healthy`. This checks process liveness only. Database and NATS readiness are separate concerns.
 
 If image build fails due to local proxy/network constraints, you can retry on Linux with `--network host`.
 

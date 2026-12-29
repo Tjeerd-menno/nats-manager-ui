@@ -35,6 +35,10 @@ public static class HighImpactSafeguardExtensions
         EndpointFilterDelegate next)
     {
         var httpContext = context.HttpContext;
+        // Minimal APIs can still run filters after rejecting a missing or null JSON body.
+        if (httpContext.Response.StatusCode == StatusCodes.Status400BadRequest)
+            return Results.Empty;
+
         var environmentId = ReadEnvironmentId(httpContext);
         var environmentRepository = httpContext.RequestServices.GetRequiredService<IEnvironmentRepository>();
 

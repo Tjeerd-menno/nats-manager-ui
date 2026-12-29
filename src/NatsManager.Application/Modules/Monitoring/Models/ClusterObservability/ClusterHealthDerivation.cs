@@ -56,28 +56,8 @@ public static class ClusterHealthDerivation
         if (servers.Count == 0)
             return ObservationFreshness.Unavailable;
 
-        var live = 0;
-        var stale = 0;
-        var unavailable = 0;
-
-        foreach (var s in servers)
-        {
-            switch (s.Freshness)
-            {
-                case ObservationFreshness.Live: live++; break;
-                case ObservationFreshness.Stale: stale++; break;
-                case ObservationFreshness.Partial: stale++; break;
-                case ObservationFreshness.Unavailable: unavailable++; break;
-            }
-        }
-
-        if (unavailable == servers.Count)
-            return ObservationFreshness.Unavailable;
-        if (live == servers.Count)
-            return ObservationFreshness.Live;
-        if (stale > 0 || unavailable > 0)
-            return ObservationFreshness.Partial;
-        return ObservationFreshness.Live;
+        var first = servers[0].Freshness;
+        return servers.All(server => server.Freshness == first) ? first : ObservationFreshness.Partial;
     }
 
     /// <summary>

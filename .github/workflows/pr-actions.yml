@@ -106,13 +106,7 @@ jobs:
       - name: Restore .NET dependencies
         run: dotnet restore NatsManager.slnx
 
-      # Formatting only. The third `dotnet format` pass, `analyzers`, is deliberately not
-      # part of this gate: it auto-applies fixes for any analyzer diagnostic at warning
-      # level, which currently means rewriting ~125 test call sites for xUnit1051. That
-      # rule is intentionally visible rather than silenced (see the xUnit1051 notes in
-      # tests/NatsManager.Web.Tests/NatsManager.Web.Tests.csproj),
-      # and migrating those call sites is its own change — not something a formatting gate
-      # should block on.
+      # Keep the formatting gate limited to whitespace and style. Analyzer fixes can change behavior.
       - name: Verify .NET formatting
         run: |
           dotnet format whitespace NatsManager.slnx --verify-no-changes
@@ -169,6 +163,9 @@ jobs:
       # run here means the adapters were genuinely exercised against a NATS server.
       - name: Run .NET integration tests
         run: dotnet test --project tests/NatsManager.Integration.Tests/NatsManager.Integration.Tests.csproj --configuration Release --no-build --verbosity minimal
+
+      - name: Verify browser preload behavior
+        run: dotnet test --project tests/NatsManager.E2E.Tests/NatsManager.E2E.Tests.csproj --configuration Release --no-build -- --filter-class '*PreloadTests'
 
   # The ruleset on main requires a check named "validate". GitHub counts a skipped required check
   # as passed, so this job must run, and fail, when a job it needs did not succeed.

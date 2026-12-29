@@ -1,8 +1,9 @@
-import { screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '../../test-utils';
 import CoreNatsPage from './CoreNatsPage';
 
-vi.mock('./hooks/useCoreNats', () => ({
+vi.mock('./hooks/useCoreNats', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./hooks/useCoreNats')>(),
   useCoreNatsStatus: vi.fn(),
   usePublishMessage: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useSubjects: vi.fn(() => ({
@@ -10,19 +11,6 @@ vi.mock('./hooks/useCoreNats', () => ({
     isLoading: false,
     error: null,
     isMonitoringAvailable: true,
-  })),
-  useLiveMessages: vi.fn(() => ({
-    messages: [],
-    isConnected: false,
-    isPaused: false,
-    pendingCount: 0,
-    cap: 100,
-    setCap: vi.fn(),
-    subscribe: vi.fn(),
-    unsubscribe: vi.fn(),
-    pause: vi.fn(),
-    resume: vi.fn(),
-    clear: vi.fn(),
   })),
 }));
 
@@ -67,6 +55,38 @@ describe('CoreNatsPage', () => {
     const { container } = renderWithProviders(<CoreNatsPage />);
     expect(container.querySelector('.mantine-Skeleton-root')).toBeInTheDocument();
   });
+
+  it('closes the live stream and discards messages when switching between loaded environments', () => {
+    const source = new EventTarget();
+    const close = vi.fn();
+    vi.stubGlobal('EventSource', class {
+      addEventListener = source.addEventListener.bind(source);
+      close = close;
+    });
+    mockUseCoreNatsStatus.mockReturnValue({
+      data: { inMsgs: 0, outMsgs: 0 },
+      isLoading: false,
+    } as ReturnType<typeof useCoreNatsStatus>);
+    mockUseEnvironmentContext.mockReturnValue({ selectedEnvironmentId: 'env-1', selectEnvironment: vi.fn() });
+    const { rerender } = renderWithProviders(<CoreNatsPage />);
+    fireEvent.change(screen.getByLabelText('Subject pattern'), { target: { value: 'orders' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Subscribe' }));
+    act(() => {
+      source.dispatchEvent(new MessageEvent('message', {
+        data: JSON.stringify({ subject: 'orders', headers: {}, payloadBase64: btoa('private order') }),
+      }));
+    });
+    expect(screen.getByText('private order')).toBeVisible();
+
+    mockUseEnvironmentContext.mockReturnValue({ selectedEnvironmentId: 'env-2', selectEnvironment: vi.fn() });
+    rerender(<CoreNatsPage />);
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(screen.queryByText('private order')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Subject pattern')).toHaveValue('');
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   it('renders server info when loaded', () => {
     mockUseEnvironmentContext.mockReturnValue({

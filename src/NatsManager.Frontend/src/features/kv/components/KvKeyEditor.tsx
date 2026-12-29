@@ -13,9 +13,10 @@ interface KvKeyEditorProps {
   editKey?: string;
   editValue?: string;
   editRevision?: number;
+  latin1?: boolean;
 }
 
-export function KvKeyEditor({ opened, onClose, bucketName, editKey, editValue, editRevision }: KvKeyEditorProps) {
+export function KvKeyEditor({ opened, onClose, bucketName, editKey, editValue, editRevision, latin1 }: KvKeyEditorProps) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const putKey = usePutKvKey(selectedEnvironmentId, bucketName);
   const isEdit = !!editKey;
@@ -27,6 +28,7 @@ export function KvKeyEditor({ opened, onClose, bucketName, editKey, editValue, e
     },
     validate: {
       key: (v) => validateNonEmpty(v, 'Key'),
+      value: (v) => latin1 && /[^\t\n\r -~\xA0-\xFF]/.test(v) ? 'Use printable Latin-1 characters only.' : null,
     },
   });
 
@@ -45,10 +47,17 @@ export function KvKeyEditor({ opened, onClose, bucketName, editKey, editValue, e
   }, [opened, editKey, editValue, setValues]);
 
   const handleSubmit = form.onSubmit((values) => {
+    let binary = values.value;
+    if (!latin1) {
+      binary = '';
+      for (const byte of new TextEncoder().encode(values.value)) {
+        binary += String.fromCharCode(byte);
+      }
+    }
     putKey.mutate(
       {
         key: values.key,
-        value: btoa(values.value),
+        value: btoa(binary),
         expectedRevision: isEdit ? editRevision : undefined,
       },
       {
@@ -77,6 +86,7 @@ export function KvKeyEditor({ opened, onClose, bucketName, editKey, editValue, e
           />
           <Textarea
             label="Value"
+            description={latin1 ? 'This value will be saved as Latin-1.' : undefined}
             autosize
             minRows={4}
             maxRows={12}

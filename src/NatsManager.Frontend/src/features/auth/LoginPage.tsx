@@ -1,13 +1,12 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { TextInput, PasswordInput, Button, Paper, Title, Stack, Alert, Center, Divider } from '@mantine/core';
 import { IconAlertCircle, IconLogin } from '@tabler/icons-react';
+import { preloadAppLayout } from './loadAppLayout';
 import { useAuth } from './useAuth';
 import { extractProblemDetails } from '../../api/client';
 
 export function LoginPage() {
   const { authConfig, login, loginWithOidc } = useAuth();
-  const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +19,6 @@ export function LoginPage() {
 
     try {
       await login({ username, password });
-      navigate('/');
     } catch (err) {
       const problem = extractProblemDetails(err);
       setError(problem?.detail ?? 'Login failed. Please check your credentials.');
@@ -35,7 +33,7 @@ export function LoginPage() {
         <Stack align="center" mb="lg">
           <Title order={2} c="indigo">NATS Manager</Title>
         </Stack>
-        <form onSubmit={handleSubmit}>
+        <form onInput={preloadAppLayout} onSubmit={handleSubmit}>
           <Stack>
             {error && (
               <Alert color="red" icon={<IconAlertCircle size={16} />}>
@@ -71,6 +69,8 @@ export function LoginPage() {
                   variant="outline"
                   fullWidth
                   leftSection={<IconLogin size={16} />}
+                  onPointerEnter={preloadAppLayout}
+                  onFocus={preloadAppLayout}
                   onClick={loginWithOidc}
                 >
                   Sign in with OpenID Connect

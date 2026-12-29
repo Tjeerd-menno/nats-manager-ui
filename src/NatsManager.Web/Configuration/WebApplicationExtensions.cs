@@ -34,6 +34,11 @@ public static class WebApplicationExtensions
         app.UseMiddleware<SecurityHeadersMiddleware>();
 
         app.UseDefaultFiles();
+        // Keep compression off dynamic endpoints, including private downloads.
+        app.UseWhen(context => context.GetEndpoint() is null &&
+            (context.Request.Path.StartsWithSegments("/assets") || context.Request.Path == "/index.html" ||
+             context.Request.Path == "/index.html.gz" || context.Request.Path == "/index.html.br"),
+            branch => branch.UseFrontendCompression());
         app.UseStaticFiles();
         app.UseSerilogRequestLogging();
         app.UseCors();
@@ -118,10 +123,8 @@ public static class WebApplicationExtensions
     {
         app.MapPermissionManifestEndpoints();
 
-        // Map SignalR hubs
         app.MapHub<MonitoringHub>("/hubs/monitoring");
 
-        // Map API endpoints
         app.MapEnvironmentEndpoints();
         app.MapJetStreamEndpoints();
         app.MapKvEndpoints();

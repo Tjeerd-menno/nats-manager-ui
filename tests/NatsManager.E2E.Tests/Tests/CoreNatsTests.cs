@@ -42,14 +42,12 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Core NATS" }))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });
 
-        // Click Publish Message button
         await Page.GetByRole(AriaRole.Button, new() { Name = "Publish Message" }).ClickAsync();
 
         // Fill in the publish form (use placeholder to avoid ambiguity with the LiveMessageViewer's "Subject pattern" input)
         await Page.GetByPlaceholder("e.g. orders.created").FillAsync("test.e2e.subject");
         await Page.GetByLabel("Payload").FillAsync("Hello from E2E tests!");
 
-        // Submit
         await Page.GetByRole(AriaRole.Button, new() { Name = "Publish", Exact = true }).ClickAsync();
 
         // Should show success message
@@ -60,16 +58,17 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task CanGetServerStatusViaApi()
     {
+        var ct = TestContext.Current.CancellationToken;
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
             var envName = $"e2e-{Guid.NewGuid():N}"[..16];
             var envId = await RegisterNatsEnvironmentAsync(httpClient, envName);
 
-            var response = await httpClient.GetAsync($"/api/environments/{envId}/core-nats/status");
+            var response = await httpClient.GetAsync($"/api/environments/{envId}/core-nats/status", ct);
             response.EnsureSuccessStatusCode();
 
-            var body = await response.Content.ReadAsStringAsync();
+            var body = await response.Content.ReadAsStringAsync(ct);
             var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;
 
@@ -83,6 +82,7 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task CanPublishMessageViaApi()
     {
+        var ct = TestContext.Current.CancellationToken;
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
@@ -92,10 +92,11 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
             var response = await httpClient.PostAsync(
                 $"/api/environments/{envId}/core-nats/publish",
                 new StringContent("""{"subject":"test.e2e.api","payload":"Hello from API test"}""",
-                    Encoding.UTF8, "application/json"));
+                    Encoding.UTF8, "application/json"),
+                ct);
             response.EnsureSuccessStatusCode();
 
-            var body = await response.Content.ReadAsStringAsync();
+            var body = await response.Content.ReadAsStringAsync(ct);
             var doc = JsonDocument.Parse(body);
             Assert.True(doc.RootElement.GetProperty("published").GetBoolean());
         }
@@ -124,6 +125,7 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task CanPublishMessage_WithJsonAndHeaders_ViaApi()
     {
+        var ct = TestContext.Current.CancellationToken;
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
@@ -140,10 +142,11 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
                   "headers": { "X-Source": "e2e" },
                   "replyTo": "test.e2e.reply"
                 }
-                """));
+                """),
+                ct);
             response.EnsureSuccessStatusCode();
 
-            var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
             Assert.True(doc.RootElement.GetProperty("published").GetBoolean());
         }
     }
@@ -151,6 +154,7 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task CanPublishMessage_ViaApi_WithHexBytesFormat()
     {
+        var ct = TestContext.Current.CancellationToken;
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
@@ -159,10 +163,11 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
 
             var response = await httpClient.PostAsync(
                 $"/api/environments/{envId}/core-nats/publish",
-                JsonContent("""{"subject":"test.e2e.hex","payload":"48656c6c6f","payloadFormat":"HexBytes"}"""));
+                JsonContent("""{"subject":"test.e2e.hex","payload":"48656c6c6f","payloadFormat":"HexBytes"}"""),
+                ct);
             response.EnsureSuccessStatusCode();
 
-            var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
             Assert.True(doc.RootElement.GetProperty("published").GetBoolean());
         }
     }
@@ -179,7 +184,8 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
             var response = await httpClient.PostAsync(
                 $"/api/environments/{envId}/core-nats/publish",
                 new StringContent("""{"subject":"","payload":"test"}""",
-                    Encoding.UTF8, "application/json"));
+                    Encoding.UTF8, "application/json"),
+                TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         }
@@ -188,6 +194,7 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task PublishWithNullPayload_Succeeds()
     {
+        var ct = TestContext.Current.CancellationToken;
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
@@ -197,10 +204,11 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
             var response = await httpClient.PostAsync(
                 $"/api/environments/{envId}/core-nats/publish",
                 new StringContent("""{"subject":"test.null.payload"}""",
-                    Encoding.UTF8, "application/json"));
+                    Encoding.UTF8, "application/json"),
+                ct);
             response.EnsureSuccessStatusCode();
 
-            var body = await response.Content.ReadAsStringAsync();
+            var body = await response.Content.ReadAsStringAsync(ct);
             var doc = JsonDocument.Parse(body);
             Assert.True(doc.RootElement.GetProperty("published").GetBoolean());
         }
@@ -224,7 +232,9 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
             var subject = $"test.e2e.unsubscribe.{Guid.NewGuid():N}";
             var subjectsUrl = $"/api/environments/{envId}/core-nats/subjects";
 
-            using var streamCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var ct = TestContext.Current.CancellationToken;
+            using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            streamCts.CancelAfter(TimeSpan.FromSeconds(15));
 
             var streamTask = httpClient.GetAsync(
                 $"/api/environments/{envId}/core-nats/stream?subject={Uri.EscapeDataString(subject)}",
@@ -249,7 +259,6 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
 
             // The server tears the subscription down asynchronously, so poll to a deadline
             // rather than asserting once on a race.
-            var ct = TestContext.Current.CancellationToken;
             var deadline = DateTimeOffset.UtcNow + SubscriptionTeardownTimeout;
             bool stillListed;
             do
@@ -284,43 +293,6 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
     }
 
     [Fact]
-    public async Task GetSubjectsViaApi_ReturnsSubjectsWhenSubscriberActive()
-    {
-        var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
-        using (httpClient) using (handler)
-        {
-            var envName = $"e2e-{Guid.NewGuid():N}"[..16];
-            var envId = await RegisterNatsEnvironmentAsync(httpClient, envName);
-            var subject = $"test.e2e.subjects.{Guid.NewGuid():N}";
-            using var streamCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-
-            var streamTask = httpClient.GetAsync(
-                $"/api/environments/{envId}/core-nats/stream?subject={Uri.EscapeDataString(subject)}",
-                HttpCompletionOption.ResponseHeadersRead,
-                streamCts.Token);
-            await Task.Delay(500, streamCts.Token);
-            await httpClient.PostAsync(
-                $"/api/environments/{envId}/core-nats/publish",
-                JsonContent($$"""{"subject":"{{subject}}","payload":"wake subscriber"}"""),
-                streamCts.Token);
-
-            var streamResponse = await streamTask.WaitAsync(streamCts.Token);
-            streamResponse.EnsureSuccessStatusCode();
-
-            var response = await httpClient.GetAsync($"/api/environments/{envId}/core-nats/subjects", streamCts.Token);
-            response.EnsureSuccessStatusCode();
-
-            var body = await response.Content.ReadAsStringAsync(streamCts.Token);
-            var doc = JsonDocument.Parse(body);
-            Assert.Contains(doc.RootElement.EnumerateArray(), item =>
-                item.GetProperty("subject").GetString() == subject);
-
-            await streamCts.CancelAsync();
-            streamResponse.Dispose();
-        }
-    }
-
-    [Fact]
     public async Task StreamEndpoint_Returns400_ForEmptySubject()
     {
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
@@ -329,7 +301,8 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
             var envName = $"e2e-{Guid.NewGuid():N}"[..16];
             var envId = await RegisterNatsEnvironmentAsync(httpClient, envName);
 
-            var response = await httpClient.GetAsync($"/api/environments/{envId}/core-nats/stream");
+            var response = await httpClient.GetAsync($"/api/environments/{envId}/core-nats/stream",
+                TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         }
@@ -338,16 +311,17 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task GetClientsViaApi_ReturnsActiveNatsManagerClient()
     {
+        var ct = TestContext.Current.CancellationToken;
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
             var envName = $"e2e-{Guid.NewGuid():N}"[..16];
             var envId = await RegisterNatsEnvironmentAsync(httpClient, envName);
 
-            var response = await httpClient.GetAsync($"/api/environments/{envId}/core-nats/clients");
+            var response = await httpClient.GetAsync($"/api/environments/{envId}/core-nats/clients", ct);
             response.EnsureSuccessStatusCode();
 
-            var body = await response.Content.ReadAsStringAsync();
+            var body = await response.Content.ReadAsStringAsync(ct);
             var doc = JsonDocument.Parse(body);
             Assert.Equal(JsonValueKind.Array, doc.RootElement.ValueKind);
             Assert.Contains(doc.RootElement.EnumerateArray(), client =>
@@ -363,7 +337,8 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
         {
             var fakeEnvId = Guid.NewGuid();
 
-            var response = await httpClient.GetAsync($"/api/environments/{fakeEnvId}/core-nats/status");
+            var response = await httpClient.GetAsync($"/api/environments/{fakeEnvId}/core-nats/status",
+                TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
@@ -372,34 +347,37 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task PublishMessage_ThenStatusStillReturnsValidInfo()
     {
+        var ct = TestContext.Current.CancellationToken;
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
             var envName = $"e2e-{Guid.NewGuid():N}"[..16];
             var envId = await RegisterNatsEnvironmentAsync(httpClient, envName);
 
-            // Publish a message
             var publishResponse = await httpClient.PostAsync(
                 $"/api/environments/{envId}/core-nats/publish",
                 new StringContent("""{"subject":"test.stats.count","payload":"counting"}""",
-                    Encoding.UTF8, "application/json"));
+                    Encoding.UTF8, "application/json"),
+                ct);
             publishResponse.EnsureSuccessStatusCode();
 
-            var publishDoc = JsonDocument.Parse(await publishResponse.Content.ReadAsStringAsync());
+            var publishDoc = JsonDocument.Parse(await publishResponse.Content.ReadAsStringAsync(ct));
             Assert.True(publishDoc.RootElement.GetProperty("published").GetBoolean());
 
             // Status endpoint should still return valid server info after publish
-            var statusResponse = await httpClient.GetAsync($"/api/environments/{envId}/core-nats/status");
+            var statusResponse = await httpClient.GetAsync($"/api/environments/{envId}/core-nats/status", ct);
             statusResponse.EnsureSuccessStatusCode();
 
-            var statusDoc = JsonDocument.Parse(await statusResponse.Content.ReadAsStringAsync());
+            var statusDoc = JsonDocument.Parse(await statusResponse.Content.ReadAsStringAsync(ct));
             Assert.False(string.IsNullOrEmpty(statusDoc.RootElement.GetProperty("serverId").GetString()));
             Assert.True(statusDoc.RootElement.GetProperty("port").GetInt32() > 0);
         }
     }
 
     [Fact]
-    public async Task CoreNatsPage_ShowsSubjectTable_WhenSubscriberActive()
+    public Task CoreNatsPage_ShowsSubjectTable_WhenSubscriberActive() => SubscribeAndExpectSubjectAsync();
+
+    private async Task SubscribeAndExpectSubjectAsync()
     {
         var envId = await LoginAndSetupEnvironmentAsync("/core-nats");
         var subject = $"test.e2e.ui.{Guid.NewGuid():N}";
@@ -412,7 +390,8 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
         {
             await httpClient.PostAsync(
                 $"/api/environments/{envId}/core-nats/publish",
-                JsonContent($$"""{"subject":"{{subject}}","payload":"hello table"}"""));
+                JsonContent($$"""{"subject":"{{subject}}","payload":"hello table"}"""),
+                TestContext.Current.CancellationToken);
         }
 
         await Expect(ActiveSubjectRow(subject))
@@ -422,22 +401,7 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task SubjectFilter_ReducesVisibleRows()
     {
-        var envId = await LoginAndSetupEnvironmentAsync("/core-nats");
-        var subject = $"test.e2e.filter.{Guid.NewGuid():N}";
-
-        await Page.GetByLabel("Subject pattern").FillAsync(subject);
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Subscribe" }).ClickAsync();
-
-        var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
-        using (httpClient) using (handler)
-        {
-            await httpClient.PostAsync(
-                $"/api/environments/{envId}/core-nats/publish",
-                JsonContent($$"""{"subject":"{{subject}}","payload":"hello filter"}"""));
-        }
-
-        await Expect(ActiveSubjectRow(subject))
-            .ToBeVisibleAsync(new() { Timeout = 20_000 });
+        await SubscribeAndExpectSubjectAsync();
 
         await Page.GetByLabel("Filter subjects").FillAsync("does.not.match");
 
@@ -478,7 +442,8 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
             var response = await httpClient.PostAsync(
                 $"/api/environments/{fakeEnvId}/core-nats/publish",
                 new StringContent("""{"subject":"test","payload":"should fail"}""",
-                    Encoding.UTF8, "application/json"));
+                    Encoding.UTF8, "application/json"),
+                TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }

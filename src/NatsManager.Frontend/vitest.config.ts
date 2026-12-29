@@ -1,17 +1,28 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
+const buildTests = ['src/precompression.test.ts']
+
 export default defineConfig({
   plugins: [react()],
   test: {
     globals: true,
     environment: 'jsdom',
-    // Most of the run used to be spent starting jsdom and re-importing Mantine for each test
-    // file. VM threads reuse the worker and its loaded dependencies, and still give every file
-    // its own global scope and module graph, so mocks and DOM state do not leak between files.
-    pool: 'vmThreads',
-    include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test-setup.ts'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'app',
+          // Reuse jsdom workers while keeping each test file in its own VM context.
+          pool: 'vmThreads',
+          include: ['src/**/*.test.{ts,tsx}'],
+          exclude: buildTests,
+        },
+      },
+      // Rolldown's native bindings reject Vite plugin objects from another VM context.
+      { extends: true, test: { name: 'build', pool: 'forks', include: buildTests } },
+    ],
     coverage: {
       provider: 'v8',
       // SonarQube analyses from the repository root, so LCOV paths must be relative to it.

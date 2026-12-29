@@ -1,3 +1,4 @@
+import { brotliCompressSync, gzipSync } from 'node:zlib'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ColorSchemeScript } from '@mantine/core'
@@ -19,8 +20,30 @@ function mantineColorSchemePlugin(): Plugin {
   }
 }
 
+function precompress(): Plugin {
+  return {
+    name: 'precompress',
+    apply: 'build',
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        for (const file of Object.values(bundle)) {
+          if (!/\.(html|js|css)$/.test(file.fileName)) continue
+          const bytes = file.type === 'chunk' ? file.code : file.source
+          this.emitFile({ type: 'asset', fileName: file.fileName + '.gz', source: gzipSync(bytes, { level: 6 }) })
+          this.emitFile({ type: 'asset', fileName: file.fileName + '.br', source: brotliCompressSync(bytes) })
+        }
+      },
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), mantineColorSchemePlugin()],
+  plugins: [react(), mantineColorSchemePlugin(), precompress()],
+  resolve: {
+    // XYFlow imports the compatibility package for React versions before 19.
+    alias: { 'react-compiler-runtime': 'react/compiler-runtime' },
+  },
   server: {
     port: Number.parseInt(process.env.PORT || '5173', 10),
     proxy: {
@@ -49,5 +72,19 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules\/(react|react-dom|scheduler)\// },
+            { name: 'tanstack-db', test: /node_modules\/@tanstack\/(db|react-db)\// },
+            // Claim startup dependencies first so the authenticated shell stays lazy.
+            { name: 'core', test: /\/src\/main\.tsx$/ },
+            { name: 'shell', test: /\/src\/shared\/AppLayout\.tsx$/ },
+            { name: 'signalr', test: /node_modules\/@microsoft\/signalr\// },
+          ],
+        },
+      },
+    },
   },
 })

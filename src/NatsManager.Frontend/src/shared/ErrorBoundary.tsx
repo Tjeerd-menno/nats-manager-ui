@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Alert, Button, Stack } from '@mantine/core';
+import { RouteLoadError } from './lazyRoute';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -38,7 +39,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               variant="light"
               color="red"
               size="xs"
-              onClick={() => this.setState({ error: null })}
+              onClick={() => {
+                // A rejected lazy import stays cached for the lifetime of the document.
+                if (this.state.error instanceof RouteLoadError) globalThis.location.reload();
+                else this.setState({ error: null });
+              }}
             >
               Try again
             </Button>

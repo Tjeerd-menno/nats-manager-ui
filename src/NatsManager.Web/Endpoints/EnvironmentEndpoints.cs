@@ -29,7 +29,7 @@ public static class EnvironmentEndpoints
     }
 
     private static async Task<IResult> GetEnvironments(
-        [AsParameters] GetEnvironmentsQueryParams queryParams,
+        [AsParameters] PagedQueryParams queryParams,
         ClaimsPrincipal user,
         IUseCase<GetEnvironmentsQuery, PaginatedResult<EnvironmentListItem>> useCase,
         CancellationToken cancellationToken)
@@ -49,10 +49,12 @@ public static class EnvironmentEndpoints
 
     private static async Task<IResult> GetEnvironmentDetail(
         Guid id,
+        ClaimsPrincipal user,
         IUseCase<GetEnvironmentDetailQuery, EnvironmentDetailResult> useCase,
         CancellationToken cancellationToken)
     {
-        return await useCase.ExecuteToResultAsync(new GetEnvironmentDetailQuery(id), cancellationToken);
+        var query = new GetEnvironmentDetailQuery(id, user.IsInRoleForEnvironment(Role.PredefinedNames.Administrator, id));
+        return await useCase.ExecuteToResultAsync(query, cancellationToken);
     }
 
     private static async Task<IResult> RegisterEnvironment(
@@ -61,8 +63,8 @@ public static class EnvironmentEndpoints
         IUseCase<RegisterEnvironmentCommand, RegisterEnvironmentResult> useCase,
         CancellationToken cancellationToken)
     {
-        // The environment does not exist yet, so only a global administrator can set its monitoring URL.
-        if (NormalizeMonitoringUrl(request.MonitoringUrl) is not null
+        // No environment exists yet, so only a global administrator can set these values.
+        if ((request.IsProduction || NormalizeMonitoringUrl(request.MonitoringUrl) is not null)
             && !user.IsInRole(Role.PredefinedNames.Administrator))
         {
             return Results.Forbid();
@@ -94,7 +96,8 @@ public static class EnvironmentEndpoints
     {
         var environment = await environmentRepository.GetByIdAsync(id, cancellationToken);
         if (environment is not null
-            && HasMonitoringUrlChanged(environment.MonitoringUrl, request.MonitoringUrl)
+            && (environment.IsProduction != request.IsProduction
+                || HasMonitoringUrlChanged(environment.MonitoringUrl, request.MonitoringUrl))
             && !user.IsInRoleForEnvironment(Role.PredefinedNames.Administrator, id))
         {
             return Results.Forbid();
@@ -154,15 +157,6 @@ public static class EnvironmentEndpoints
 
         return await useCase.ExecuteToResultAsync(command, cancellationToken);
     }
-}
-
-public sealed record GetEnvironmentsQueryParams
-{
-    [FromQuery] public int? Page { get; init; }
-    [FromQuery] public int? PageSize { get; init; }
-    [FromQuery] public string? SortBy { get; init; }
-    [FromQuery] public string? SortOrder { get; init; }
-    [FromQuery] public string? Search { get; init; }
 }
 
 public sealed record RegisterEnvironmentRequest(

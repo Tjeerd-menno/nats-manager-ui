@@ -26,7 +26,9 @@ public sealed class MonitoringEndpointTests : IClassFixture<NatsManagerWebAppFac
         _factory.EnvironmentRepository.GetByIdAsync(environmentId, Arg.Any<CancellationToken>())
             .Returns((Environment?)null);
 
-        var response = await _client.GetAsync($"/api/environments/{environmentId}/monitoring/metrics/history");
+        var response = await _client.GetAsync(
+            $"/api/environments/{environmentId}/monitoring/metrics/history",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
@@ -38,7 +40,9 @@ public sealed class MonitoringEndpointTests : IClassFixture<NatsManagerWebAppFac
         _factory.EnvironmentRepository.GetByIdAsync(environment.Id, Arg.Any<CancellationToken>())
             .Returns(environment);
 
-        var response = await _client.GetAsync($"/api/environments/{environment.Id}/monitoring/metrics/history");
+        var response = await _client.GetAsync(
+            $"/api/environments/{environment.Id}/monitoring/metrics/history",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
@@ -59,7 +63,9 @@ public sealed class MonitoringEndpointTests : IClassFixture<NatsManagerWebAppFac
             .Returns(environment);
         _factory.MonitoringMetricsStore.GetHistory(environment.Id).Returns([snapshot]);
 
-        var response = await _client.GetAsync($"/api/environments/{environment.Id}/monitoring/metrics/history");
+        var response = await _client.GetAsync(
+            $"/api/environments/{environment.Id}/monitoring/metrics/history",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -74,7 +80,9 @@ public sealed class MonitoringEndpointTests : IClassFixture<NatsManagerWebAppFac
         _factory.MonitoringMetricsStore.GetHistory(environment.Id).Returns([]);
         var client = _factory.CreateAuthenticatedClientWithScopedRole(Role.PredefinedNames.ReadOnly, environment.Id);
 
-        var response = await client.GetAsync($"/api/environments/{environment.Id}/monitoring/metrics/history");
+        var response = await client.GetAsync(
+            $"/api/environments/{environment.Id}/monitoring/metrics/history",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -86,37 +94,11 @@ public sealed class MonitoringEndpointTests : IClassFixture<NatsManagerWebAppFac
         var otherEnvironmentId = Guid.NewGuid();
         var client = _factory.CreateAuthenticatedClientWithScopedRole(Role.PredefinedNames.ReadOnly, otherEnvironmentId);
 
-        var response = await client.GetAsync($"/api/environments/{environmentId}/monitoring/metrics/history");
+        var response = await client.GetAsync(
+            $"/api/environments/{environmentId}/monitoring/metrics/history",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-    }
-
-    [Fact]
-    public async Task GetClusterOverview_WhenNoObservationData_ShouldReturn503()
-    {
-        var environment = Environment.Create("Test", "nats://localhost:4222");
-        environment.UpdateMonitoringSettings("http://localhost:8222", 30);
-        _factory.EnvironmentRepository.GetByIdAsync(environment.Id, Arg.Any<CancellationToken>())
-            .Returns(environment);
-        _factory.ClusterObservationStore.GetLatest(environment.Id).Returns((ClusterObservation?)null);
-
-        var response = await _client.GetAsync($"/api/environments/{environment.Id}/monitoring/cluster/overview");
-
-        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
-    }
-
-    [Fact]
-    public async Task GetClusterOverview_WhenObservationAvailable_ShouldReturn200()
-    {
-        var environment = Environment.Create("Test", "nats://localhost:4222");
-        environment.UpdateMonitoringSettings("http://localhost:8222", 30);
-        _factory.EnvironmentRepository.GetByIdAsync(environment.Id, Arg.Any<CancellationToken>())
-            .Returns(environment);
-        _factory.ClusterObservationStore.GetLatest(environment.Id).Returns(BuildObservation(environment.Id));
-
-        var response = await _client.GetAsync($"/api/environments/{environment.Id}/monitoring/cluster/overview");
-
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -128,7 +110,9 @@ public sealed class MonitoringEndpointTests : IClassFixture<NatsManagerWebAppFac
             .Returns(environment);
         _factory.ClusterObservationStore.GetLatest(environment.Id).Returns((ClusterObservation?)null);
 
-        var response = await _client.GetAsync($"/api/environments/{environment.Id}/monitoring/cluster/topology");
+        var response = await _client.GetAsync(
+            $"/api/environments/{environment.Id}/monitoring/cluster/topology",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
     }
@@ -142,7 +126,9 @@ public sealed class MonitoringEndpointTests : IClassFixture<NatsManagerWebAppFac
             .Returns(environment);
         _factory.ClusterObservationStore.GetLatest(environment.Id).Returns(BuildObservation(environment.Id));
 
-        var response = await _client.GetAsync($"/api/environments/{environment.Id}/monitoring/cluster/topology");
+        var response = await _client.GetAsync(
+            $"/api/environments/{environment.Id}/monitoring/cluster/topology",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }

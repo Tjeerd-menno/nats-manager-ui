@@ -18,7 +18,7 @@ public sealed class AccessControlEndpointTests : IClassFixture<NatsManagerWebApp
     {
         using var client = _factory.CreateAnonymousClient();
 
-        var response = await client.GetAsync("/api/access-control/roles");
+        var response = await client.GetAsync("/api/access-control/roles", TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
@@ -28,7 +28,7 @@ public sealed class AccessControlEndpointTests : IClassFixture<NatsManagerWebApp
     {
         using var client = _factory.CreateAuthenticatedClient(Role.PredefinedNames.Auditor);
 
-        var response = await client.GetAsync("/api/access-control/roles");
+        var response = await client.GetAsync("/api/access-control/roles", TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
@@ -38,7 +38,7 @@ public sealed class AccessControlEndpointTests : IClassFixture<NatsManagerWebApp
     {
         using var client = _factory.CreateAuthenticatedClientWithScopedRole(Role.PredefinedNames.Administrator, Guid.NewGuid());
 
-        var response = await client.GetAsync("/api/access-control/roles");
+        var response = await client.GetAsync("/api/access-control/roles", TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
@@ -48,7 +48,7 @@ public sealed class AccessControlEndpointTests : IClassFixture<NatsManagerWebApp
     {
         using var client = _factory.CreateAuthenticatedClient(Role.PredefinedNames.Administrator);
 
-        var response = await client.GetAsync("/api/access-control/roles");
+        var response = await client.GetAsync("/api/access-control/roles", TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }

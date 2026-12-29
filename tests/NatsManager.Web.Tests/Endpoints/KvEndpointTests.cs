@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json;
 using Shouldly;
 using NSubstitute;
 using NatsManager.Application.Modules.KeyValue.Models;
@@ -26,7 +25,9 @@ public sealed class KvEndpointTests : IClassFixture<NatsManagerWebAppFactory>
         _factory.KvStoreAdapter.ListBucketsAsync(envId, Arg.Any<CancellationToken>())
             .Returns(new List<KvBucketInfo>());
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/kv/buckets");
+        var response = await _client.GetAsync(
+            $"/api/environments/{envId}/kv/buckets",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -37,14 +38,16 @@ public sealed class KvEndpointTests : IClassFixture<NatsManagerWebAppFactory>
         var envId = Guid.NewGuid();
         using var client = _factory.CreateAuthenticatedClient(Role.PredefinedNames.Auditor);
 
-        var response = await client.GetAsync($"/api/environments/{envId}/kv/buckets/bucket/keys/key");
+        var response = await client.GetAsync(
+            $"/api/environments/{envId}/kv/buckets/bucket/keys/key",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         await _factory.KvStoreAdapter.DidNotReceiveWithAnyArgs().GetKeyAsync(
             default,
             string.Empty,
             string.Empty,
-            default);
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -53,14 +56,16 @@ public sealed class KvEndpointTests : IClassFixture<NatsManagerWebAppFactory>
         var envId = Guid.NewGuid();
         using var client = _factory.CreateAuthenticatedClient(Role.PredefinedNames.Auditor);
 
-        var response = await client.GetAsync($"/api/environments/{envId}/kv/buckets/bucket/keys");
+        var response = await client.GetAsync(
+            $"/api/environments/{envId}/kv/buckets/bucket/keys",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         await _factory.KvStoreAdapter.DidNotReceiveWithAnyArgs().ListKeysAsync(
             default,
             string.Empty,
             default,
-            default);
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -69,23 +74,40 @@ public sealed class KvEndpointTests : IClassFixture<NatsManagerWebAppFactory>
         var envId = Guid.NewGuid();
         using var client = _factory.CreateAuthenticatedClient(Role.PredefinedNames.Auditor);
 
-        var response = await client.GetAsync($"/api/environments/{envId}/kv/buckets/bucket/keys/key/history");
+        var response = await client.GetAsync(
+            $"/api/environments/{envId}/kv/buckets/bucket/keys/key/history",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         await _factory.KvStoreAdapter.DidNotReceiveWithAnyArgs().GetKeyHistoryAsync(
             default,
             string.Empty,
             string.Empty,
-            default);
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task DeleteBucket_WithoutConfirmHeader_ShouldReturn400()
     {
         var envId = Guid.NewGuid();
-        var response = await _client.DeleteAsync($"/api/environments/{envId}/kv/buckets/test");
+        var response = await _client.DeleteAsync(
+            $"/api/environments/{envId}/kv/buckets/test",
+            TestContext.Current.CancellationToken);
 
-        await ShouldBeConfirmationValidationProblem(response);
+        await response.ShouldBeConfirmationValidationProblem();
+    }
+
+    [Fact]
+    public async Task PutKey_MalformedBase64_ShouldReturn400WithoutWriting()
+    {
+        var envId = Guid.NewGuid();
+        var ct = TestContext.Current.CancellationToken;
+        var response = await _client.PutAsJsonAsync($"/api/environments/{envId}/kv/buckets/bucket/keys/key",
+            new { Value = "invalid!" }, ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        await _factory.KvStoreAdapter.DidNotReceive().PutKeyAsync(envId, "bucket", "key",
+            Arg.Any<byte[]>(), Arg.Any<long?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -96,7 +118,9 @@ public sealed class KvEndpointTests : IClassFixture<NatsManagerWebAppFactory>
             .Returns(1L);
 
         var payload = new { Value = "dGVzdA==" };
-        var response = await _client.PutAsJsonAsync($"/api/environments/{envId}/kv/buckets/bucket/keys/key", payload);
+        var response = await _client.PutAsJsonAsync(
+            $"/api/environments/{envId}/kv/buckets/bucket/keys/key", payload,
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -105,17 +129,10 @@ public sealed class KvEndpointTests : IClassFixture<NatsManagerWebAppFactory>
     public async Task DeleteKey_WithoutConfirmHeader_ShouldReturn400()
     {
         var envId = Guid.NewGuid();
-        var response = await _client.DeleteAsync($"/api/environments/{envId}/kv/buckets/bucket/keys/key");
+        var response = await _client.DeleteAsync(
+            $"/api/environments/{envId}/kv/buckets/bucket/keys/key",
+            TestContext.Current.CancellationToken);
 
-        await ShouldBeConfirmationValidationProblem(response);
-    }
-
-    private static async Task ShouldBeConfirmationValidationProblem(HttpResponseMessage response)
-    {
-        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        json.RootElement.GetProperty("errors").GetProperty("X-Confirm").EnumerateArray().Single().GetString()
-            .ShouldBe("X-Confirm header must be 'true' for destructive operations.");
+        await response.ShouldBeConfirmationValidationProblem();
     }
 }

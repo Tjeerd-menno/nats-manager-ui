@@ -3,20 +3,46 @@ import { ResourceTable } from '../../shared/ResourceTable';
 import { LoadingState } from '../../shared/LoadingState';
 import { LoadingRows } from '../../shared/LoadingRows';
 import { ActionRow } from '../../shared/ActionRow';
+import { modals } from '@mantine/modals';
+import { isAxiosError } from 'axios';
+import { apiEndpoints } from '../../api/endpoints';
 import { useState, useRef } from 'react';
 import { Title, Text, Table, Card, Stack, Group, Button, TextInput, Modal, ActionIcon, NumberInput } from '@mantine/core';
 import { useObjectBuckets, useObjects, useObjectInfo, useCreateObjectBucket, useDeleteObjectBucket, useUploadObject, useDeleteObject } from './hooks/useObjectStore';
 import { useEnvironmentContext } from '../environments/EnvironmentContext';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useLocation, useParams, useNavigate } from 'react-router-dom';
 import { OpenRelationshipMapButton } from '../relationships/components/OpenRelationshipMapButton';
 import { formatBytes, formatDateTime } from '../../shared/formatting';
-import { validateNatsName, validateObjectName, validateUnlimitedInteger } from '../../shared/validation';
+import { isObjectPathSegment, validateNatsName, validateObjectName, validateUnlimitedInteger } from '../../shared/validation';
+
+function confirmDelete(message: string, onConfirm: () => void) {
+  modals.openConfirmModal({
+    title: 'Confirm deletion',
+    children: <Text size="sm">{message} This action cannot be undone.</Text>,
+    labels: { confirm: 'Delete', cancel: 'Cancel' },
+    confirmProps: { color: 'red' },
+    onConfirm,
+  });
+}
+
+function objectNameFromPath(pathname: string) {
+  // React Router turns even a literal "%2F" into "/" in params. Decode the raw segment once.
+  const segment = pathname.split('/').filter(Boolean).at(-1);
+  try {
+    return decodeURIComponent(segment ?? '');
+  } catch {
+    return '';
+  }
+}
 
 export default function ObjectStorePage() {
-  const { bucketName, objectName } = useParams();
+  const { bucketName, objectName: objectParam } = useParams();
+  const { pathname } = useLocation();
   const { selectedEnvironmentId } = useEnvironmentContext();
 
-  if (bucketName && objectName) {
+  if (bucketName && objectParam) {
+    const objectName = objectNameFromPath(pathname);
+    if (!isObjectPathSegment(objectName)) return <Text role="alert" c="red">Could not load object</Text>;
     return <ObjectDetail environmentId={selectedEnvironmentId} bucketName={bucketName} objectName={objectName} />;
   }
   if (bucketName) {
@@ -29,7 +55,7 @@ function BucketList({ environmentId }: { environmentId: string | null }) {
   const navigate = useNavigate();
   const { data, isLoading } = useObjectBuckets(environmentId);
   const createMutation = useCreateObjectBucket(environmentId);
-  const deleteMutation = useDeleteObjectBucket(environmentId);
+  const deleteMutation = useDeleteObjectBucket();
   const [createOpen, setCreateOpen] = useState(false);
   const [bucketNameInput, setBucketNameInput] = useState('');
   const [description, setDescription] = useState('');
@@ -81,7 +107,19 @@ function BucketList({ environmentId }: { environmentId: string | null }) {
               <Table.Td>{bucket.objectCount}</Table.Td>
               <Table.Td>{formatBytes(bucket.totalSize)}</Table.Td>
               <Table.Td>
-                <ActionIcon aria-label={`Delete ${bucket.bucketName}`} color="red" variant="subtle" onClick={(e) => { e.stopPropagation(); deleteMutation.mutate(bucket.bucketName); }}><IconTrash size={16} /></ActionIcon>
+                <ActionIcon
+                  aria-label={`Delete bucket ${bucket.bucketName}`}
+                  color="red"
+                  variant="subtle"
+                  disabled={deleteMutation.isPending}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    confirmDelete(
+                      `Delete bucket "${bucket.bucketName}" and all its objects in environment ${environmentId}?`,
+                      () => deleteMutation.mutate({ environmentId, bucketName: bucket.bucketName }),
+                    );
+                  }}
+                ><IconTrash size={16} /></ActionIcon>
               </Table.Td>
             </ActionRow>
           ))}
@@ -104,7 +142,7 @@ function ObjectList({ environmentId, bucketName }: { environmentId: string | nul
   const navigate = useNavigate();
   const { data, isLoading } = useObjects(environmentId, bucketName);
   const uploadMutation = useUploadObject(environmentId, bucketName);
-  const deleteMutation = useDeleteObject(environmentId, bucketName);
+  const deleteMutation = useDeleteObject();
   const [uploadOpen, setUploadOpen] = useState(false);
   const [objectNameInput, setObjectNameInput] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -149,17 +187,47 @@ function ObjectList({ environmentId, bucketName }: { environmentId: string | nul
         </Table.Thead>
         <Table.Tbody>
           {isLoading && <LoadingRows columns={6} />}
-          {objects.map((objectInfo) => (
-            <ActionRow key={objectInfo.name} label={`Open ${objectInfo.name}`} onActivate={() => navigate(`/objectstore/buckets/${bucketName}/objects/${objectInfo.name}`)}>
-              <Table.Td>{objectInfo.name}</Table.Td>
-              <Table.Td>{formatBytes(objectInfo.size)}</Table.Td>
-              <Table.Td>{objectInfo.contentType || 'unknown'}</Table.Td>
-              <Table.Td>{objectInfo.chunks}</Table.Td>
-              <Table.Td>
-                <ActionIcon aria-label={`Delete ${objectInfo.name}`} color="red" variant="subtle" onClick={(e) => { e.stopPropagation(); deleteMutation.mutate(objectInfo.name); }}><IconTrash size={16} /></ActionIcon>
-              </Table.Td>
-            </ActionRow>
-          ))}
+          {objects.map((objectInfo) => {
+            const addressable = isObjectPathSegment(objectInfo.name);
+            const cells = (
+              <>
+                <Table.Td>{objectInfo.name}</Table.Td>
+                <Table.Td>{formatBytes(objectInfo.size)}</Table.Td>
+                <Table.Td>{objectInfo.contentType || 'unknown'}</Table.Td>
+                <Table.Td>{objectInfo.chunks}</Table.Td>
+                <Table.Td>
+                  <ActionIcon
+                    aria-label={`Delete object ${objectInfo.name}`}
+                    color="red"
+                    variant="subtle"
+                    disabled={!addressable || deleteMutation.isPending}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!environmentId) return;
+                      confirmDelete(
+                        `Delete object "${objectInfo.name}" from bucket "${bucketName}" in environment ${environmentId}?`,
+                        () => deleteMutation.mutate({ environmentId, bucketName, objectName: objectInfo.name }),
+                      );
+                    }}
+                  ><IconTrash size={16} /></ActionIcon>
+                </Table.Td>
+              </>
+            );
+            return addressable ? (
+              <ActionRow
+                key={objectInfo.name}
+                label={`Open ${objectInfo.name}`}
+                onActivate={() => navigate(`/objectstore/buckets/${bucketName}/objects/${encodeURIComponent(objectInfo.name)}`)}
+              >
+                {cells}
+              </ActionRow>
+            ) : (
+              <Table.Tr key={objectInfo.name} h={43} title="This object name cannot be addressed by the API">
+                {cells}
+                <Table.Td />
+              </Table.Tr>
+            );
+          })}
         </Table.Tbody>
       </ResourceTable>
 
@@ -181,16 +249,29 @@ function ObjectList({ environmentId, bucketName }: { environmentId: string | nul
 }
 
 function ObjectDetail({ environmentId, bucketName, objectName }: { environmentId: string | null; bucketName: string; objectName: string }) {
-  const { data: objectInfo, isLoading } = useObjectInfo(environmentId, bucketName, objectName);
+  const { data: objectInfo, isLoading, error } = useObjectInfo(environmentId, bucketName, objectName);
 
   if (isLoading) return <LoadingState view="object" />;
-  if (!objectInfo) return <Text c="red">Object not found</Text>;
+  if (!environmentId) return <Text c="dimmed">Select an environment to view this object.</Text>;
+  if (!objectInfo || error) {
+    const missing = isAxiosError(error) && error.response?.status === 404;
+    return <Text role="alert" c="red">{missing ? 'Object not found' : 'Could not load object'}</Text>;
+  }
 
   return (
     <Stack>
       <Group justify="space-between">
         <Title order={2}>{objectInfo.name}</Title>
-        {environmentId && <OpenRelationshipMapButton environmentId={environmentId} resourceId={`${bucketName}/${objectName}`} resourceType="ObjectStoreObject" />}
+        <Group>
+          <OpenRelationshipMapButton environmentId={environmentId} resourceId={`${bucketName}/${objectName}`} resourceType="ObjectStoreObject" />
+          <Button
+            component="a"
+            href={`/api${apiEndpoints.objectInfo(environmentId, bucketName, objectName)}/download`}
+            download={objectName}
+          >
+            Download ({formatBytes(objectInfo.size)})
+          </Button>
+        </Group>
       </Group>
       <Card shadow="sm" padding="lg" radius="md" withBorder>
         <Group>

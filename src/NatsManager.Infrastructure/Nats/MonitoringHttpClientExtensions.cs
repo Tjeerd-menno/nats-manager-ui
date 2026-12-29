@@ -40,8 +40,7 @@ internal static class MonitoringHttpClientExtensions
             }
 
             response.EnsureSuccessStatusCode();
-            var value = await response.Content.ReadFromJsonAsync<T>(cancellationToken: cancellationToken);
-            return MonitoringHttpResult<T>.Success(value);
+            return await response.ReadJsonResultAsync<T>(cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -61,27 +60,12 @@ internal static class MonitoringHttpClientExtensions
         }
     }
 
-    public static async Task<MonitoringHttpResult<T>> ReadJsonOrFailureAsync<T>(
+    public static async Task<MonitoringHttpResult<T>> ReadJsonResultAsync<T>(
         this HttpResponseMessage response,
         CancellationToken cancellationToken)
         where T : class
     {
-        try
-        {
-            var value = await response.Content.ReadFromJsonAsync<T>(cancellationToken: cancellationToken);
-            return MonitoringHttpResult<T>.Success(value);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (OperationCanceledException ex)
-        {
-            return MonitoringHttpResult<T>.Failure(MonitoringFailureKind.Timeout, ex.Message);
-        }
-        catch (JsonException ex)
-        {
-            return MonitoringHttpResult<T>.Failure(MonitoringFailureKind.Json, ex.Message);
-        }
+        var value = await response.Content.ReadFromJsonAsync<T>(cancellationToken: cancellationToken);
+        return MonitoringHttpResult<T>.Success(value);
     }
 }

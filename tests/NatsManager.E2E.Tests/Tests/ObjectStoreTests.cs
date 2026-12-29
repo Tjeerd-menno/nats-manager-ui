@@ -18,30 +18,6 @@ public sealed class ObjectStoreTests(AppHostFixture fixture) : E2ETestBase(fixtu
     }
 
     [Fact]
-    public async Task CanCreateObjectStoreBucket()
-    {
-        var bucketName = $"e2e-obj-{Guid.NewGuid():N}"[..16];
-
-        await LoginAndSetupEnvironmentAsync("/objectstore/buckets");
-
-        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Object Store" }))
-            .ToBeVisibleAsync(new() { Timeout = 10_000 });
-
-        // Click Create Bucket
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Create Bucket" }).ClickAsync();
-
-        // Fill in the bucket form
-        await Page.GetByLabel("Bucket Name").FillAsync(bucketName);
-
-        // Submit
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Create", Exact = true }).ClickAsync();
-
-        // Verify the bucket appears in the table
-        await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = bucketName }))
-            .ToBeVisibleAsync(new() { Timeout = 10_000 });
-    }
-
-    [Fact]
     public async Task CanViewObjectStoreBucketDetail()
     {
         var bucketName = $"e2e-objd-{Guid.NewGuid():N}"[..16];
@@ -57,7 +33,7 @@ public sealed class ObjectStoreTests(AppHostFixture fixture) : E2ETestBase(fixtu
         await Page.GetByRole(AriaRole.Button, new() { Name = "Create", Exact = true }).ClickAsync();
 
         // Click on the bucket (wait for form to close first)
-        var bucketCell = Page.GetByRole(AriaRole.Cell, new() { Name = bucketName });
+        var bucketCell = Page.GetByRole(AriaRole.Cell, new() { Name = bucketName, Exact = true });
         await Expect(bucketCell).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Page.WaitForTimeoutAsync(500);
         await bucketCell.ClickAsync();
@@ -83,54 +59,98 @@ public sealed class ObjectStoreTests(AppHostFixture fixture) : E2ETestBase(fixtu
         await Page.GetByRole(AriaRole.Button, new() { Name = "Create", Exact = true }).ClickAsync();
 
         // Wait for bucket to appear
-        await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = bucketName }))
+        await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = bucketName, Exact = true }))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });
-        await Page.WaitForTimeoutAsync(500);
+        await Page.GetByRole(AriaRole.Button, new() { Name = $"Delete bucket {bucketName}", Exact = true }).ClickAsync();
+        var dialog = Page.GetByRole(AriaRole.Dialog, new() { Name = "Confirm deletion" });
+        await Expect(dialog).ToContainTextAsync(bucketName);
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true }).ClickAsync();
 
-        // Click the delete button (emoji trash icon, no confirmation modal)
-        var bucketRow = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = bucketName });
-        await bucketRow.GetByRole(AriaRole.Button).ClickAsync();
-
-        // Bucket should be removed (no confirmation step - ObjStore deletes directly)
-        await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = bucketName }))
+        await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = bucketName, Exact = true }))
             .ToBeHiddenAsync(new() { Timeout = 15_000 });
     }
 
     [Fact]
-    public async Task CanUploadAndDownloadObject()
+    public async Task ConfirmDelete_RemovesOnlyTheNamedObject()
     {
-        var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
-        using (httpClient) using (handler)
+        var ct = TestContext.Current.CancellationToken;
+        var envId = await LoginAndSetupEnvironmentAsync("/objectstore/buckets");
+        var bucket = $"e2e-safe-{Guid.NewGuid():N}"[..18];
+        var path = $"/api/environments/{envId}/objectstore/buckets";
+        var (client, handler) = await CreateAuthenticatedHttpClientAsync();
+        using (client)
+        using (handler)
         {
-            var envName = $"e2e-{Guid.NewGuid():N}"[..16];
-            var envId = await RegisterNatsEnvironmentAsync(httpClient, envName);
-
-            // Create a bucket
-            var bucketName = $"e2e-upd-{Guid.NewGuid():N}"[..16];
-            var createResponse = await httpClient.PostAsync($"/api/environments/{envId}/objectstore/buckets",
-                new StringContent($$"""{"bucketName":"{{bucketName}}"}""",
-                    System.Text.Encoding.UTF8, "application/json"));
-            createResponse.EnsureSuccessStatusCode();
-
-            // Upload a file
-            var content = System.Text.Encoding.UTF8.GetBytes("Hello, World! This is test content.");
-            var uploadResponse = await httpClient.PostAsync(
-                $"/api/environments/{envId}/objectstore/buckets/{bucketName}/objects/test-file.txt/upload",
-                new ByteArrayContent(content) { Headers = { { "Content-Type", "application/octet-stream" } } });
-            Assert.Equal(System.Net.HttpStatusCode.Created, uploadResponse.StatusCode);
-
-            // Download and verify content
-            var downloadResponse = await httpClient.GetAsync(
-                $"/api/environments/{envId}/objectstore/buckets/{bucketName}/objects/test-file.txt/download");
-            downloadResponse.EnsureSuccessStatusCode();
-            var downloaded = await downloadResponse.Content.ReadAsByteArrayAsync();
-            Assert.Equal(content, downloaded);
+            var create = await client.PostAsync(path, new StringContent($$"""{"bucketName":"{{bucket}}"}""",
+                System.Text.Encoding.UTF8, "application/json"),
+                ct);
+            create.EnsureSuccessStatusCode();
+            const string target = "report#2?final";
+            foreach (var name in new[] { "report", target })
+            {
+                var response = await client.PostAsync($"{path}/{bucket}/objects/{Uri.EscapeDataString(name)}/upload",
+                    new ByteArrayContent("content"u8.ToArray()) { Headers = { { "Content-Type", "application/octet-stream" } } },
+                    ct);
+                response.EnsureSuccessStatusCode();
+            }
+            await NavigateAsync($"/objectstore/buckets/{bucket}");
+            var remove = Page.GetByRole(AriaRole.Button, new() { Name = $"Delete object {target}", Exact = true });
+            var dialog = Page.GetByRole(AriaRole.Dialog, new() { Name = "Confirm deletion" });
+            await remove.ClickAsync();
+            await Expect(dialog).ToContainTextAsync(target);
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+            await Expect(dialog).ToBeHiddenAsync();
+            await remove.ClickAsync();
+            var deleted = await Page.RunAndWaitForResponseAsync(
+                () => dialog.GetByRole(AriaRole.Button, new() { Name = "Delete" }).ClickAsync(),
+                r => r.Request.Method == "DELETE" && r.Url.Contains($"/{bucket}/objects/"));
+            Assert.True(deleted.Ok);
+            await Page.ReloadAsync();
+            await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = "report", Exact = true })).ToBeVisibleAsync();
+            await Expect(remove).ToHaveCountAsync(0);
         }
+    }
+
+    [Theory]
+    [InlineData("report#2%23.txt")]
+    [InlineData("reports%2Ffinal.txt")]
+    public async Task CanUploadAndDownloadObject(string name)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var envId = await LoginAndSetupEnvironmentAsync("/objectstore/buckets");
+        var bucket = $"e2e-upd-{Guid.NewGuid():N}"[..16];
+        byte[] content = [0, 1, 255, 13, 10];
+        var (client, handler) = await CreateAuthenticatedHttpClientAsync();
+        using (client)
+        using (handler)
+        {
+            var path = $"/api/environments/{envId}/objectstore/buckets";
+            var create = await client.PostAsync(path, new StringContent($$"""{"bucketName":"{{bucket}}"}""",
+                System.Text.Encoding.UTF8, "application/json"),
+                ct);
+            create.EnsureSuccessStatusCode();
+            var upload = await client.PostAsync($"{path}/{bucket}/objects/{Uri.EscapeDataString(name)}/upload",
+                new ByteArrayContent(content) { Headers = { { "Content-Type", "application/octet-stream" } } },
+                ct);
+            Assert.Equal(System.Net.HttpStatusCode.Created, upload.StatusCode);
+        }
+
+        await NavigateAsync($"/objectstore/buckets/{bucket}");
+        await Page.GetByRole(AriaRole.Cell, new() { Name = name, Exact = true }).ClickAsync();
+        var link = Page.GetByRole(AriaRole.Link, new() { Name = "Download" });
+        await Expect(link).ToBeVisibleAsync();
+        var download = await Page.RunAndWaitForDownloadAsync(() => link.ClickAsync());
+        Assert.Equal(name, download.SuggestedFilename);
+        await using var stream = await download.CreateReadStreamAsync();
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, ct);
+        Assert.Equal(content, buffer.ToArray());
     }
 
     [Fact]
     public async Task CanGetObjectDetail()
     {
+        var ct = TestContext.Current.CancellationToken;
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
@@ -140,18 +160,21 @@ public sealed class ObjectStoreTests(AppHostFixture fixture) : E2ETestBase(fixtu
             var bucketName = $"e2e-det-{Guid.NewGuid():N}"[..16];
             await httpClient.PostAsync($"/api/environments/{envId}/objectstore/buckets",
                 new StringContent($$"""{"bucketName":"{{bucketName}}"}""",
-                    System.Text.Encoding.UTF8, "application/json"));
+                    System.Text.Encoding.UTF8, "application/json"),
+                ct);
 
             var content = System.Text.Encoding.UTF8.GetBytes("detail test data");
             await httpClient.PostAsync(
                 $"/api/environments/{envId}/objectstore/buckets/{bucketName}/objects/detail.txt/upload",
-                new ByteArrayContent(content) { Headers = { { "Content-Type", "application/octet-stream" } } });
+                new ByteArrayContent(content) { Headers = { { "Content-Type", "application/octet-stream" } } },
+                ct);
 
             // Get object detail
             var detailResponse = await httpClient.GetAsync(
-                $"/api/environments/{envId}/objectstore/buckets/{bucketName}/objects/detail.txt");
+                $"/api/environments/{envId}/objectstore/buckets/{bucketName}/objects/detail.txt",
+                ct);
             detailResponse.EnsureSuccessStatusCode();
-            var body = await detailResponse.Content.ReadAsStringAsync();
+            var body = await detailResponse.Content.ReadAsStringAsync(ct);
             var doc = System.Text.Json.JsonDocument.Parse(body);
 
             Assert.Equal("detail.txt", doc.RootElement.GetProperty("name").GetString());
@@ -162,6 +185,7 @@ public sealed class ObjectStoreTests(AppHostFixture fixture) : E2ETestBase(fixtu
     [Fact]
     public async Task CanDeleteObjectViaApi()
     {
+        var ct = TestContext.Current.CancellationToken;
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
@@ -171,28 +195,32 @@ public sealed class ObjectStoreTests(AppHostFixture fixture) : E2ETestBase(fixtu
             var bucketName = $"e2e-odel-{Guid.NewGuid():N}"[..16];
             await httpClient.PostAsync($"/api/environments/{envId}/objectstore/buckets",
                 new StringContent($$"""{"bucketName":"{{bucketName}}"}""",
-                    System.Text.Encoding.UTF8, "application/json"));
+                    System.Text.Encoding.UTF8, "application/json"),
+                ct);
 
             var content = System.Text.Encoding.UTF8.GetBytes("to delete");
             await httpClient.PostAsync(
                 $"/api/environments/{envId}/objectstore/buckets/{bucketName}/objects/temp.txt/upload",
-                new ByteArrayContent(content) { Headers = { { "Content-Type", "application/octet-stream" } } });
+                new ByteArrayContent(content) { Headers = { { "Content-Type", "application/octet-stream" } } },
+                ct);
 
             // Delete without X-Confirm should fail
             var noConfirm = await httpClient.DeleteAsync(
-                $"/api/environments/{envId}/objectstore/buckets/{bucketName}/objects/temp.txt");
+                $"/api/environments/{envId}/objectstore/buckets/{bucketName}/objects/temp.txt",
+                ct);
             Assert.Equal(System.Net.HttpStatusCode.BadRequest, noConfirm.StatusCode);
 
             // Delete with X-Confirm should succeed
             var req = new HttpRequestMessage(HttpMethod.Delete,
                 $"/api/environments/{envId}/objectstore/buckets/{bucketName}/objects/temp.txt");
             req.Headers.Add("X-Confirm", "true");
-            var confirmed = await httpClient.SendAsync(req);
+            var confirmed = await httpClient.SendAsync(req, ct);
             Assert.Equal(System.Net.HttpStatusCode.NoContent, confirmed.StatusCode);
 
             // Object should be gone (null info)
             var getResponse = await httpClient.GetAsync(
-                $"/api/environments/{envId}/objectstore/buckets/{bucketName}/objects/temp.txt");
+                $"/api/environments/{envId}/objectstore/buckets/{bucketName}/objects/temp.txt",
+                ct);
             Assert.Equal(System.Net.HttpStatusCode.NotFound, getResponse.StatusCode);
         }
     }
@@ -200,6 +228,7 @@ public sealed class ObjectStoreTests(AppHostFixture fixture) : E2ETestBase(fixtu
     [Fact]
     public async Task GetNonExistentObject_Returns404()
     {
+        var ct = TestContext.Current.CancellationToken;
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
@@ -209,10 +238,12 @@ public sealed class ObjectStoreTests(AppHostFixture fixture) : E2ETestBase(fixtu
             var bucketName = $"e2e-404-{Guid.NewGuid():N}"[..16];
             await httpClient.PostAsync($"/api/environments/{envId}/objectstore/buckets",
                 new StringContent($$"""{"bucketName":"{{bucketName}}"}""",
-                    System.Text.Encoding.UTF8, "application/json"));
+                    System.Text.Encoding.UTF8, "application/json"),
+                ct);
 
             var response = await httpClient.GetAsync(
-                $"/api/environments/{envId}/objectstore/buckets/{bucketName}/objects/nonexistent");
+                $"/api/environments/{envId}/objectstore/buckets/{bucketName}/objects/nonexistent",
+                ct);
             Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
         }
     }

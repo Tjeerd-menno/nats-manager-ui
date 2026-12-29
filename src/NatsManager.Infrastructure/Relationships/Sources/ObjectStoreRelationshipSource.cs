@@ -1,6 +1,8 @@
+using NatsManager.Application.Modules.ObjectStore.Models;
 using NatsManager.Application.Modules.ObjectStore.Ports;
 using NatsManager.Application.Modules.Relationships.Models;
 using NatsManager.Application.Modules.Relationships.Ports;
+using NatsManager.Domain.Modules.Common.Errors;
 
 namespace NatsManager.Infrastructure.Relationships.Sources;
 
@@ -29,18 +31,9 @@ public sealed class ObjectStoreRelationshipSource(IObjectStoreAdapter objectStor
                 Summary: $"Object bucket {focal.ResourceId} is backed by JetStream stream {backingStreamName}",
                 SafeFields: new Dictionary<string, string> { ["bucket"] = focal.ResourceId, ["stream"] = backingStreamName });
 
-            edges.Add(new RelationshipEdge(
-                EdgeId: RelationshipEdge.BuildEdgeId(bucketNodeId, streamNodeId, RelationshipType.BackedByStream, RelationshipSourceModule.ObjectStore),
-                EnvironmentId: focal.EnvironmentId,
-                SourceNodeId: bucketNodeId,
-                TargetNodeId: streamNodeId,
-                RelationshipType: RelationshipType.BackedByStream,
-                Direction: RelationshipDirection.Outbound,
-                ObservationKind: ObservationKind.Observed,
-                Confidence: RelationshipConfidence.High,
-                Freshness: RelationshipFreshness.Live,
-                Status: ResourceHealthStatus.Healthy,
-                Evidence: [evidence]));
+            edges.Add(RelationshipEdge.ObservedHealthy(
+                focal.EnvironmentId, bucketNodeId, streamNodeId,
+                RelationshipType.BackedByStream, RelationshipDirection.Outbound, evidence));
 
             // Bucket → objects (sampled)
             var objects = await objectStoreAdapter.ListObjectsAsync(focal.EnvironmentId, focal.ResourceId, ct);
@@ -55,18 +48,9 @@ public sealed class ObjectStoreRelationshipSource(IObjectStoreAdapter objectStor
                     Summary: $"Object {obj.Name} exists in bucket {focal.ResourceId}",
                     SafeFields: new Dictionary<string, string> { ["bucket"] = focal.ResourceId, ["object"] = obj.Name });
 
-                edges.Add(new RelationshipEdge(
-                    EdgeId: RelationshipEdge.BuildEdgeId(bucketNodeId, objectNodeId, RelationshipType.Contains, RelationshipSourceModule.ObjectStore),
-                    EnvironmentId: focal.EnvironmentId,
-                    SourceNodeId: bucketNodeId,
-                    TargetNodeId: objectNodeId,
-                    RelationshipType: RelationshipType.Contains,
-                    Direction: RelationshipDirection.Outbound,
-                    ObservationKind: ObservationKind.Observed,
-                    Confidence: RelationshipConfidence.High,
-                    Freshness: RelationshipFreshness.Live,
-                    Status: ResourceHealthStatus.Healthy,
-                    Evidence: [objEvidence]));
+                edges.Add(RelationshipEdge.ObservedHealthy(
+                    focal.EnvironmentId, bucketNodeId, objectNodeId,
+                    RelationshipType.Contains, RelationshipDirection.Outbound, objEvidence));
             }
         }
 
@@ -105,7 +89,21 @@ public sealed class ObjectStoreRelationshipSource(IObjectStoreAdapter objectStor
                 if (objectParts.Length != 2 || !bucketMap.ContainsKey(objectParts[0]))
                     continue;
 
-                var obj = await objectStoreAdapter.GetObjectInfoAsync(environmentId, objectParts[0], objectParts[1], ct);
+                ObjectInfo? obj;
+                try
+                {
+                    obj = await objectStoreAdapter.GetObjectInfoAsync(environmentId, objectParts[0], objectParts[1], ct);
+                }
+                catch (ConnectionException)
+                {
+                    // The bucket listing established membership even if this metadata read failed.
+                    nodes.Add(new ResourceNode(
+                        nodeId, environmentId, ResourceType.ObjectStoreObject, parts[2], objectParts[1],
+                        ResourceHealthStatus.Unavailable, RelationshipFreshness.Unavailable,
+                        IsFocal: false, DetailRoute: null, Metadata: new Dictionary<string, string>()));
+                    continue;
+                }
+
                 if (obj is null)
                     continue;
 

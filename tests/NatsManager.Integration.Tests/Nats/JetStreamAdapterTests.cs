@@ -6,13 +6,14 @@ namespace NatsManager.Integration.Tests.Nats;
 
 public sealed class JetStreamReadWriteAdapterTests(NatsFixture fixture) : NatsIntegrationTestBase(fixture)
 {
-    private JetStreamReadAdapter CreateReadAdapter() => new(ConnectionFactory, NullLogger<JetStreamReadAdapter>());
+    private JetStreamReadAdapter CreateReadAdapter() => new(ConnectionFactory);
 
     private JetStreamWriteAdapter CreateWriteAdapter() => new(ConnectionFactory, NullLogger<JetStreamWriteAdapter>());
 
     [Fact]
     public async Task CreateStream_ThenListStreams_ShouldContainCreatedStream()
     {
+        var ct = TestContext.Current.CancellationToken;
         var readAdapter = CreateReadAdapter();
         var writeAdapter = CreateWriteAdapter();
         var streamName = $"test-{Guid.NewGuid():N}"[..20];
@@ -22,9 +23,9 @@ public sealed class JetStreamReadWriteAdapterTests(NatsFixture fixture) : NatsIn
             EnvironmentId = EnvironmentId,
             Name = streamName,
             Subjects = [$"{streamName}.>"]
-        });
+        }, ct);
 
-        var streams = await readAdapter.ListStreamsAsync(EnvironmentId);
+        var streams = await readAdapter.ListStreamsAsync(EnvironmentId, ct);
 
         streams.ShouldContain(s => s.Name == streamName);
     }
@@ -32,6 +33,7 @@ public sealed class JetStreamReadWriteAdapterTests(NatsFixture fixture) : NatsIn
     [Fact]
     public async Task GetStreamAsync_WithExistingStream_ShouldReturnStreamInfo()
     {
+        var ct = TestContext.Current.CancellationToken;
         var readAdapter = CreateReadAdapter();
         var writeAdapter = CreateWriteAdapter();
         var streamName = $"test-{Guid.NewGuid():N}"[..20];
@@ -40,9 +42,9 @@ public sealed class JetStreamReadWriteAdapterTests(NatsFixture fixture) : NatsIn
             EnvironmentId = EnvironmentId,
             Name = streamName,
             Subjects = [$"{streamName}.>"]
-        });
+        }, ct);
 
-        var info = await readAdapter.GetStreamAsync(EnvironmentId, streamName);
+        var info = await readAdapter.GetStreamAsync(EnvironmentId, streamName, ct);
 
         info.ShouldNotBeNull();
         info!.Name.ShouldBe(streamName);
@@ -53,7 +55,7 @@ public sealed class JetStreamReadWriteAdapterTests(NatsFixture fixture) : NatsIn
     {
         var readAdapter = CreateReadAdapter();
 
-        var result = await readAdapter.GetStreamAsync(EnvironmentId, "nonexistent-stream");
+        var result = await readAdapter.GetStreamAsync(EnvironmentId, "nonexistent-stream", TestContext.Current.CancellationToken);
 
         result.ShouldBeNull();
     }
@@ -61,6 +63,7 @@ public sealed class JetStreamReadWriteAdapterTests(NatsFixture fixture) : NatsIn
     [Fact]
     public async Task GetStreamConfigAsync_ShouldReturnConfig()
     {
+        var ct = TestContext.Current.CancellationToken;
         var readAdapter = CreateReadAdapter();
         var writeAdapter = CreateWriteAdapter();
         var streamName = $"test-{Guid.NewGuid():N}"[..20];
@@ -71,9 +74,9 @@ public sealed class JetStreamReadWriteAdapterTests(NatsFixture fixture) : NatsIn
             Subjects = [$"{streamName}.>"],
             RetentionPolicy = "Limits",
             StorageType = "Memory"
-        });
+        }, ct);
 
-        var config = await readAdapter.GetStreamConfigAsync(EnvironmentId, streamName);
+        var config = await readAdapter.GetStreamConfigAsync(EnvironmentId, streamName, ct);
 
         config.ShouldNotBeNull();
         config!.RetentionPolicy.ShouldBe("Limits");
@@ -83,6 +86,7 @@ public sealed class JetStreamReadWriteAdapterTests(NatsFixture fixture) : NatsIn
     [Fact]
     public async Task DeleteStreamAsync_ShouldRemoveStream()
     {
+        var ct = TestContext.Current.CancellationToken;
         var readAdapter = CreateReadAdapter();
         var writeAdapter = CreateWriteAdapter();
         var streamName = $"test-{Guid.NewGuid():N}"[..20];
@@ -91,17 +95,18 @@ public sealed class JetStreamReadWriteAdapterTests(NatsFixture fixture) : NatsIn
             EnvironmentId = EnvironmentId,
             Name = streamName,
             Subjects = [$"{streamName}.>"]
-        });
+        }, ct);
 
-        await writeAdapter.DeleteStreamAsync(EnvironmentId, streamName);
+        await writeAdapter.DeleteStreamAsync(EnvironmentId, streamName, ct);
 
-        var info = await readAdapter.GetStreamAsync(EnvironmentId, streamName);
+        var info = await readAdapter.GetStreamAsync(EnvironmentId, streamName, ct);
         info.ShouldBeNull();
     }
 
     [Fact]
     public async Task CreateConsumer_ThenListConsumers_ShouldContainConsumer()
     {
+        var ct = TestContext.Current.CancellationToken;
         var readAdapter = CreateReadAdapter();
         var writeAdapter = CreateWriteAdapter();
         var streamName = $"test-{Guid.NewGuid():N}"[..20];
@@ -112,7 +117,7 @@ public sealed class JetStreamReadWriteAdapterTests(NatsFixture fixture) : NatsIn
             EnvironmentId = EnvironmentId,
             Name = streamName,
             Subjects = [$"{streamName}.>"]
-        });
+        }, ct);
 
         await writeAdapter.CreateConsumerAsync(new CreateConsumerSpec
         {
@@ -121,9 +126,9 @@ public sealed class JetStreamReadWriteAdapterTests(NatsFixture fixture) : NatsIn
             Name = consumerName,
             DeliverPolicy = "All",
             AckPolicy = "Explicit"
-        });
+        }, ct);
 
-        var consumers = await readAdapter.ListConsumersAsync(EnvironmentId, streamName);
+        var consumers = await readAdapter.ListConsumersAsync(EnvironmentId, streamName, ct);
 
         consumers.ShouldContain(c => c.Name == consumerName);
     }
@@ -131,6 +136,7 @@ public sealed class JetStreamReadWriteAdapterTests(NatsFixture fixture) : NatsIn
     [Fact]
     public async Task DeleteConsumerAsync_ShouldRemoveConsumer()
     {
+        var ct = TestContext.Current.CancellationToken;
         var readAdapter = CreateReadAdapter();
         var writeAdapter = CreateWriteAdapter();
         var streamName = $"test-{Guid.NewGuid():N}"[..20];
@@ -141,7 +147,7 @@ public sealed class JetStreamReadWriteAdapterTests(NatsFixture fixture) : NatsIn
             EnvironmentId = EnvironmentId,
             Name = streamName,
             Subjects = [$"{streamName}.>"]
-        });
+        }, ct);
 
         await writeAdapter.CreateConsumerAsync(new CreateConsumerSpec
         {
@@ -150,11 +156,11 @@ public sealed class JetStreamReadWriteAdapterTests(NatsFixture fixture) : NatsIn
             Name = consumerName,
             DeliverPolicy = "All",
             AckPolicy = "Explicit"
-        });
+        }, ct);
 
-        await writeAdapter.DeleteConsumerAsync(EnvironmentId, streamName, consumerName);
+        await writeAdapter.DeleteConsumerAsync(EnvironmentId, streamName, consumerName, ct);
 
-        var consumers = await readAdapter.ListConsumersAsync(EnvironmentId, streamName);
+        var consumers = await readAdapter.ListConsumersAsync(EnvironmentId, streamName, ct);
         consumers.ShouldNotContain(c => c.Name == consumerName);
     }
 }

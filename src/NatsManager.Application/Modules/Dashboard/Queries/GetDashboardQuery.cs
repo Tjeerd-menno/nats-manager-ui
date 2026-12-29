@@ -22,6 +22,8 @@ public sealed class GetDashboardQueryHandler(
 
         var alerts = new List<DashboardAlert>();
 
+        var kvSummary = ReadKvSummaryAsync(request.EnvironmentId, cancellationToken);
+
         // JetStream summary
         int streamCount = 0, consumerCount = 0, unhealthyConsumers = 0;
         long totalMessages = 0, totalBytes = 0;
@@ -35,6 +37,8 @@ public sealed class GetDashboardQueryHandler(
 
             foreach (var stream in streams)
             {
+                if (stream.ConsumerCount == 0) continue;
+
                 var consumers = await jetStreamAdapter.ListConsumersAsync(request.EnvironmentId, stream.Name, cancellationToken);
                 consumerCount += consumers.Count;
 
@@ -58,25 +62,27 @@ public sealed class GetDashboardQueryHandler(
             alerts.Add(new DashboardAlert("error", "JetStream", "N/A", "Failed to retrieve JetStream data"));
         }
 
-        // KV summary
-        int bucketCount = 0;
-        long totalKeys = 0;
-
+        KvSummary keyValue;
         try
         {
-            var buckets = await kvStoreAdapter.ListBucketsAsync(request.EnvironmentId, cancellationToken);
-            bucketCount = buckets.Count;
-            totalKeys = buckets.Sum(b => b.KeyCount);
+            keyValue = await kvSummary;
         }
         catch
         {
+            keyValue = new KvSummary(0, 0);
             alerts.Add(new DashboardAlert("error", "KeyValue", "N/A", "Failed to retrieve KV data"));
         }
 
         outputPort.Success(new DashboardSummary(
             Environment: envHealth,
             JetStream: new JetStreamSummary(streamCount, consumerCount, unhealthyConsumers, totalMessages, totalBytes),
-            KeyValue: new KvSummary(bucketCount, totalKeys),
+            KeyValue: keyValue,
             Alerts: alerts));
+    }
+
+    private async Task<KvSummary> ReadKvSummaryAsync(Guid environmentId, CancellationToken cancellationToken)
+    {
+        var buckets = await kvStoreAdapter.ListBucketsAsync(environmentId, cancellationToken);
+        return new KvSummary(buckets.Count, buckets.Sum(bucket => bucket.KeyCount));
     }
 }

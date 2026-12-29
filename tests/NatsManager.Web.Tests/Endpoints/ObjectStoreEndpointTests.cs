@@ -1,11 +1,19 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json;
-using Shouldly;
-using NSubstitute;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using NatsManager.Application.Modules.Environments.Ports;
 using NatsManager.Application.Modules.ObjectStore.Models;
+using NatsManager.Application.Modules.ObjectStore.Ports;
 using NatsManager.Domain.Modules.Auth;
+using NatsManager.Domain.Modules.Common.Errors;
+using NatsManager.Infrastructure.Nats;
+using NatsManager.Infrastructure.Persistence;
 using NatsManager.Web.Configuration;
+using NSubstitute;
+using Shouldly;
+using Environment = NatsManager.Domain.Modules.Environments.Environment;
 
 namespace NatsManager.Web.Tests.Endpoints;
 
@@ -18,6 +26,7 @@ public sealed class ObjectStoreEndpointTests : IClassFixture<NatsManagerWebAppFa
     {
         _factory = factory;
         _client = factory.CreateClient();
+        factory.ObjectStoreAdapter.ClearReceivedCalls();
     }
 
     [Fact]
@@ -27,7 +36,9 @@ public sealed class ObjectStoreEndpointTests : IClassFixture<NatsManagerWebAppFa
         _factory.ObjectStoreAdapter.ListBucketsAsync(envId, Arg.Any<CancellationToken>())
             .Returns(new List<ObjectBucketInfo>());
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/objectstore/buckets");
+        var response = await _client.GetAsync(
+            $"/api/environments/{envId}/objectstore/buckets",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -39,7 +50,9 @@ public sealed class ObjectStoreEndpointTests : IClassFixture<NatsManagerWebAppFa
         _factory.ObjectStoreAdapter.GetBucketAsync(envId, "missing", Arg.Any<CancellationToken>())
             .Returns((ObjectBucketInfo?)null);
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/objectstore/buckets/missing");
+        var response = await _client.GetAsync(
+            $"/api/environments/{envId}/objectstore/buckets/missing",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
@@ -50,14 +63,16 @@ public sealed class ObjectStoreEndpointTests : IClassFixture<NatsManagerWebAppFa
         var envId = Guid.NewGuid();
         using var client = _factory.CreateAuthenticatedClient(Role.PredefinedNames.Auditor);
 
-        var response = await client.GetAsync($"/api/environments/{envId}/objectstore/buckets/bucket/objects/secret.bin/download");
+        var response = await client.GetAsync(
+            $"/api/environments/{envId}/objectstore/buckets/bucket/objects/secret.bin/download",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         await _factory.ObjectStoreAdapter.DidNotReceiveWithAnyArgs().DownloadObjectAsync(
             default,
             string.Empty,
             string.Empty,
-            default);
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -67,36 +82,128 @@ public sealed class ObjectStoreEndpointTests : IClassFixture<NatsManagerWebAppFa
         using var client = _factory.CreateAuthenticatedClient(Role.PredefinedNames.Auditor);
         _factory.ObjectStoreAdapter.ClearReceivedCalls();
 
-        var response = await client.GetAsync($"/api/environments/{envId}/objectstore/buckets/bucket/objects/secret.bin");
+        var response = await client.GetAsync(
+            $"/api/environments/{envId}/objectstore/buckets/bucket/objects/secret.bin",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         await _factory.ObjectStoreAdapter.DidNotReceiveWithAnyArgs().GetObjectInfoAsync(
             default,
             string.Empty,
             string.Empty,
-            default);
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task DeleteBucket_WithoutConfirmHeader_ShouldReturn400()
     {
         var envId = Guid.NewGuid();
-        var response = await _client.DeleteAsync($"/api/environments/{envId}/objectstore/buckets/test");
+        var response = await _client.DeleteAsync(
+            $"/api/environments/{envId}/objectstore/buckets/test",
+            TestContext.Current.CancellationToken);
 
-        await ShouldBeConfirmationValidationProblem(response);
+        await response.ShouldBeConfirmationValidationProblem();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/download")]
+    public async Task ReadObject_WhenEnvironmentDisabled_ShouldReturn409(string suffix)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new NatsManagerWebAppFactory();
+        await using var app = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            services.AddSingleton<INatsConnectionFactory, NatsConnectionFactory>();
+            services.AddSingleton<IObjectStoreAdapter, ObjectStoreAdapter>();
+        }));
+        using var client = app.CreateClient();
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var environment = Environment.Create("Archive", "nats://localhost:4222");
+        environment.Disable();
+        db.Environments.Add(environment);
+        await db.SaveChangesAsync(ct);
+
+        using var response = await client.GetAsync(
+            $"/api/environments/{environment.Id}/objectstore/buckets/assets/objects/info.txt{suffix}", ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(ct);
+        problem.ShouldNotBeNull().Detail.ShouldNotBeNull().ShouldContain("disabled", Case.Insensitive);
+        problem.Extensions["errorCode"]?.ToString().ShouldBe("CONFLICT");
     }
 
     [Fact]
     public async Task DownloadObject_WhenNotFound_ShouldReturn404()
     {
         var envId = Guid.NewGuid();
-        _factory.ObjectStoreAdapter.DownloadObjectAsync(envId, "bucket", "missing", Arg.Any<CancellationToken>())
-            .Returns<byte[]>(x => throw new InvalidOperationException("not found"));
+        _factory.ObjectStoreAdapter.GetObjectInfoAsync(envId, "bucket", "missing", Arg.Any<CancellationToken>())
+            .Returns((ObjectInfo?)null);
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/objectstore/buckets/bucket/objects/missing/download");
+        using var response = await _client.GetAsync(
+            $"/api/environments/{envId}/objectstore/buckets/bucket/objects/missing/download",
+            TestContext.Current.CancellationToken);
 
-        // The handler catches exception and returns null → NotFound
-        response.StatusCode.ShouldBeOneOf(HttpStatusCode.NotFound, HttpStatusCode.InternalServerError);
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        await _factory.ObjectStoreAdapter.DidNotReceive().DownloadObjectAsync(
+            envId, "bucket", "missing", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DownloadObject_ShouldReturnBinaryAttachmentWithOriginalName()
+    {
+        var envId = Guid.NewGuid();
+        const string name = "report#2%23.bin";
+        byte[] content = [0, 1, 255];
+        _factory.ObjectStoreAdapter.GetObjectInfoAsync(envId, "bucket", name, Arg.Any<CancellationToken>())
+            .Returns(new ObjectInfo(name, content.Length, null, null, null, 1, null));
+        _factory.ObjectStoreAdapter.DownloadObjectAsync(envId, "bucket", name, Arg.Any<CancellationToken>())
+            .Returns(content);
+
+        using var response = await _client.GetAsync(
+            $"/api/environments/{envId}/objectstore/buckets/bucket/objects/{Uri.EscapeDataString(name)}/download",
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Content.Headers.ContentType?.MediaType.ShouldBe("application/octet-stream");
+        response.Content.Headers.ContentDisposition?.DispositionType.ShouldBe("attachment");
+        response.Content.Headers.ContentDisposition?.FileNameStar.ShouldBe(name);
+        (await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken)).ShouldBe(content);
+    }
+
+    [Fact]
+    public async Task DownloadObject_WhenRemovedAfterMetadataCheck_ShouldReturn404()
+    {
+        var envId = Guid.NewGuid();
+        _factory.ObjectStoreAdapter.GetObjectInfoAsync(envId, "bucket", "removed", Arg.Any<CancellationToken>())
+            .Returns(new ObjectInfo("removed", 12, null, null, null, 1, null));
+        _factory.ObjectStoreAdapter.DownloadObjectAsync(envId, "bucket", "removed", Arg.Any<CancellationToken>())
+            .Returns((byte[]?)null);
+
+        using var response = await _client.GetAsync(
+            $"/api/environments/{envId}/objectstore/buckets/bucket/objects/removed/download",
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task DownloadObject_WhenTransferFails_ShouldReturn502()
+    {
+        var envId = Guid.NewGuid();
+        _factory.ObjectStoreAdapter.GetObjectInfoAsync(envId, "bucket", "report", Arg.Any<CancellationToken>())
+            .Returns(new ObjectInfo("report", 12, null, null, null, 1, null));
+        _factory.ObjectStoreAdapter.DownloadObjectAsync(envId, "bucket", "report", Arg.Any<CancellationToken>())
+            .Returns<byte[]?>(x => throw new ConnectionException("test", "Object store unavailable"));
+
+        using var response = await _client.GetAsync(
+            $"/api/environments/{envId}/objectstore/buckets/bucket/objects/report/download",
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadGateway);
+        response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
     }
 
     [Fact]
@@ -113,19 +220,37 @@ public sealed class ObjectStoreEndpointTests : IClassFixture<NatsManagerWebAppFa
                 Chunks: 1,
                 Digest: "digest"));
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/objectstore/buckets/bucket/objects/large.bin/download");
+        var response = await _client.GetAsync(
+            $"/api/environments/{envId}/objectstore/buckets/bucket/objects/large.bin/download",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
         await _factory.ObjectStoreAdapter.DidNotReceiveWithAnyArgs().DownloadObjectAsync(
             default,
             string.Empty,
             string.Empty,
-            default);
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("report%232")]
+    [InlineData("report%3F2")]
+    [InlineData("report%2523")]
+    public async Task UploadObject_ShouldReturnEscapedLocation(string escapedName)
+    {
+        var path = $"/api/environments/{Guid.NewGuid()}/objectstore/buckets/bucket/objects/{escapedName}";
+        using var content = new ByteArrayContent([1]);
+
+        using var response = await _client.PostAsync($"{path}/upload", content, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        response.Headers.Location?.OriginalString.ShouldBe(path);
     }
 
     [Fact]
     public async Task UploadObject_WhenContentLengthExceedsLimit_ShouldReturn413()
     {
+        _factory.ObjectStoreAdapter.ClearReceivedCalls();
         var envId = Guid.NewGuid();
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
@@ -134,7 +259,7 @@ public sealed class ObjectStoreEndpointTests : IClassFixture<NatsManagerWebAppFa
             Content = new DeclaredLengthContent(ObjectStoreUploadOptions.DefaultMaxUploadBytes + 1)
         };
 
-        var response = await _client.SendAsync(request);
+        var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.RequestEntityTooLarge);
         await _factory.ObjectStoreAdapter.DidNotReceiveWithAnyArgs().UploadObjectAsync(
@@ -143,7 +268,7 @@ public sealed class ObjectStoreEndpointTests : IClassFixture<NatsManagerWebAppFa
             string.Empty,
             [],
             default,
-            default);
+            Arg.Any<CancellationToken>());
     }
 
     private sealed class DeclaredLengthContent(long contentLength) : HttpContent
@@ -156,14 +281,5 @@ public sealed class ObjectStoreEndpointTests : IClassFixture<NatsManagerWebAppFa
             length = contentLength;
             return true;
         }
-    }
-
-    private static async Task ShouldBeConfirmationValidationProblem(HttpResponseMessage response)
-    {
-        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        json.RootElement.GetProperty("errors").GetProperty("X-Confirm").EnumerateArray().Single().GetString()
-            .ShouldBe("X-Confirm header must be 'true' for destructive operations.");
     }
 }

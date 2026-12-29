@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../../test-utils';
 import { OpenDetailsButton } from './OpenDetailsButton';
-import type { ResourceNode } from '../types';
+import { resourceNode } from '../test-fixtures';
 
 describe('OpenDetailsButton', () => {
   it('opens details for nodes that have a detail route', async () => {
@@ -28,19 +28,3 @@ describe('OpenDetailsButton', () => {
     expect(onOpenDetails).not.toHaveBeenCalled();
   });
 });
-
-function resourceNode(overrides: Partial<ResourceNode> = {}): ResourceNode {
-  return {
-    nodeId: 'stream-orders',
-    environmentId: 'env-1',
-    resourceType: 'Stream',
-    resourceId: 'ORDERS',
-    displayName: 'ORDERS',
-    status: 'Healthy',
-    freshness: 'Live',
-    isFocal: false,
-    detailRoute: '/streams/orders',
-    metadata: {},
-    ...overrides,
-  };
-}

@@ -18,30 +18,6 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
     }
 
     [Fact]
-    public async Task CanCreateKvBucket()
-    {
-        var bucketName = $"e2e-kv-{Guid.NewGuid():N}"[..16];
-
-        await LoginAndSetupEnvironmentAsync("/kv/buckets");
-
-        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Key-Value Store" }))
-            .ToBeVisibleAsync(new() { Timeout = 10_000 });
-
-        // Click Create Bucket
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Create Bucket" }).ClickAsync();
-
-        // Fill in the bucket form
-        await Page.GetByLabel("Bucket Name").FillAsync(bucketName);
-
-        // Submit
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Create", Exact = true }).ClickAsync();
-
-        // Verify the bucket appears in the list
-        await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = bucketName }))
-            .ToBeVisibleAsync(new() { Timeout = 10_000 });
-    }
-
-    [Fact]
     public async Task CanViewBucketDetail()
     {
         var bucketName = $"e2e-kvd-{Guid.NewGuid():N}"[..16];
@@ -57,14 +33,14 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
         await Page.GetByRole(AriaRole.Button, new() { Name = "Create", Exact = true }).ClickAsync();
 
         // Wait for bucket to appear in the list
-        await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = bucketName }))
+        await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = bucketName, Exact = true }))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });
 
         // Wait for the form/modal to fully close before clicking
         await Page.WaitForTimeoutAsync(500);
 
         // Click on the bucket row to navigate to detail
-        await Page.GetByRole(AriaRole.Cell, new() { Name = bucketName }).ClickAsync();
+        await Page.GetByRole(AriaRole.Cell, new() { Name = bucketName, Exact = true }).ClickAsync();
 
         // Should navigate to bucket detail (KV buckets may have KV_ prefix in NATS)
         await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($".*kv/buckets/.*{System.Text.RegularExpressions.Regex.Escape(bucketName)}"),
@@ -76,55 +52,25 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
     {
         var bucketName = $"e2e-kvk-{Guid.NewGuid():N}"[..16];
 
-        // Set up environment and create bucket via API
-        var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
-        using (httpClient)
-        using (handler)
-        {
-            var envName = $"e2e-{Guid.NewGuid():N}"[..16];
-            var envId = await RegisterNatsEnvironmentAsync(httpClient, envName);
+        var key = $"app.{Guid.NewGuid():N}";
+        var value = $"café 🚀 {Guid.NewGuid():N}";
 
-            // Create a KV bucket via API
-            var createBucketResponse = await httpClient.PostAsync(
-                $"/api/environments/{envId}/kv/buckets",
-                new StringContent($$"""{"bucketName":"{{bucketName}}","history":1,"maxBytes":-1,"maxValueSize":-1}""",
-                    System.Text.Encoding.UTF8, "application/json"));
-            createBucketResponse.EnsureSuccessStatusCode();
+        await LoginAndSetupEnvironmentAsync("/kv/buckets");
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Create Bucket" }).ClickAsync();
+        await Page.GetByLabel("Bucket Name").FillAsync(bucketName);
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Create", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Cell, new() { Name = bucketName, Exact = true }).ClickAsync();
 
-            // Inject session cookie and navigate
-            var backendCookies = handler.CookieContainer.GetCookies(new Uri(Fixture.BackendUrl));
-            var sessionCookie = backendCookies[".AspNetCore.Session"]!;
-            var frontendUri = new Uri(Fixture.FrontendUrl);
-            await Page.Context.AddCookiesAsync(
-            [
-                new()
-                {
-                    Name = sessionCookie.Name,
-                    Value = sessionCookie.Value,
-                    Domain = frontendUri.Host,
-                    Path = sessionCookie.Path,
-                    HttpOnly = sessionCookie.HttpOnly,
-                    Secure = sessionCookie.Secure,
-                    SameSite = SameSiteAttribute.Strict,
-                }
-            ]);
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Add Key" }).ClickAsync();
+        var dialog = Page.GetByRole(AriaRole.Dialog);
+        await dialog.GetByLabel("Key").FillAsync(key);
+        await dialog.GetByLabel("Value").FillAsync(value);
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "Create" }).ClickAsync();
 
-            await NavigateAsync("/kv/buckets");
-
-            // Select the environment
-            var envSelector = Page.GetByPlaceholder("Select environment");
-            await envSelector.ClickAsync();
-            await Page.GetByText(envName).ClickAsync();
-
-            // Navigate to the bucket detail
-            await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = bucketName }))
-                .ToBeVisibleAsync(new() { Timeout = 10_000 });
-            await Page.WaitForTimeoutAsync(500);
-            await Page.GetByRole(AriaRole.Cell, new() { Name = bucketName }).ClickAsync();
-
-            await Expect(Page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($".*kv/buckets/.*{System.Text.RegularExpressions.Regex.Escape(bucketName)}"),
-                new() { Timeout = 10_000 });
-        }
+        await Page.GetByRole(AriaRole.Cell, new() { Name = key, Exact = true }).ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = key, Exact = true })).ToBeVisibleAsync();
+        await Page.ReloadAsync();
+        await Expect(Page.GetByText(value, new() { Exact = true })).ToBeVisibleAsync();
     }
 
     [Fact]
@@ -143,26 +89,28 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
         await Page.GetByRole(AriaRole.Button, new() { Name = "Create", Exact = true }).ClickAsync();
 
         // Wait for bucket to appear
-        await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = bucketName }))
+        await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = bucketName, Exact = true }))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Page.WaitForTimeoutAsync(500);
 
         // Click the delete button (trash icon) in the bucket row
         var bucketRow = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = bucketName });
-        await bucketRow.GetByRole(AriaRole.Button).ClickAsync();
+        await bucketRow.GetByRole(AriaRole.Button, new() { Name = $"Delete {bucketName}" }).ClickAsync();
 
         // Confirm deletion in the modal
         await Expect(Page.GetByRole(AriaRole.Dialog)).ToBeVisibleAsync(new() { Timeout = 5_000 });
         await Page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Delete" }).ClickAsync();
 
-        // The bucket should be removed from the list
-        await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = bucketName }))
-            .ToBeHiddenAsync(new() { Timeout = 10_000 });
+        await Expect(bucketRow).ToHaveCountAsync(0);
+        await Page.ReloadAsync();
+        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Create Bucket" })).ToBeVisibleAsync();
+        await Expect(bucketRow).ToHaveCountAsync(0);
     }
 
     [Fact]
     public async Task KvBucketsList_DoesNotShowObjectStoreBuckets()
     {
+        var ct = TestContext.Current.CancellationToken;
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
@@ -173,13 +121,14 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
             var objBucketName = $"e2e-obj-{Guid.NewGuid():N}"[..16];
             var objResponse = await httpClient.PostAsync($"/api/environments/{envId}/objectstore/buckets",
                 new StringContent($$"""{"bucketName":"{{objBucketName}}"}""",
-                    System.Text.Encoding.UTF8, "application/json"));
+                    System.Text.Encoding.UTF8, "application/json"),
+                ct);
             objResponse.EnsureSuccessStatusCode();
 
             // Fetch the KV buckets list via API
-            var kvResponse = await httpClient.GetAsync($"/api/environments/{envId}/kv/buckets");
+            var kvResponse = await httpClient.GetAsync($"/api/environments/{envId}/kv/buckets", ct);
             kvResponse.EnsureSuccessStatusCode();
-            var kvBody = await kvResponse.Content.ReadAsStringAsync();
+            var kvBody = await kvResponse.Content.ReadAsStringAsync(ct);
 
             // The OBJ_ bucket should NOT appear in the KV listing
             Assert.DoesNotContain(objBucketName, kvBody);
@@ -189,6 +138,7 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task CanGetKeyHistory()
     {
+        var ct = TestContext.Current.CancellationToken;
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
@@ -199,7 +149,8 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
             var bucketName = $"e2e-hist-{Guid.NewGuid():N}"[..16];
             var createResponse = await httpClient.PostAsync($"/api/environments/{envId}/kv/buckets",
                 new StringContent($$"""{"bucketName":"{{bucketName}}","history":5}""",
-                    System.Text.Encoding.UTF8, "application/json"));
+                    System.Text.Encoding.UTF8, "application/json"),
+                ct);
             createResponse.EnsureSuccessStatusCode();
 
             // Put the same key multiple times to generate history
@@ -210,15 +161,17 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
                 var putResponse = await httpClient.PutAsync(
                     $"/api/environments/{envId}/kv/buckets/{bucketName}/keys/versioned",
                     new StringContent($$"""{"value":"{{b64}}"}""",
-                        System.Text.Encoding.UTF8, "application/json"));
+                        System.Text.Encoding.UTF8, "application/json"),
+                    ct);
                 putResponse.EnsureSuccessStatusCode();
             }
 
             // Fetch history
             var histResponse = await httpClient.GetAsync(
-                $"/api/environments/{envId}/kv/buckets/{bucketName}/keys/versioned/history");
+                $"/api/environments/{envId}/kv/buckets/{bucketName}/keys/versioned/history",
+                ct);
             histResponse.EnsureSuccessStatusCode();
-            var histBody = await histResponse.Content.ReadAsStringAsync();
+            var histBody = await histResponse.Content.ReadAsStringAsync(ct);
             var histDoc = System.Text.Json.JsonDocument.Parse(histBody);
 
             // History should contain 3 entries
@@ -229,6 +182,7 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task CanSearchKeys()
     {
+        var ct = TestContext.Current.CancellationToken;
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
@@ -238,34 +192,40 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
             var bucketName = $"e2e-srch-{Guid.NewGuid():N}"[..16];
             var createResponse = await httpClient.PostAsync($"/api/environments/{envId}/kv/buckets",
                 new StringContent($$"""{"bucketName":"{{bucketName}}","history":1}""",
-                    System.Text.Encoding.UTF8, "application/json"));
+                    System.Text.Encoding.UTF8, "application/json"),
+                ct);
             createResponse.EnsureSuccessStatusCode();
 
             // Put keys with different prefixes
             foreach (var key in new[] { "app.name", "app.version", "db.host" })
             {
                 var b64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("value"));
-                await httpClient.PutAsync(
+                using var putResponse = await httpClient.PutAsync(
                     $"/api/environments/{envId}/kv/buckets/{bucketName}/keys/{key}",
                     new StringContent($$"""{"value":"{{b64}}"}""",
-                        System.Text.Encoding.UTF8, "application/json"));
+                        System.Text.Encoding.UTF8, "application/json"),
+                    ct);
+                putResponse.EnsureSuccessStatusCode();
             }
 
             // Search for "app" keys only
             var searchResponse = await httpClient.GetAsync(
-                $"/api/environments/{envId}/kv/buckets/{bucketName}/keys?search=app");
+                $"/api/environments/{envId}/kv/buckets/{bucketName}/keys?search=app",
+                ct);
             searchResponse.EnsureSuccessStatusCode();
-            var body = await searchResponse.Content.ReadAsStringAsync();
+            var body = await searchResponse.Content.ReadAsStringAsync(ct);
             var doc = System.Text.Json.JsonDocument.Parse(body);
 
             var items = doc.RootElement.GetProperty("items");
-            Assert.Equal(2, items.GetArrayLength());
+            var keys = items.EnumerateArray().Select(item => item.GetProperty("key").GetString()).Order();
+            Assert.Equal(["app.name", "app.version"], keys);
         }
     }
 
     [Fact]
     public async Task CanDeleteKeyViaApi()
     {
+        var ct = TestContext.Current.CancellationToken;
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
@@ -275,29 +235,33 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
             var bucketName = $"e2e-del-{Guid.NewGuid():N}"[..16];
             await httpClient.PostAsync($"/api/environments/{envId}/kv/buckets",
                 new StringContent($$"""{"bucketName":"{{bucketName}}","history":1}""",
-                    System.Text.Encoding.UTF8, "application/json"));
+                    System.Text.Encoding.UTF8, "application/json"),
+                ct);
 
             var b64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("to-delete"));
             await httpClient.PutAsync(
                 $"/api/environments/{envId}/kv/buckets/{bucketName}/keys/temp-key",
                 new StringContent($$"""{"value":"{{b64}}"}""",
-                    System.Text.Encoding.UTF8, "application/json"));
+                    System.Text.Encoding.UTF8, "application/json"),
+                ct);
 
             // Delete without X-Confirm should fail
             var noConfirm = await httpClient.DeleteAsync(
-                $"/api/environments/{envId}/kv/buckets/{bucketName}/keys/temp-key");
+                $"/api/environments/{envId}/kv/buckets/{bucketName}/keys/temp-key",
+                ct);
             Assert.Equal(System.Net.HttpStatusCode.BadRequest, noConfirm.StatusCode);
 
             // Delete with X-Confirm should succeed
             var req = new HttpRequestMessage(HttpMethod.Delete,
                 $"/api/environments/{envId}/kv/buckets/{bucketName}/keys/temp-key");
             req.Headers.Add("X-Confirm", "true");
-            var confirmed = await httpClient.SendAsync(req);
+            var confirmed = await httpClient.SendAsync(req, ct);
             Assert.Equal(System.Net.HttpStatusCode.NoContent, confirmed.StatusCode);
 
             // Key should be gone
             var getResponse = await httpClient.GetAsync(
-                $"/api/environments/{envId}/kv/buckets/{bucketName}/keys/temp-key");
+                $"/api/environments/{envId}/kv/buckets/{bucketName}/keys/temp-key",
+                ct);
             Assert.Equal(System.Net.HttpStatusCode.NotFound, getResponse.StatusCode);
         }
     }
@@ -305,6 +269,7 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task PutKey_WithWrongExpectedRevision_Returns409()
     {
+        var ct = TestContext.Current.CancellationToken;
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
@@ -314,21 +279,24 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
             var bucketName = $"e2e-occ-{Guid.NewGuid():N}"[..16];
             await httpClient.PostAsync($"/api/environments/{envId}/kv/buckets",
                 new StringContent($$"""{"bucketName":"{{bucketName}}","history":1}""",
-                    System.Text.Encoding.UTF8, "application/json"));
+                    System.Text.Encoding.UTF8, "application/json"),
+                ct);
 
             // Put initial value
             var b64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("initial"));
             await httpClient.PutAsync(
                 $"/api/environments/{envId}/kv/buckets/{bucketName}/keys/occ-key",
                 new StringContent($$"""{"value":"{{b64}}"}""",
-                    System.Text.Encoding.UTF8, "application/json"));
+                    System.Text.Encoding.UTF8, "application/json"),
+                ct);
 
             // Try to update with wrong expectedRevision
             var b64v2 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("conflict"));
             var conflictResponse = await httpClient.PutAsync(
                 $"/api/environments/{envId}/kv/buckets/{bucketName}/keys/occ-key",
                 new StringContent($$"""{"value":"{{b64v2}}","expectedRevision":999}""",
-                    System.Text.Encoding.UTF8, "application/json"));
+                    System.Text.Encoding.UTF8, "application/json"),
+                ct);
 
             Assert.Equal(System.Net.HttpStatusCode.Conflict, conflictResponse.StatusCode);
         }

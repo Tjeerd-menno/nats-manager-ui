@@ -10,12 +10,12 @@ namespace NatsManager.Infrastructure.Monitoring;
 public sealed class MonitoringMetricsStore(IOptions<MonitoringOptions> options)
     : IMonitoringMetricsStore, IEnvironmentScopedStore
 {
-    private readonly ConcurrentDictionary<Guid, EnvironmentMetricsBuffer> _store = new();
+    private readonly ConcurrentDictionary<Guid, EnvironmentHistory<MonitoringSnapshot>> _store = new();
 
     public void AddSnapshot(MonitoringSnapshot snapshot)
     {
         var buffer = _store.GetOrAdd(snapshot.EnvironmentId,
-            _ => new EnvironmentMetricsBuffer(options.Value.MaxSnapshotsPerEnvironment));
+            _ => new EnvironmentHistory<MonitoringSnapshot>(options.Value.MaxSnapshotsPerEnvironment));
         buffer.Add(snapshot);
     }
 
@@ -30,30 +30,30 @@ public sealed class MonitoringMetricsStore(IOptions<MonitoringOptions> options)
     public void EvictEnvironment(Guid environmentId) => _store.TryRemove(environmentId, out _);
 }
 
-internal sealed class EnvironmentMetricsBuffer(int maxCapacity)
+internal sealed class EnvironmentHistory<T>(int maxCapacity) where T : class
 {
-    private readonly Queue<MonitoringSnapshot> _queue = new();
+    private readonly Queue<T> _queue = new();
     private readonly Lock _lock = new();
-    private MonitoringSnapshot? _latest;
+    private T? _latest;
 
-    public void Add(MonitoringSnapshot snapshot)
+    public void Add(T item)
     {
         lock (_lock)
         {
             while (_queue.Count >= maxCapacity)
                 _queue.Dequeue();
-            _queue.Enqueue(snapshot);
-            _latest = snapshot;
+            _queue.Enqueue(item);
+            _latest = item;
         }
     }
 
-    public IReadOnlyList<MonitoringSnapshot> GetAll()
+    public IReadOnlyList<T> GetAll()
     {
         lock (_lock)
             return [.. _queue];
     }
 
-    public MonitoringSnapshot? GetLatest()
+    public T? GetLatest()
     {
         lock (_lock)
             return _latest;

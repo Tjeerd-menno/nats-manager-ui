@@ -69,7 +69,7 @@ public sealed class NatsClusterObservationMapperTests
         var leafz = new ClusterLeafzResponse([new SafeLeafInfo("l1", null, true, 0, 0)]);
 
         var relationships = NatsClusterObservationMapper.BuildTopologyRelationships(
-            EnvironmentId, routez, gatewayz, leafz, ObservedAt);
+            CreateServer(), routez, gatewayz, leafz);
 
         relationships.Count.ShouldBe(3);
         relationships.ShouldContain(r => r.Type == TopologyRelationshipType.Route && r.TargetNodeId == "r1");
@@ -83,7 +83,7 @@ public sealed class NatsClusterObservationMapperTests
         var gatewayz = new ClusterGatewayzResponse("gw", [new SafeGatewayInfo("g1", true, "DISCONNECTED")]);
 
         var relationships = NatsClusterObservationMapper.BuildTopologyRelationships(
-            EnvironmentId, null, gatewayz, null, ObservedAt);
+            CreateServer(), null, gatewayz, null);
 
         relationships.ShouldHaveSingleItem().Status.ShouldBe(RelationshipStatus.Warning);
     }

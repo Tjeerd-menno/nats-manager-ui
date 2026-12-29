@@ -40,7 +40,7 @@ public sealed class DatabaseInitializerPostgresTests : IAsyncLifetime
     {
         try
         {
-            await _container.StartAsync();
+            await _container.StartAsync(TestContext.Current.CancellationToken);
         }
         catch (Exception ex) when (ex is FileNotFoundException
             // Testcontainers wraps the underlying Docker.DotNet failures in these types, but we
@@ -82,6 +82,7 @@ public sealed class DatabaseInitializerPostgresTests : IAsyncLifetime
     [Fact]
     public async Task InitializeAsync_AppliesPostgresMigrationsAndSeedsBootstrapAdmin()
     {
+        var ct = TestContext.Current.CancellationToken;
         Assert.SkipWhen(_skipReason is not null, _skipReason ?? string.Empty);
 
         await using var context = CreatePostgresContext(_container.GetConnectionString());
@@ -96,28 +97,29 @@ public sealed class DatabaseInitializerPostgresTests : IAsyncLifetime
             new PasswordHasher(),
             NullLogger<DatabaseInitializer>.Instance);
 
-        await initializer.InitializeAsync();
+        await initializer.InitializeAsync(ct);
 
         // The migrations applied — every aggregate table is queryable.
-        var admin = await context.Users.SingleAsync();
+        var admin = await context.Users.SingleAsync(ct);
         admin.Username.ShouldBe("bootstrap-admin");
         admin.DisplayName.ShouldBe("Bootstrap Admin");
 
-        var adminRole = await context.Roles.SingleAsync(r => r.Name == Role.PredefinedNames.Administrator);
-        var assignment = await context.UserRoleAssignments.SingleAsync();
+        var adminRole = await context.Roles.SingleAsync(r => r.Name == Role.PredefinedNames.Administrator, ct);
+        var assignment = await context.UserRoleAssignments.SingleAsync(ct);
         assignment.UserId.ShouldBe(admin.Id);
         assignment.RoleId.ShouldBe(adminRole.Id);
 
         // The provider scoping discovered the Postgres migrations only.
         var providerName = context.Database.ProviderName ?? string.Empty;
         providerName.ShouldContain("Npgsql", Case.Insensitive);
-        var applied = await context.Database.GetAppliedMigrationsAsync();
+        var applied = await context.Database.GetAppliedMigrationsAsync(ct);
         applied.ShouldContain(m => m.EndsWith("_InitialCreate", StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task InitializeAsync_RunningTwice_IsIdempotentOnPostgres()
     {
+        var ct = TestContext.Current.CancellationToken;
         Assert.SkipWhen(_skipReason is not null, _skipReason ?? string.Empty);
 
         var bootstrap = new BootstrapAdminOptions
@@ -130,17 +132,26 @@ public sealed class DatabaseInitializerPostgresTests : IAsyncLifetime
         await using (var context = CreatePostgresContext(_container.GetConnectionString()))
         {
             var initializer = new DatabaseInitializer(context, Options.Create(bootstrap), new PasswordHasher(), NullLogger<DatabaseInitializer>.Instance);
-            await initializer.InitializeAsync();
+            await initializer.InitializeAsync(ct);
         }
 
         await using (var context = CreatePostgresContext(_container.GetConnectionString()))
         {
             var initializer = new DatabaseInitializer(context, Options.Create(bootstrap), new PasswordHasher(), NullLogger<DatabaseInitializer>.Instance);
-            await initializer.InitializeAsync();
+            await initializer.InitializeAsync(ct);
 
-            (await context.Users.CountAsync()).ShouldBe(1);
-            (await context.UserRoleAssignments.CountAsync()).ShouldBe(1);
+            (await context.Users.CountAsync(ct)).ShouldBe(1);
+            (await context.UserRoleAssignments.CountAsync(ct)).ShouldBe(1);
         }
+    }
+
+    [Fact]
+    public async Task DeleteEnvironment_AfterMigration_RemovesOnlyItsScopedAssignments()
+    {
+        Assert.SkipWhen(_skipReason is not null, _skipReason ?? string.Empty);
+
+        await using var context = CreatePostgresContext(_container.GetConnectionString());
+        await DatabaseInitializerTests.VerifyScopedAssignmentDeletionAsync(context, "20260429104720_InitialCreate");
     }
 
     private static AppDbContext CreatePostgresContext(string connectionString)

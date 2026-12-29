@@ -1,7 +1,8 @@
-import { monitoringEnvironmentStateCollection, monitoringSnapshotsCollection, resourceIndexCollection } from '../collections';
+import { monitoringEnvironmentStateCollection, monitoringSnapshotsCollection } from '../collections';
+import { indexResource } from '../collections/resource-index.collection';
 import type { MonitoringSnapshot } from '../../features/monitoring/types';
 import type { MonitoringSnapshotRecord } from '../types/monitoring-read-model';
-import type { HealthStatus, ReadModelConnectionStatus } from '../types/common';
+import type { ReadModelConnectionStatus } from '../types/common';
 import { makeEnvironmentScopedId, trimCollectionByEnvironment, upsertRecord } from '../utils/collection-utils';
 
 export const MAX_MONITORING_SNAPSHOTS_PER_ENVIRONMENT = 120;
@@ -12,14 +13,13 @@ export function toMonitoringSnapshotRecord(
   receivedAtUtc = new Date().toISOString(),
 ): MonitoringSnapshotRecord {
   const observedAtUtc = snapshot.timestamp;
-  const healthStatus = normalizeHealthStatus(snapshot.healthStatus);
 
   return {
     id: getMonitoringSnapshotId(snapshot.environmentId, observedAtUtc),
     environmentId: snapshot.environmentId,
     observedAtUtc,
     receivedAtUtc,
-    healthStatus,
+    healthStatus: snapshot.healthStatus,
     status: snapshot.status,
     connectionStatus,
     serverVersion: snapshot.server.version,
@@ -105,7 +105,7 @@ export function writeMonitoringSnapshot(
     isNotConfigured: false,
   });
 
-  upsertRecord(resourceIndexCollection, makeEnvironmentScopedId(record.environmentId, 'Server', record.serverVersion ?? 'server'), {
+  indexResource({
     id: makeEnvironmentScopedId(record.environmentId, 'Server', record.serverVersion ?? 'server'),
     environmentId: record.environmentId,
     resourceType: 'Server',
@@ -153,8 +153,4 @@ export function writeMonitoringState(
 
 export function getMonitoringSnapshotId(environmentId: string, observedAtUtc: string) {
   return makeEnvironmentScopedId(environmentId, observedAtUtc);
-}
-
-function normalizeHealthStatus(status: MonitoringSnapshot['healthStatus']): HealthStatus {
-  return status;
 }

@@ -1,10 +1,13 @@
 import { lazy, Suspense } from 'react';
+import { Center, Loader } from '@mantine/core';
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { AppLayout } from './shared/AppLayout';
-import { ProtectedRoute } from './features/auth/ProtectedRoute';
-import { LoginPage } from './features/auth/LoginPage';
+import { lazyRoute } from './shared/lazyRoute';
 import { LoadingState } from './shared/LoadingState';
+import { ProtectedRoute } from './features/auth/ProtectedRoute';
+import { loadAppLayout } from './features/auth/loadAppLayout';
+import { LoginPage } from './features/auth/LoginPage';
 
+const AppLayout = lazyRoute(loadAppLayout);
 const Dashboard = lazy(() => import('./features/dashboard/DashboardPage'));
 const Environments = lazy(() => import('./features/environments/EnvironmentsPage'));
 const JetStream = lazy(() => import('./features/jetstream/JetStreamPage'));
@@ -14,7 +17,7 @@ const Services = lazy(() => import('./features/services/ServicesPage'));
 const CoreNats = lazy(() => import('./features/corenats/CoreNatsPage'));
 const Audit = lazy(() => import('./features/audit/AuditPage'));
 const Users = lazy(() => import('./features/admin/UsersPage'));
-const Monitoring = lazy(() => import('./features/monitoring/MonitoringPage'));
+const Monitoring = lazyRoute(() => import('./features/monitoring/MonitoringPage'));
 const ClusterObservability = lazy(() => import('./features/monitoring/cluster-observability/ClusterObservabilityPage'));
 const ResourceRelationshipMap = lazy(() => import('./features/relationships/ResourceRelationshipMapPage'));
 
@@ -25,7 +28,9 @@ function App() {
       <Route
         element={
           <ProtectedRoute>
-            <AppLayout />
+            <Suspense fallback={<Center h="100vh"><Loader size="lg" role="status" aria-label="Loading workspace" /></Center>}>
+              <AppLayout />
+            </Suspense>
           </ProtectedRoute>
         }
       >

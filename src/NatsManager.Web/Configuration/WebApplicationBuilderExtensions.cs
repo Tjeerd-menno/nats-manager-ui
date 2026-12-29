@@ -47,7 +47,7 @@ public static class WebApplicationBuilderExtensions
     public static WebApplicationBuilder AddNatsManagerServices(this WebApplicationBuilder builder)
     {
         builder.Services
-            .AddPersistenceLayer(builder.Configuration)
+            .AddNatsManagerPersistence(builder.Configuration)
             .AddApplicationLayer()
             .AddInfrastructureAdapters(builder.Configuration)
             .AddMonitoringServices(builder.Configuration)
@@ -58,13 +58,6 @@ public static class WebApplicationBuilderExtensions
             .AddWebHosting(builder.Configuration);
 
         return builder;
-    }
-
-    private static IServiceCollection AddPersistenceLayer(this IServiceCollection services, ConfigurationManager configuration)
-    {
-        // EF Core (provider selected by Database:Provider — defaults to SQLite)
-        services.AddNatsManagerPersistence(configuration);
-        return services;
     }
 
     private static IServiceCollection AddApplicationLayer(this IServiceCollection services)
@@ -81,7 +74,6 @@ public static class WebApplicationBuilderExtensions
         services.AddSingleton<IEnvironmentConnectionResolver, EnvironmentConnectionResolver>();
         services.AddSingleton<INatsConnectionFactory, NatsConnectionFactory>();
         services.AddScoped<IAuditEventRepository, AuditEventRepository>();
-        services.AddScoped<NatsManager.Application.Modules.Auth.Services.IAuthorizationService, NatsManager.Infrastructure.Auth.AuthorizationService>();
         services.AddSingleton<NatsManager.Application.Modules.Auth.Ports.IPasswordHasher, PasswordHasher>();
         services.AddScoped<DatabaseInitializer>();
         services.AddScoped<HttpAuditContext>();
@@ -448,17 +440,14 @@ public static class WebApplicationBuilderExtensions
             .Validate(ObjectStoreUploadOptions.IsValid, "ObjectStore options are invalid. MaxUploadBytes and MaxDownloadBytes must be between 1 and 2147483647.")
             .ValidateOnStart();
 
-        // Error handling
         services.AddExceptionHandler<GlobalExceptionHandler>();
         services.AddProblemDetails();
 
-        // JSON serialization
         services.ConfigureHttpJsonOptions(options =>
         {
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
         });
 
-        // Background services
         services.AddHostedService<EnvironmentHealthPoller>();
         services.AddHostedService<MonitoringPoller>();
         services.AddHostedService<ClusterObservationPoller>();

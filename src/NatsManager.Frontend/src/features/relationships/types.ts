@@ -122,12 +122,3 @@ export interface RelationshipMap {
   filters: MapFilter;
   omittedCounts: OmittedCounts;
 }
-
-export interface MapFilterParams {
-  type: ResourceType;
-  id: string;
-  depth?: number;
-  maxNodes?: number;
-  maxEdges?: number;
-  minConfidence?: RelationshipConfidence;
-}

@@ -36,18 +36,9 @@ public sealed class JetStreamRelationshipSource(IJetStreamAdapter jetStreamAdapt
                     Summary: $"Consumer {consumer.Name} belongs to stream {focal.ResourceId}",
                     SafeFields: new Dictionary<string, string> { ["stream"] = focal.ResourceId, ["consumer"] = consumer.Name });
 
-                edges.Add(new RelationshipEdge(
-                    EdgeId: RelationshipEdge.BuildEdgeId(streamNodeId, consumerNodeId, RelationshipType.Contains, RelationshipSourceModule.JetStream),
-                    EnvironmentId: focal.EnvironmentId,
-                    SourceNodeId: streamNodeId,
-                    TargetNodeId: consumerNodeId,
-                    RelationshipType: RelationshipType.Contains,
-                    Direction: RelationshipDirection.Outbound,
-                    ObservationKind: ObservationKind.Observed,
-                    Confidence: RelationshipConfidence.High,
-                    Freshness: RelationshipFreshness.Live,
-                    Status: ResourceHealthStatus.Healthy,
-                    Evidence: [evidence]));
+                edges.Add(RelationshipEdge.ObservedHealthy(
+                    focal.EnvironmentId, streamNodeId, consumerNodeId,
+                    RelationshipType.Contains, RelationshipDirection.Outbound, evidence));
             }
 
             // Stream → subjects
@@ -66,18 +57,9 @@ public sealed class JetStreamRelationshipSource(IJetStreamAdapter jetStreamAdapt
                         Summary: $"Stream {focal.ResourceId} captures subject {subject}",
                         SafeFields: new Dictionary<string, string> { ["stream"] = focal.ResourceId, ["subject"] = subject });
 
-                    edges.Add(new RelationshipEdge(
-                        EdgeId: RelationshipEdge.BuildEdgeId(streamNodeId, subjectNodeId, RelationshipType.UsesSubject, RelationshipSourceModule.JetStream),
-                        EnvironmentId: focal.EnvironmentId,
-                        SourceNodeId: streamNodeId,
-                        TargetNodeId: subjectNodeId,
-                        RelationshipType: RelationshipType.UsesSubject,
-                        Direction: RelationshipDirection.Inbound,
-                        ObservationKind: ObservationKind.Observed,
-                        Confidence: RelationshipConfidence.High,
-                        Freshness: RelationshipFreshness.Live,
-                        Status: ResourceHealthStatus.Healthy,
-                        Evidence: [evidence]));
+                    edges.Add(RelationshipEdge.ObservedHealthy(
+                        focal.EnvironmentId, streamNodeId, subjectNodeId,
+                        RelationshipType.UsesSubject, RelationshipDirection.Inbound, evidence));
                 }
             }
         }
@@ -98,18 +80,9 @@ public sealed class JetStreamRelationshipSource(IJetStreamAdapter jetStreamAdapt
                     Summary: $"Consumer {parts[1]} is backed by stream {streamName}",
                     SafeFields: new Dictionary<string, string> { ["stream"] = streamName, ["consumer"] = parts[1] });
 
-                edges.Add(new RelationshipEdge(
-                    EdgeId: RelationshipEdge.BuildEdgeId(consumerNodeId, streamNodeId, RelationshipType.BackedByStream, RelationshipSourceModule.JetStream),
-                    EnvironmentId: focal.EnvironmentId,
-                    SourceNodeId: consumerNodeId,
-                    TargetNodeId: streamNodeId,
-                    RelationshipType: RelationshipType.BackedByStream,
-                    Direction: RelationshipDirection.Outbound,
-                    ObservationKind: ObservationKind.Observed,
-                    Confidence: RelationshipConfidence.High,
-                    Freshness: RelationshipFreshness.Live,
-                    Status: ResourceHealthStatus.Healthy,
-                    Evidence: [evidence]));
+                edges.Add(RelationshipEdge.ObservedHealthy(
+                    focal.EnvironmentId, consumerNodeId, streamNodeId,
+                    RelationshipType.BackedByStream, RelationshipDirection.Outbound, evidence));
             }
         }
 
@@ -122,16 +95,18 @@ public sealed class JetStreamRelationshipSource(IJetStreamAdapter jetStreamAdapt
         CancellationToken ct)
     {
         var nodes = new List<ResourceNode>();
-        var streams = await jetStreamAdapter.ListStreamsAsync(environmentId, ct);
-        var streamMap = streams.ToDictionary(s => s.Name);
 
         foreach (var nodeId in nodeIds)
         {
             var parts = nodeId.Split(':', 3);
             if (parts.Length != 3) continue;
 
-            if (parts[1] == "stream" && streamMap.TryGetValue(parts[2], out var stream))
+            if (parts[1] == "stream")
             {
+                // The ordinary stream listing excludes KV and Object Store backing streams.
+                var stream = await jetStreamAdapter.GetStreamAsync(environmentId, parts[2], ct);
+                if (stream is null) continue;
+
                 nodes.Add(new ResourceNode(
                     NodeId: nodeId,
                     EnvironmentId: environmentId,

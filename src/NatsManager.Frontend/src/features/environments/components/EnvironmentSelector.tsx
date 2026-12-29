@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Select, Group } from '@mantine/core';
-import { useEnvironments } from '../hooks/useEnvironments';
+import { useEnvironmentChoices } from '../hooks/useEnvironmentChoices';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
 import type { ConnectionStatus } from '../types';
 
@@ -10,14 +10,14 @@ interface EnvironmentSelectorProps {
 }
 
 export function EnvironmentSelector({ selectedId, onSelect }: EnvironmentSelectorProps) {
-  const { data } = useEnvironments({ pageSize: 100 });
+  const environments = useEnvironmentChoices([selectedId]);
 
-  const options = (data?.data.items ?? []).map((env) => ({
+  const options = environments.map((env) => ({
     value: env.id,
     label: env.name,
     status: env.connectionStatus,
   }));
-  const onlyEnvironmentId = data?.data.items.length === 1 ? (data.data.items[0]?.id ?? null) : null;
+  const onlyEnvironmentId = environments.length === 1 ? (environments[0]?.id ?? null) : null;
 
   useEffect(() => {
     if (!selectedId && onlyEnvironmentId) {

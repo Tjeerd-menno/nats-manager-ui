@@ -30,7 +30,23 @@ public sealed class ServicesRelationshipSourceTests
         var edges = await new ServicesRelationshipSource(_adapter)
             .GetEdgesForAsync(focal, new MapFilter(), TestContext.Current.CancellationToken);
 
-        edges.ShouldHaveSingleItem();
+        var edge = edges.ShouldHaveSingleItem();
+        edge.EnvironmentId.ShouldBe(EnvironmentId);
+        edge.SourceNodeId.ShouldBe($"{EnvironmentId}:service:orders-api");
+        edge.TargetNodeId.ShouldBe($"{EnvironmentId}:subject:orders.create");
+        edge.EdgeId.ShouldBe($"{edge.SourceNodeId}__UsesSubject__{edge.TargetNodeId}__Services");
+        edge.RelationshipType.ShouldBe(RelationshipType.UsesSubject);
+        edge.Direction.ShouldBe(RelationshipDirection.Inbound);
+        edge.ObservationKind.ShouldBe(ObservationKind.Observed);
+        edge.Confidence.ShouldBe(RelationshipConfidence.High);
+        edge.Freshness.ShouldBe(RelationshipFreshness.Live);
+        edge.Status.ShouldBe(ResourceHealthStatus.Healthy);
+
+        var evidence = edge.Evidence.ShouldHaveSingleItem();
+        evidence.SourceModule.ShouldBe(RelationshipSourceModule.Services);
+        evidence.EvidenceType.ShouldBe("ServiceEndpointSubject");
+        evidence.ObservedAt.ShouldNotBeNull();
+        evidence.SafeFields["subject"].ShouldBe("orders.create");
     }
 
     private static ServiceInfo Instance(string id) =>

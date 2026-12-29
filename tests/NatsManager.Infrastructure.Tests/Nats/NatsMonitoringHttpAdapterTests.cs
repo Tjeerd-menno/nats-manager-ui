@@ -3,7 +3,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NatsManager.Application.Modules.Monitoring.Models;
 using NatsManager.Infrastructure.Nats;
 using Shouldly;
-using Environment = NatsManager.Domain.Modules.Environments.Environment;
 
 namespace NatsManager.Infrastructure.Tests.Nats;
 
@@ -12,7 +11,7 @@ public sealed class NatsMonitoringHttpAdapterTests
     [Fact]
     public async Task FetchSnapshotAsync_WithHealthyResponses_ShouldReturnOkSnapshotAndUseElapsedRate()
     {
-        var environment = CreateEnvironment();
+        var environment = MonitoringHttpFixture.CreateEnvironment();
         var previous = new MonitoringSnapshot(
             environment.Id,
             DateTimeOffset.UtcNow.AddSeconds(-10),
@@ -53,7 +52,7 @@ public sealed class NatsMonitoringHttpAdapterTests
     [Fact]
     public async Task FetchSnapshotAsync_WhenVarzIsUnreachable_ShouldReturnUnavailableSnapshot()
     {
-        var environment = CreateEnvironment();
+        var environment = MonitoringHttpFixture.CreateEnvironment();
         var adapter = CreateAdapter(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
 
         var snapshot = await adapter.FetchSnapshotAsync(environment, null, CancellationToken.None);
@@ -65,7 +64,7 @@ public sealed class NatsMonitoringHttpAdapterTests
     [Fact]
     public async Task FetchSnapshotAsync_WhenVarzIsMalformed_ShouldReturnDegradedSnapshot()
     {
-        var environment = CreateEnvironment();
+        var environment = MonitoringHttpFixture.CreateEnvironment();
         var adapter = CreateAdapter(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent("{")
@@ -80,7 +79,7 @@ public sealed class NatsMonitoringHttpAdapterTests
     [Fact]
     public async Task FetchSnapshotAsync_WhenPartialResponseIsMalformed_ShouldReturnDegradedSnapshotWithServerMetrics()
     {
-        var environment = CreateEnvironment();
+        var environment = MonitoringHttpFixture.CreateEnvironment();
         var adapter = CreateAdapter(request =>
         {
             if (request.RequestUri!.AbsolutePath == "/varz")
@@ -108,7 +107,7 @@ public sealed class NatsMonitoringHttpAdapterTests
     [Fact]
     public async Task FetchSnapshotAsync_WhenJetStreamEndpointIsMissing_ShouldReturnOkSnapshotWithoutJetStreamMetrics()
     {
-        var environment = CreateEnvironment();
+        var environment = MonitoringHttpFixture.CreateEnvironment();
         var adapter = CreateAdapter(request =>
         {
             if (request.RequestUri!.AbsolutePath == "/varz")
@@ -140,34 +139,45 @@ public sealed class NatsMonitoringHttpAdapterTests
         snapshot.Server.Version.ShouldBe("2.10.0");
     }
 
-    private static Environment CreateEnvironment()
+    [Fact]
+    public async Task FetchSnapshotAsync_WhenHealthReadIsInterrupted_ShouldDistinguishTimeoutFromCallerCancellation()
     {
-        var environment = Environment.Create("test", "nats://localhost:4222");
-        environment.UpdateMonitoringSettings("http://localhost:8222", 30);
-        return environment;
+        using var cts = new CancellationTokenSource();
+        Action? onRead = null;
+        var environment = MonitoringHttpFixture.CreateEnvironment();
+        var adapter = CreateAdapter(request => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = request.RequestUri!.AbsolutePath == "/healthz"
+                ? new StreamContent(new InterruptedStream(onRead))
+                : new StringContent("{}")
+        });
+
+        var snapshot = await adapter.FetchSnapshotAsync(environment, null, cts.Token);
+        snapshot.HealthStatus.ShouldBe(MonitoringStatus.Unavailable);
+
+        onRead = cts.Cancel;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => adapter.FetchSnapshotAsync(environment, null, cts.Token));
+    }
+
+    private sealed class InterruptedStream(Action? onRead) : MemoryStream
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            onRead?.Invoke();
+            throw new OperationCanceledException(cancellationToken);
+        }
     }
 
     private static NatsMonitoringHttpAdapter CreateAdapter(params Func<HttpRequestMessage, HttpResponseMessage>[] handlers)
     {
-        var handler = new DelegateHandler(request =>
+        var factory = new MonitoringHttpFixture(request =>
         {
             var index = request.RequestUri!.AbsolutePath == "/varz" ? 0 : 1;
             var selected = handlers.Length > index ? handlers[index] : handlers[0];
             return selected(request);
         });
         return new NatsMonitoringHttpAdapter(
-            new FakeHttpClientFactory(new HttpClient(handler)),
+            factory,
             NullLogger<NatsMonitoringHttpAdapter>.Instance);
-    }
-
-    private sealed class FakeHttpClientFactory(HttpClient client) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => client;
-    }
-
-    private sealed class DelegateHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(handler(request));
     }
 }

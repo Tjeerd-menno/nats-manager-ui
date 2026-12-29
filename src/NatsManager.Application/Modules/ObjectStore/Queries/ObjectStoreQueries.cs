@@ -56,15 +56,8 @@ public sealed class DownloadObjectQueryHandler(IObjectStoreAdapter adapter) : IU
 {
     public async Task ExecuteAsync(DownloadObjectQuery request, IOutputPort<byte[]?> outputPort, CancellationToken cancellationToken)
     {
-        try
-        {
-            var result = await adapter.DownloadObjectAsync(request.EnvironmentId, request.BucketName, request.ObjectName, cancellationToken);
-            if (result is null) { outputPort.NotFound("Object", request.ObjectName); return; }
-            outputPort.Success(result);
-        }
-        catch
-        {
-            outputPort.NotFound("Object", request.ObjectName);
-        }
+        var result = await adapter.DownloadObjectAsync(request.EnvironmentId, request.BucketName, request.ObjectName, cancellationToken);
+        if (result is null) { outputPort.NotFound("Object", request.ObjectName); return; }
+        outputPort.Success(result);
     }
 }

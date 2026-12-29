@@ -79,9 +79,16 @@ public sealed class Environment
 
         ValidateCredentialInvariant(credentialType, finalReference);
 
+        var normalizedUrl = serverUrl.Trim();
+        if (ServerUrl != normalizedUrl || CredentialType != credentialType || CredentialReference != finalReference)
+        {
+            ConnectionStatus = ConnectionStatus.Unknown;
+            LastSuccessfulContact = null;
+        }
+
         Name = name.Trim();
         Description = description?.Trim() ?? string.Empty;
-        ServerUrl = serverUrl.Trim();
+        ServerUrl = normalizedUrl;
         CredentialType = credentialType;
         CredentialReference = finalReference;
         IsProduction = isProduction;

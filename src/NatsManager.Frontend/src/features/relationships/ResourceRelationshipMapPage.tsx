@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams, useParams } from 'react-router-dom';
 import { Stack, Title, Grid, Alert, Text, Group } from '@mantine/core';
 import { IconShare2, IconAlertTriangle } from '@tabler/icons-react';
@@ -71,6 +71,7 @@ function getMapConnectionStatus(map: RelationshipMap): 'Available' | 'Degraded' 
 export default function ResourceRelationshipMapPage() {
   const { envId } = useParams<{ envId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
 
   const typeParam = searchParams.get('resourceType') ?? searchParams.get('type');
   const idParam = searchParams.get('resourceId') ?? searchParams.get('id');
@@ -215,7 +216,14 @@ export default function ResourceRelationshipMapPage() {
             <RelationshipFlow
               map={data}
               selectedNode={selectedNode}
-              onNodeSelect={setSelectedNode}
+              onNodeSelect={(node) => {
+                setSelectedEdgeId(null);
+                setSelectedNode(node);
+              }}
+              onEdgeSelect={(edgeId) => {
+                setSelectedNode(null);
+                setSelectedEdgeId(edgeId);
+              }}
               onRecenter={recenter}
             />
           )}
@@ -235,6 +243,7 @@ export default function ResourceRelationshipMapPage() {
             />
             <RelationshipEvidencePanel
               selectedNode={selectedNode}
+              selectedEdge={data.edges.find(edge => edge.edgeId === selectedEdgeId)}
               onOpenDetails={openDetails}
             />
           </Stack>

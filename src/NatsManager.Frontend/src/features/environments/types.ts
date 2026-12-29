@@ -9,6 +9,7 @@ export interface EnvironmentListItem {
 }
 
 export interface EnvironmentDetail {
+  canManageAdminSettings: boolean;
   id: string;
   name: string;
   description: string;

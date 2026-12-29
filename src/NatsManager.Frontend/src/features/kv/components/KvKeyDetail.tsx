@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useKvKey, useKvKeyHistory, useDeleteKvKey } from '../hooks/useKv';
 import { useEnvironmentContext } from '../../environments/EnvironmentContext';
 import { LoadingState } from '../../../shared/LoadingState';
+import type { KvEntry } from '../types';
 import { KvKeyEditor } from './KvKeyEditor';
 import { OpenRelationshipMapButton } from '../../relationships/components/OpenRelationshipMapButton';
 import { formatDateTime } from '../../../shared/formatting';
@@ -15,18 +16,27 @@ interface KvKeyDetailProps {
   keyName: string;
 }
 
-function tryDecodeBase64(value: string | null): string {
-  if (!value) return '(empty)';
+function tryDecodeBase64(value: string | null) {
+  let raw: string;
   try {
-    return atob(value);
+    raw = atob(value ?? '');
   } catch {
-    return value;
+    return null;
+  }
+
+  const bytes = Uint8Array.from(raw, (char) => char.charCodeAt(0));
+  if (bytes.some((b) => b < 32 && b !== 9 && b !== 10 && b !== 13)) return null;
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes), latin1: false };
+  } catch {
+    // Older editors stored printable Latin-1 directly with btoa. Keep the Base64 preview until opt-in.
+    return /[\x7f-\x9f]/.test(raw) ? null : { text: raw, latin1: true };
   }
 }
 
 export function KvKeyDetail({ bucketName, keyName }: KvKeyDetailProps) {
   const { selectedEnvironmentId } = useEnvironmentContext();
-  const [editorOpened, setEditorOpened] = useState(false);
+  const [editing, setEditing] = useState<KvEntry | null>(null);
 
   const { data: entry, isLoading } = useKvKey(selectedEnvironmentId, bucketName, keyName);
   const { data: historyData, isLoading: historyLoading } = useKvKeyHistory(selectedEnvironmentId, bucketName, keyName);
@@ -64,12 +74,17 @@ export function KvKeyDetail({ bucketName, keyName }: KvKeyDetailProps) {
               resourceType="KvKey"
             />
           )}
-          <Button leftSection={<IconPencil size={16} />} variant="light" onClick={() => setEditorOpened(true)}>Edit</Button>
+          <Button leftSection={<IconPencil size={16} />} variant="light" disabled={decodedValue === null} onClick={() => setEditing(entry)}>
+            {decodedValue?.latin1 ? 'Edit as Latin-1' : 'Edit'}
+          </Button>
           <Button leftSection={<IconTrash size={16} />} color="red" variant="light" onClick={handleDelete}>Delete</Button>
         </Group>
       </Group>
 
-      <KvKeyEditor opened={editorOpened} onClose={() => setEditorOpened(false)} bucketName={bucketName} editKey={keyName} editValue={decodedValue} editRevision={entry.revision} />
+      {decodedValue !== null && (
+        <KvKeyEditor opened={editing === entry} onClose={() => setEditing(null)} bucketName={bucketName}
+          editKey={keyName} editValue={decodedValue.text} editRevision={entry.revision} latin1={decodedValue.latin1} />
+      )}
 
       <Card withBorder p="md">
         <Stack gap="xs">
@@ -81,8 +96,8 @@ export function KvKeyDetail({ bucketName, keyName }: KvKeyDetailProps) {
       </Card>
 
       <Stack gap="xs">
-        <Text fw={500}>Value</Text>
-        <Code block style={{ maxHeight: 300, overflow: 'auto' }}>{decodedValue}</Code>
+        <Text fw={500}>{decodedValue === null ? 'Binary value (Base64, read-only)' : decodedValue.latin1 ? 'Value (Base64)' : 'Value'}</Text>
+        <Code block style={{ maxHeight: 300, overflow: 'auto' }}>{!decodedValue || decodedValue.latin1 ? entry.value : decodedValue.text || '(empty)'}</Code>
       </Stack>
 
       <Stack gap="xs">

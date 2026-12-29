@@ -452,6 +452,8 @@ public sealed class TestConnectionCommandTests
 
     public TestConnectionCommandTests()
     {
+        _repository.TryUpdateHealthAsync(Arg.Any<Environment>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+            .Returns(true);
         _handler = new TestConnectionCommandHandler(_repository, _healthChecker, _auditTrail);
     }
 
@@ -461,6 +463,7 @@ public sealed class TestConnectionCommandTests
         var envId = Guid.NewGuid();
         var existing = Environment.Create("Test", "nats://localhost:4222");
         var command = new TestConnectionCommand { Id = envId };
+        var expectedUpdatedAt = existing.UpdatedAt;
         var healthResult = new TestConnectionResult(true, 5, "2.10.0", true);
 
         _repository.GetByIdAsync(envId, Arg.Any<CancellationToken>()).Returns(existing);
@@ -475,7 +478,7 @@ public sealed class TestConnectionCommandTests
         outputPort.Value!.ServerVersion.ShouldBe("2.10.0");
         outputPort.Value!.JetStreamAvailable.ShouldBeTrue();
         existing.ConnectionStatus.ShouldBe(ConnectionStatus.Available);
-        await _repository.Received(1).UpdateAsync(existing, Arg.Any<CancellationToken>());
+        await _repository.Received(1).TryUpdateHealthAsync(existing, expectedUpdatedAt, Arg.Any<CancellationToken>());
     }
 
     [Fact]

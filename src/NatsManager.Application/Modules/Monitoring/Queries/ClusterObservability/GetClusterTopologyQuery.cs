@@ -38,15 +38,12 @@ public sealed class GetClusterTopologyQueryHandler(
 
         var allRelationships = observation.Topology.ToList();
 
-        // Apply type filter
         if (query.Types is { Count: > 0 })
             allRelationships = [.. allRelationships.Where(r => query.Types.Contains(r.Type))];
 
-        // Apply status filter
         if (query.Status.HasValue)
             allRelationships = [.. allRelationships.Where(r => r.Status == query.Status.Value)];
 
-        // Apply stale filter
         if (!query.IncludeStale)
             allRelationships = [.. allRelationships.Where(r => r.Freshness != ObservationFreshness.Stale)];
 

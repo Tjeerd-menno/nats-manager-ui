@@ -48,10 +48,29 @@ public sealed class TestConnectionCommandHandler(
 
         request.ResolvedName = environment.Name;
 
+        var expectedUpdatedAt = environment.UpdatedAt;
         var result = await healthChecker.CheckHealthAsync(environment, cancellationToken);
 
         environment.UpdateConnectionStatus(result.Reachable ? ConnectionStatus.Available : ConnectionStatus.Unavailable);
-        await environmentRepository.UpdateAsync(environment, cancellationToken);
+        if (!await environmentRepository.TryUpdateHealthAsync(environment, expectedUpdatedAt, cancellationToken))
+        {
+            // A poll can advance UpdatedAt without changing the connection we tested.
+            var current = await environmentRepository.GetByIdAsync(request.Id, cancellationToken);
+            if (current is null)
+            {
+                outputPort.NotFound("Environment", request.Id.ToString());
+                return;
+            }
+
+            if (current.ServerUrl != environment.ServerUrl ||
+                current.CredentialType != environment.CredentialType ||
+                current.CredentialReference != environment.CredentialReference ||
+                current.IsEnabled != environment.IsEnabled)
+            {
+                outputPort.Conflict("Connection settings changed during the test. Test the connection again.");
+                return;
+            }
+        }
 
         await auditTrail.RecordAsync(request, cancellationToken);
         outputPort.Success(result);

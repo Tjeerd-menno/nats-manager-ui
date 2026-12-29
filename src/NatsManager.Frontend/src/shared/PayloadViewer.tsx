@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { maskCredentials } from './maskCredentials';
 import { Paper, SegmentedControl, Code, Text, ScrollArea, Badge, Group } from '@mantine/core';
 
 interface PayloadViewerProps {
@@ -14,12 +15,6 @@ function detectContentType(data: string): string {
   return 'text';
 }
 
-const SENSITIVE_PATTERNS = /("(?:password|secret|token|api[_-]?key|authorization|credential|private[_-]?key)")\s*:\s*"[^"]*"/gi;
-
-function maskCredentials(text: string): string {
-  return text.replace(SENSITIVE_PATTERNS, '$1: "***REDACTED***"');
-}
-
 export function PayloadViewer({ data, contentType, maxLength = 10000 }: PayloadViewerProps) {
   const [mode, setMode] = useState<string>('structured');
 
@@ -27,9 +22,9 @@ export function PayloadViewer({ data, contentType, maxLength = 10000 }: PayloadV
     return <Text size="sm" c="dimmed">No payload data</Text>;
   }
 
-  const isTruncated = data.length > maxLength;
-  const displayData = isTruncated ? data.slice(0, maxLength) : data;
-  const maskedData = maskCredentials(displayData);
+  const redacted = maskCredentials(data);
+  const isTruncated = redacted.length > maxLength;
+  const maskedData = isTruncated ? redacted.slice(0, maxLength) : redacted;
   const detected = contentType ?? detectContentType(maskedData);
 
   const renderStructured = () => {

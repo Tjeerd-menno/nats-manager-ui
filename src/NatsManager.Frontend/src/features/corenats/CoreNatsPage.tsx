@@ -107,7 +107,7 @@ export default function CoreNatsPage() {
 
       <Card shadow="sm" padding="lg" radius="md" withBorder>
         <Title order={4} mb="sm">Live Message Viewer</Title>
-        <LiveMessageViewer environmentId={selectedEnvironmentId} />
+        <LiveMessageViewer key={selectedEnvironmentId} environmentId={selectedEnvironmentId} />
       </Card>
 
       <Modal opened={publishOpen} onClose={() => setPublishOpen(false)} title="Publish Message" size="lg">

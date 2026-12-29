@@ -20,6 +20,7 @@ interface RelationshipFlowProps {
   map: RelationshipMap;
   selectedNode: ResourceNode | null;
   onNodeSelect: (node: ResourceNode | null) => void;
+  onEdgeSelect: (edgeId: string) => void;
   onRecenter: (node: ResourceNode) => void;
 }
 
@@ -86,7 +87,7 @@ function buildFlowEdges(map: RelationshipMap): Edge[] {
   }));
 }
 
-function RelationshipFlowInner({ map, selectedNode, onNodeSelect, onRecenter }: RelationshipFlowProps) {
+function RelationshipFlowInner({ map, selectedNode, onNodeSelect, onEdgeSelect, onRecenter }: RelationshipFlowProps) {
   const initialNodes = useMemo(() => buildFlowNodes(map, selectedNode?.nodeId), [map, selectedNode?.nodeId]);
   const initialEdges = useMemo(() => buildFlowEdges(map), [map]);
 
@@ -113,7 +114,7 @@ function RelationshipFlowInner({ map, selectedNode, onNodeSelect, onRecenter }: 
   return (
     <div style={{ width: '100%', height: '520px' }}>
       <Text aria-live="polite" className="sr-only" style={{ position: 'absolute', left: -10000 }}>{announcement}</Text>
-      <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onNodeClick={handleNodeClick} onNodeDoubleClick={handleNodeDoubleClick} fitView aria-label="Resource relationship graph">
+      <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onNodeClick={handleNodeClick} onEdgeClick={(_, edge) => onEdgeSelect(edge.id)} onNodeDoubleClick={handleNodeDoubleClick} fitView aria-label="Resource relationship graph">
         <Controls />
         <MiniMap />
         <Background />
@@ -123,14 +124,5 @@ function RelationshipFlowInner({ map, selectedNode, onNodeSelect, onRecenter }: 
 }
 
 export function RelationshipFlow(props: RelationshipFlowProps) {
-  if (props.map.nodes.length === 0) {
-    return (
-      <Box py="xl" ta="center">
-        <Text c="dimmed">No relationships found for this resource.</Text>
-        <Text size="sm" mt="xs">{props.map.omittedCounts.filteredNodes} node(s) filtered out</Text>
-      </Box>
-    );
-  }
-
   return <ReactFlowProvider><RelationshipFlowInner {...props} /></ReactFlowProvider>;
 }

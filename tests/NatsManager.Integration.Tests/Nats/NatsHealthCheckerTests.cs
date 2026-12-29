@@ -13,7 +13,7 @@ public sealed class NatsHealthCheckerTests(NatsFixture fixture) : NatsIntegratio
     {
         var checker = new NatsHealthChecker(NoOpEncryption, NullLogger<NatsHealthChecker>());
 
-        var result = await checker.CheckHealthAsync(NatsUrl, null);
+        var result = await checker.CheckHealthAsync(NatsUrl, null, TestContext.Current.CancellationToken);
 
         result.Reachable.ShouldBeTrue();
         result.LatencyMs.ShouldNotBeNull();
@@ -27,7 +27,7 @@ public sealed class NatsHealthCheckerTests(NatsFixture fixture) : NatsIntegratio
     {
         var checker = new NatsHealthChecker(NoOpEncryption, NullLogger<NatsHealthChecker>());
 
-        var result = await checker.CheckHealthAsync("nats://nonexistent-host:4222", null);
+        var result = await checker.CheckHealthAsync("nats://nonexistent-host:4222", null, TestContext.Current.CancellationToken);
 
         result.Reachable.ShouldBeFalse();
         result.LatencyMs.ShouldBeNull();

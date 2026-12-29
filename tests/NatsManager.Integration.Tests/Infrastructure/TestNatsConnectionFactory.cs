@@ -31,14 +31,8 @@ public sealed class TestNatsConnectionFactory(string natsUrl) : INatsConnectionF
     public Task<ConnectionStatus> TestConnectionAsync(string serverUrl, CancellationToken cancellationToken = default)
         => Task.FromResult(ConnectionStatus.Available);
 
-    public async Task RemoveConnectionAsync(Guid environmentId, CancellationToken cancellationToken = default)
-    {
-        if (_connection is not null)
-        {
-            await _connection.DisposeAsync();
-            _connection = null;
-        }
-    }
+    public Task RemoveConnectionAsync(Guid environmentId, CancellationToken cancellationToken = default)
+        => DisposeAsync().AsTask();
 
     public async ValueTask DisposeAsync()
     {

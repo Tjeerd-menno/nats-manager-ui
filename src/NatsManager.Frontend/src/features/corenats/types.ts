@@ -19,13 +19,6 @@ export interface NatsSubjectInfo {
   subscriptions: number;
 }
 
-export interface NatsClientInfo {
-  clientId: number;
-  name: string;
-  address: string;
-  subscriptions: number;
-}
-
 export type PayloadFormat = 'PlainText' | 'Json' | 'HexBytes';
 
 export interface PublishRequest {

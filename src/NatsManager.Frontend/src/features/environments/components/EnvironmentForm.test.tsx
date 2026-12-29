@@ -79,6 +79,7 @@ describe('EnvironmentForm', () => {
         updatedAt: '2026-05-01T00:00:00Z',
         monitoringUrl: 'http://localhost:8222',
         monitoringPollingIntervalSeconds: 30,
+        canManageAdminSettings: true,
       },
     } as unknown as ReturnType<typeof useEnvironment>);
 
@@ -140,6 +141,15 @@ describe('EnvironmentForm', () => {
     });
   });
 
+  it('prevents an operator from registering a production environment', () => {
+    authMocks.hasRole.mockImplementation((role: string) => role === 'Operator');
+
+    renderWithProviders(<EnvironmentForm {...defaultProps} />);
+
+    expect(screen.getByLabelText(/Production environment/)).toBeDisabled();
+    expect(screen.getByText('Only administrators can change production status')).toBeVisible();
+  });
+
   it('disables the monitoring URL when a non-administrator registers an environment', () => {
     authMocks.hasRole.mockImplementation((role: string) => role === 'Operator');
 
@@ -147,6 +157,68 @@ describe('EnvironmentForm', () => {
 
     expect(screen.getByLabelText('Monitoring URL')).toBeDisabled();
     expect(screen.getByText('Only administrators can set the monitoring URL')).toBeInTheDocument();
+  });
+
+  it('preserves protected settings when an operator renames a production environment', async () => {
+    authMocks.hasRole.mockImplementation((role: string) => role === 'Operator');
+    const user = userEvent.setup();
+    const env = {
+      id: 'env-1', name: 'Production', description: '', serverUrl: 'nats://prod:4222',
+      credentialType: 'None', connectionStatus: 'Available', isEnabled: true,
+      isProduction: true, lastSuccessfulContact: null, canManageAdminSettings: false,
+      monitoringUrl: 'http://prod:8222', monitoringPollingIntervalSeconds: 30,
+    } as const;
+    vi.mocked(useEnvironment).mockReturnValue({ data: env } as unknown as ReturnType<typeof useEnvironment>);
+    const update = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(useUpdateEnvironment).mockReturnValue({
+      mutateAsync: update, isPending: false,
+    } as unknown as ReturnType<typeof useUpdateEnvironment>);
+
+    renderWithProviders(<EnvironmentForm {...defaultProps} environment={env} />);
+
+    const production = screen.getByLabelText(/Production environment/);
+    expect(production).toBeDisabled();
+    expect(production).toBeChecked();
+    expect(screen.getByDisplayValue('http://prod:8222')).toBeDisabled();
+    await user.type(screen.getByDisplayValue('Production'), ' renamed');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Production renamed', isProduction: true,
+      monitoringUrl: 'http://prod:8222', monitoringPollingIntervalSeconds: 30,
+    }));
+  });
+
+  it('explains lost scoped admin permission and lets the user retry without losing other changes', async () => {
+    authMocks.hasRole.mockReturnValue(false);
+    const user = userEvent.setup();
+    const env = {
+      id: 'env-1', name: 'Local', description: '', serverUrl: 'nats://localhost:4222',
+      credentialType: 'None', connectionStatus: 'Available', isEnabled: true,
+      isProduction: false, lastSuccessfulContact: null, canManageAdminSettings: true,
+    } as const;
+    vi.mocked(useEnvironment).mockReturnValue({ data: env } as unknown as ReturnType<typeof useEnvironment>);
+    const update = vi.fn()
+      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 403 } })
+      .mockResolvedValueOnce(undefined);
+    vi.mocked(useUpdateEnvironment).mockReturnValue({
+      mutateAsync: update, isPending: false,
+    } as unknown as ReturnType<typeof useUpdateEnvironment>);
+
+    renderWithProviders(<EnvironmentForm {...defaultProps} environment={env} />);
+    const production = screen.getByLabelText(/Production environment/);
+    expect(production).toBeEnabled();
+    const save = screen.getByRole('button', { name: 'Update' });
+    await user.type(await screen.findByDisplayValue('Local'), ' renamed');
+    await user.click(production);
+    await user.click(save);
+
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ isProduction: true }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/administrator.*production/i);
+    expect(defaultProps.onClose).not.toHaveBeenCalled();
+    await user.click(production);
+    await user.click(save);
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Local renamed', isProduction: false }));
+    expect(defaultProps.onClose).toHaveBeenCalledOnce();
   });
 
   it('validates monitoring URL input', async () => {

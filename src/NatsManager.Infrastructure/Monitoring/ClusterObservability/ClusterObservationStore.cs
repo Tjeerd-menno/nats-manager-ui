@@ -15,15 +15,51 @@ namespace NatsManager.Infrastructure.Monitoring.ClusterObservability;
 public sealed class ClusterObservationStore(IOptions<MonitoringOptions> options)
     : IClusterObservationStore, IEnvironmentScopedStore
 {
-    private readonly ConcurrentDictionary<Guid, EnvironmentObservationBuffer> _store = new();
+    private readonly ConcurrentDictionary<Guid, EnvironmentHistory<ClusterObservation>> _store = new();
 
-    public ClusterObservation? GetLatest(Guid environmentId) =>
-        _store.TryGetValue(environmentId, out var buffer) ? buffer.GetLatest() : null;
+    public ClusterObservation? GetLatest(Guid environmentId)
+    {
+        if (!_store.TryGetValue(environmentId, out var buffer) || buffer.GetLatest() is not { } latest)
+            return null;
+
+        if (latest.Freshness is not (ObservationFreshness.Live or ObservationFreshness.Partial)
+            || ClusterHealthDerivation.DeriveServerFreshness(latest.ObservedAt, DateTimeOffset.UtcNow,
+                options.Value.StaleThresholdSeconds) != ObservationFreshness.Stale)
+            return latest;
+
+        var warnings = latest.Warnings.ToList();
+        var servers = latest.Servers.Select(server =>
+        {
+            if (server.Freshness is ObservationFreshness.Unavailable or ObservationFreshness.Stale)
+                return server;
+
+            warnings.Add(ClusterWarning.StaleServer(server.ServerId));
+            return server with
+            {
+                Freshness = ObservationFreshness.Stale,
+                Status = ServerStatus.Stale,
+                MetricStates = [.. server.MetricStates.Select(state =>
+                    state == MetricState.Unavailable ? state : MetricState.Stale)]
+            };
+        }).ToList();
+
+        return latest with
+        {
+            Freshness = ObservationFreshness.Stale,
+            Status = ClusterHealthDerivation.DeriveClusterStatus(servers),
+            DegradedServerCount = servers.Count(s => s.Status is ServerStatus.Warning or ServerStatus.Stale or ServerStatus.Unavailable),
+            Servers = servers,
+            Warnings = warnings,
+            Topology = [.. latest.Topology.Select(edge => edge.Freshness == ObservationFreshness.Unavailable
+                ? edge
+                : edge with { Freshness = ObservationFreshness.Stale, Status = RelationshipStatus.Stale })]
+        };
+    }
 
     public void StoreObservation(ClusterObservation observation)
     {
         var buffer = _store.GetOrAdd(observation.EnvironmentId,
-            _ => new EnvironmentObservationBuffer(options.Value.MaxRetainedObservations));
+            _ => new EnvironmentHistory<ClusterObservation>(options.Value.MaxRetainedObservations));
         buffer.Add(observation);
     }
 
@@ -33,34 +69,4 @@ public sealed class ClusterObservationStore(IOptions<MonitoringOptions> options)
             : [];
 
     public void EvictEnvironment(Guid environmentId) => _store.TryRemove(environmentId, out _);
-}
-
-internal sealed class EnvironmentObservationBuffer(int maxCapacity)
-{
-    private readonly Queue<ClusterObservation> _queue = new();
-    private readonly Lock _lock = new();
-    private ClusterObservation? _latest;
-
-    public void Add(ClusterObservation observation)
-    {
-        lock (_lock)
-        {
-            while (_queue.Count >= maxCapacity)
-                _queue.Dequeue();
-            _queue.Enqueue(observation);
-            _latest = observation;
-        }
-    }
-
-    public IReadOnlyList<ClusterObservation> GetAll()
-    {
-        lock (_lock)
-            return [.. _queue];
-    }
-
-    public ClusterObservation? GetLatest()
-    {
-        lock (_lock)
-            return _latest;
-    }
 }

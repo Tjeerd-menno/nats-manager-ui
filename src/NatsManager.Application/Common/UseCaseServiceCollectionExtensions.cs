@@ -12,8 +12,7 @@ public static class UseCaseServiceCollectionExtensions
         var useCaseType = typeof(IUseCase<,>);
 
         var implementations = assembly.GetTypes()
-            .Where(t => t is { IsClass: true, IsAbstract: false, IsGenericTypeDefinition: false }
-                && t != typeof(ValidatedUseCase<,>))
+            .Where(t => t is { IsClass: true, IsAbstract: false, IsGenericTypeDefinition: false })
             .SelectMany(t => t.GetInterfaces()
                 .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == useCaseType)
                 .Select(i => new { InterfaceType = i, ImplementationType = t }))
@@ -30,7 +29,6 @@ public static class UseCaseServiceCollectionExtensions
             {
                 var inner = sp.GetRequiredService(impl.ImplementationType);
 
-                // Wrap with validation
                 var validatorEnumerableType = typeof(IEnumerable<>).MakeGenericType(
                     typeof(IValidator<>).MakeGenericType(requestType));
                 var validators = sp.GetRequiredService(validatorEnumerableType);
@@ -41,7 +39,6 @@ public static class UseCaseServiceCollectionExtensions
             });
         }
 
-        // Register audit trail service
         services.AddScoped<IAuditTrail, AuditTrail>();
 
         return services;

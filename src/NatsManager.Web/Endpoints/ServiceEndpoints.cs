@@ -25,9 +25,7 @@ public static class ServiceEndpoints
 
     private static async Task<IResult> GetServices(Guid envId, IUseCase<GetServicesQuery, IReadOnlyList<ServiceInfo>> useCase, CancellationToken cancellationToken)
     {
-        var presenter = new Presenter<IReadOnlyList<ServiceInfo>>();
-        await useCase.ExecuteAsync(new GetServicesQuery(envId), presenter, cancellationToken);
-        return presenter.ToResult();
+        return await useCase.ExecuteToResultAsync(new GetServicesQuery(envId), cancellationToken);
     }
 
     private static async Task<IResult> GetServiceDetail(Guid envId, string name, IUseCase<GetServiceDetailQuery, ServiceInfo> useCase, CancellationToken cancellationToken)

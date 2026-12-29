@@ -6,10 +6,9 @@ import { useEnvironmentContext } from '../../environments/EnvironmentContext';
 interface ConsumerActionsProps {
   streamName: string;
   consumerName: string;
-  onDeleted?: () => void;
 }
 
-export function ConsumerActions({ streamName, consumerName, onDeleted }: ConsumerActionsProps) {
+export function ConsumerActions({ streamName, consumerName }: ConsumerActionsProps) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const deleteMutation = useDeleteConsumer(selectedEnvironmentId, streamName);
 
@@ -21,7 +20,6 @@ export function ConsumerActions({ streamName, consumerName, onDeleted }: Consume
       confirmProps: { color: 'red' },
       onConfirm: async () => {
         await deleteMutation.mutateAsync(consumerName);
-        onDeleted?.();
       },
     });
   };

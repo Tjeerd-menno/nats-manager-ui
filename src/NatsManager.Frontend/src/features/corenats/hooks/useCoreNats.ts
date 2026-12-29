@@ -76,7 +76,6 @@ export interface UseLiveMessagesReturn {
 
 export function useLiveMessages(environmentId: string | null): UseLiveMessagesReturn {
   const [messages, setMessages] = useState<NatsLiveMessage[]>([]);
-  const [isConnected, setIsConnected] = useState(false);
   const [subscriptionStatus, setSubscriptionStatus] = useState<'idle' | 'connecting' | 'connected' | 'reconnecting'>('idle');
   const [activeSubject, setActiveSubject] = useState<string | null>(null);
   const [isPaused, setIsPaused] = useState(false);
@@ -101,7 +100,6 @@ export function useLiveMessages(environmentId: string | null): UseLiveMessagesRe
       eventSourceRef.current.close();
       eventSourceRef.current = null;
     }
-    setIsConnected(false);
     setSubscriptionStatus('idle');
     setActiveSubject(null);
     setIsPaused(false);
@@ -120,11 +118,9 @@ export function useLiveMessages(environmentId: string | null): UseLiveMessagesRe
     eventSourceRef.current = es;
 
     es.addEventListener('open', () => {
-      setIsConnected(true);
       setSubscriptionStatus('connected');
     });
     es.addEventListener('error', () => {
-      setIsConnected(false);
       setSubscriptionStatus('reconnecting');
     });
 
@@ -174,7 +170,7 @@ export function useLiveMessages(environmentId: string | null): UseLiveMessagesRe
 
   return {
     messages,
-    isConnected,
+    isConnected: subscriptionStatus === 'connected',
     subscriptionStatus,
     activeSubject,
     isPaused,

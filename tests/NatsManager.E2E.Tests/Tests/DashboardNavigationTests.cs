@@ -20,19 +20,55 @@ public sealed class DashboardNavigationTests(AppHostFixture fixture) : E2ETestBa
     }
 
     [Fact]
+    public async Task Dashboard_TryAgainRecoversAfterLayoutDownloadFails()
+    {
+        const string layout = "**/shared/AppLayout.tsx*";
+        await Page.RouteAsync(layout, route => route.FulfillAsync(new() { Status = 503 }));
+        await LoginAsAdminAsync("/dashboard");
+
+        var retry = Page.GetByRole(AriaRole.Button, new() { Name = "Try again" });
+        await Expect(retry).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Page.UnrouteAsync(layout);
+        await retry.ClickAsync();
+
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Dashboard" }))
+            .ToBeVisibleAsync(new() { Timeout = 10_000 });
+    }
+
+    [Fact]
+    public async Task Sidebar_MonitoringOpensAfterFailedHoverPreload()
+    {
+        await LoginAsAdminAsync("/dashboard");
+        var monitoring = Page.GetByRole(AriaRole.Link, new() { Name = "Monitoring", Exact = true });
+
+        // An evaluation failure reproduces browsers that cache a failed import for the document.
+        const string module = "**/monitoring/MonitoringPage.tsx*";
+        await Page.RouteAsync(module, route => route.FulfillAsync(new()
+        {
+            ContentType = "text/javascript",
+            Body = "throw new Error('Monitoring unavailable');"
+        }), new() { Times = 1 });
+        var preload = await Page.RunAndWaitForResponseAsync(() => monitoring.HoverAsync(), module);
+        await preload.FinishedAsync();
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Dashboard" })).ToBeVisibleAsync();
+
+        await monitoring.ClickAsync();
+
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Monitoring" }))
+            .ToBeVisibleAsync(new() { Timeout = 10_000 });
+    }
+
+    [Fact]
     public async Task Sidebar_DisplaysAllNavigationItems()
     {
         await LoginAsAdminAsync("/dashboard");
 
-        // Verify all main navigation items are visible
-        await Expect(Page.GetByText("Dashboard", new PageGetByTextOptions { Exact = true })).ToBeVisibleAsync();
-        await Expect(Page.GetByText("Environments", new PageGetByTextOptions { Exact = true })).ToBeVisibleAsync();
-        await Expect(Page.GetByText("JetStream", new PageGetByTextOptions { Exact = true })).ToBeVisibleAsync();
-        await Expect(Page.GetByText("Key-Value", new PageGetByTextOptions { Exact = true })).ToBeVisibleAsync();
-        await Expect(Page.GetByText("Object Store", new PageGetByTextOptions { Exact = true })).ToBeVisibleAsync();
-        await Expect(Page.GetByText("Services", new PageGetByTextOptions { Exact = true })).ToBeVisibleAsync();
-        await Expect(Page.GetByText("Core NATS", new PageGetByTextOptions { Exact = true })).ToBeVisibleAsync();
-        await Expect(Page.GetByText("Audit Log", new PageGetByTextOptions { Exact = true })).ToBeVisibleAsync();
+        var sidebar = Page.GetByRole(AriaRole.Navigation);
+        string[] labels = ["Dashboard", "Environments", "Monitoring", "JetStream", "Key-Value", "Object Store", "Services", "Core NATS", "Audit Log", "Users"];
+        foreach (var label in labels)
+        {
+            await Expect(sidebar.GetByText(label, new() { Exact = true })).ToBeVisibleAsync();
+        }
     }
 
     [Fact]

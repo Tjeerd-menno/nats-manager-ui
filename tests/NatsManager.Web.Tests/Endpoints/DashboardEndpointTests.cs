@@ -27,7 +27,9 @@ public sealed class DashboardEndpointTests : IClassFixture<NatsManagerWebAppFact
         _factory.KvStoreAdapter.ListBucketsAsync(envId, Arg.Any<CancellationToken>())
             .Returns(new List<NatsManager.Application.Modules.KeyValue.Models.KvBucketInfo>());
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/monitoring/dashboard");
+        var response = await _client.GetAsync(
+            $"/api/environments/{envId}/monitoring/dashboard",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }

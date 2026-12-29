@@ -30,18 +30,9 @@ public sealed class KeyValueRelationshipSource(IKvStoreAdapter kvStoreAdapter) :
                 Summary: $"KV bucket {focal.ResourceId} is backed by JetStream stream {backingStreamName}",
                 SafeFields: new Dictionary<string, string> { [BucketKey] = focal.ResourceId, ["stream"] = backingStreamName });
 
-            edges.Add(new RelationshipEdge(
-                EdgeId: RelationshipEdge.BuildEdgeId(bucketNodeId, streamNodeId, RelationshipType.BackedByStream, RelationshipSourceModule.KeyValue),
-                EnvironmentId: focal.EnvironmentId,
-                SourceNodeId: bucketNodeId,
-                TargetNodeId: streamNodeId,
-                RelationshipType: RelationshipType.BackedByStream,
-                Direction: RelationshipDirection.Outbound,
-                ObservationKind: ObservationKind.Observed,
-                Confidence: RelationshipConfidence.High,
-                Freshness: RelationshipFreshness.Live,
-                Status: ResourceHealthStatus.Healthy,
-                Evidence: [evidence]));
+            edges.Add(RelationshipEdge.ObservedHealthy(
+                focal.EnvironmentId, bucketNodeId, streamNodeId,
+                RelationshipType.BackedByStream, RelationshipDirection.Outbound, evidence));
 
             // Bucket → keys (inferred, sampled)
             var keys = await kvStoreAdapter.ListKeysAsync(focal.EnvironmentId, focal.ResourceId, null, ct);
@@ -56,18 +47,9 @@ public sealed class KeyValueRelationshipSource(IKvStoreAdapter kvStoreAdapter) :
                     Summary: $"Key {key.Key} exists in bucket {focal.ResourceId}",
                     SafeFields: new Dictionary<string, string> { [BucketKey] = focal.ResourceId, ["key"] = key.Key });
 
-                edges.Add(new RelationshipEdge(
-                    EdgeId: RelationshipEdge.BuildEdgeId(bucketNodeId, keyNodeId, RelationshipType.Contains, RelationshipSourceModule.KeyValue),
-                    EnvironmentId: focal.EnvironmentId,
-                    SourceNodeId: bucketNodeId,
-                    TargetNodeId: keyNodeId,
-                    RelationshipType: RelationshipType.Contains,
-                    Direction: RelationshipDirection.Outbound,
-                    ObservationKind: ObservationKind.Observed,
-                    Confidence: RelationshipConfidence.High,
-                    Freshness: RelationshipFreshness.Live,
-                    Status: ResourceHealthStatus.Healthy,
-                    Evidence: [keyEvidence]));
+                edges.Add(RelationshipEdge.ObservedHealthy(
+                    focal.EnvironmentId, bucketNodeId, keyNodeId,
+                    RelationshipType.Contains, RelationshipDirection.Outbound, keyEvidence));
             }
         }
         else if (focal.ResourceType == ResourceType.KvKey)
@@ -86,18 +68,9 @@ public sealed class KeyValueRelationshipSource(IKvStoreAdapter kvStoreAdapter) :
                     Summary: $"Key {parts[1]} belongs to bucket {bucketName}",
                     SafeFields: new Dictionary<string, string> { [BucketKey] = bucketName, ["key"] = parts[1] });
 
-                edges.Add(new RelationshipEdge(
-                    EdgeId: RelationshipEdge.BuildEdgeId(keyNodeId, bucketNodeId, RelationshipType.Contains, RelationshipSourceModule.KeyValue),
-                    EnvironmentId: focal.EnvironmentId,
-                    SourceNodeId: keyNodeId,
-                    TargetNodeId: bucketNodeId,
-                    RelationshipType: RelationshipType.Contains,
-                    Direction: RelationshipDirection.Inbound,
-                    ObservationKind: ObservationKind.Observed,
-                    Confidence: RelationshipConfidence.High,
-                    Freshness: RelationshipFreshness.Live,
-                    Status: ResourceHealthStatus.Healthy,
-                    Evidence: [evidence]));
+                edges.Add(RelationshipEdge.ObservedHealthy(
+                    focal.EnvironmentId, keyNodeId, bucketNodeId,
+                    RelationshipType.Contains, RelationshipDirection.Inbound, evidence));
             }
         }
 

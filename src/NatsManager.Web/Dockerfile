@@ -32,5 +32,5 @@ EXPOSE 8080
 ENV ASPNETCORE_URLS=http://+:8080
 ENV ConnectionStrings__DefaultConnection="Data Source=/data/natsmanager.db"
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:8080/health || exit 1
+  CMD result="$(wget -qO- http://127.0.0.1:8080/alive)" && [ "$result" = "Healthy" ] || exit 1
 ENTRYPOINT ["dotnet", "NatsManager.Web.dll"]

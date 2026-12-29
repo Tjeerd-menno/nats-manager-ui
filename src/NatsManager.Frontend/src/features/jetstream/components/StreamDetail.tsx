@@ -51,7 +51,9 @@ export function StreamDetail({ streamName, onConsumerSelect, onDeleted }: Stream
         <StreamActions streamName={streamName} onDeleted={onDeleted} />
       </Group>
 
-      <StreamForm opened={editFormOpened} onClose={() => setEditFormOpened(false)} existingConfig={config} />
+      {editFormOpened && (
+        <StreamForm opened onClose={() => setEditFormOpened(false)} existingConfig={config} />
+      )}
 
       {info.description && <Text c="dimmed">{info.description}</Text>}
 

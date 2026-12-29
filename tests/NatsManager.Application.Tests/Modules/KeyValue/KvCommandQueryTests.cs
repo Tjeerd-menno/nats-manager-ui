@@ -196,7 +196,8 @@ public sealed class PutKvKeyCommandTests
     public async Task Handle_ShouldDecodeBase64AndPutKey()
     {
         var envId = Guid.NewGuid();
-        var valueBase64 = Convert.ToBase64String("hello"u8.ToArray());
+        var expected = "hello"u8.ToArray();
+        var valueBase64 = Convert.ToBase64String(expected);
         var command = new PutKvKeyCommand
         {
             EnvironmentId = envId,
@@ -214,7 +215,8 @@ public sealed class PutKvKeyCommandTests
         outputPort.IsSuccess.ShouldBeTrue();
         outputPort.Value.ShouldBe(1);
         await _adapter.Received(1).PutKeyAsync(
-            envId, "bucket", "key1", Arg.Any<byte[]>(), null, Arg.Any<CancellationToken>());
+            envId, "bucket", "key1", Arg.Is<byte[]>(bytes => bytes.SequenceEqual(expected)),
+            null, Arg.Any<CancellationToken>());
     }
 
     [Fact]

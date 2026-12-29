@@ -2,6 +2,8 @@ using Microsoft.Extensions.Options;
 using NatsManager.Application.Modules.Monitoring;
 using NatsManager.Application.Modules.Monitoring.Models;
 using NatsManager.Infrastructure.Monitoring;
+using NatsManager.Infrastructure.Monitoring.ClusterObservability;
+using NatsManager.Infrastructure.Nats;
 using Shouldly;
 
 namespace NatsManager.Infrastructure.Tests.Monitoring;
@@ -29,6 +31,24 @@ public sealed class MonitoringMetricsStoreTests
         history[0].Timestamp.ShouldBe(second.Timestamp);
         history[1].Timestamp.ShouldBe(third.Timestamp);
         store.GetLatest(environmentId)!.Timestamp.ShouldBe(third.Timestamp);
+    }
+
+    [Fact]
+    public void StoreObservation_ShouldApplyItsOwnLimitAndIsolateEnvironments()
+    {
+        var store = new ClusterObservationStore(Options.Create(new MonitoringOptions { MaxRetainedObservations = 1 }));
+        var first = NatsMonitoringStateFactory.CreateUnavailableClusterObservation(Guid.NewGuid());
+        var other = NatsMonitoringStateFactory.CreateUnavailableClusterObservation(Guid.NewGuid());
+        var latest = first with { ObservedAt = first.ObservedAt.AddSeconds(1) };
+
+        store.StoreObservation(first);
+        store.StoreObservation(other);
+        store.StoreObservation(latest);
+
+        store.GetRetained(first.EnvironmentId).ShouldHaveSingleItem().ShouldBe(latest);
+        store.EvictEnvironment(first.EnvironmentId);
+        store.GetLatest(first.EnvironmentId).ShouldBeNull();
+        store.GetLatest(other.EnvironmentId).ShouldBe(other);
     }
 
     private static MonitoringSnapshot CreateSnapshot(Guid environmentId, int offsetSeconds) =>

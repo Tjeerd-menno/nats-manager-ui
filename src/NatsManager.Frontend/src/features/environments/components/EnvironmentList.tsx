@@ -2,6 +2,7 @@ import { ResourceTable } from '../../../shared/ResourceTable';
 import { LoadingRows } from '../../../shared/LoadingRows';
 import { ActionRow } from '../../../shared/ActionRow';
 import { useState } from 'react';
+import { modals } from '@mantine/modals';
 import {
   Table,
   TextInput,
@@ -134,7 +135,14 @@ export function EnvironmentList({ onEdit, onCreate, onSelect }: EnvironmentListP
                     <Menu.Item
                       color="red"
                       leftSection={<IconTrash size={14} />}
-                      onClick={() => deleteMutation.mutate(env.id)}
+                      disabled={deleteMutation.isPending}
+                      onClick={() => modals.openConfirmModal({
+                        title: 'Delete environment',
+                        children: <Text size="sm">Remove environment &quot;{env.name}&quot; ({env.id}) from NATS Manager? This also deletes role assignments for this environment.</Text>,
+                        labels: { confirm: 'Delete', cancel: 'Cancel' },
+                        confirmProps: { color: 'red' },
+                        onConfirm: () => deleteMutation.mutate(env.id),
+                      })}
                     >
                       Delete
                     </Menu.Item>

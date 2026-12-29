@@ -20,7 +20,7 @@ public sealed class AuthEndpointTests : IClassFixture<NatsManagerWebAppFactory>
     {
         var payload = new { Username = "unknown", Password = "wrong" };
 
-        var response = await _client.PostAsJsonAsync("/api/auth/login", payload);
+        var response = await _client.PostAsJsonAsync("/api/auth/login", payload, TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
@@ -28,17 +28,20 @@ public sealed class AuthEndpointTests : IClassFixture<NatsManagerWebAppFactory>
     [Fact]
     public async Task GetCurrentUser_WhenNotAuthenticated_ShouldReturn200WithNullBody()
     {
-        var response = await _client.GetAsync("/api/auth/me");
+        var ct = TestContext.Current.CancellationToken;
+        var response = await _client.GetAsync("/api/auth/me", ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var body = await response.Content.ReadAsStringAsync();
+        var body = await response.Content.ReadAsStringAsync(ct);
         body.ShouldBe("null");
     }
 
     [Fact]
     public async Task GetAuthConfig_WhenOidcIsNotConfigured_ShouldReturnDisabledOidc()
     {
-        var config = await _client.GetFromJsonAsync<AuthConfigResponse>("/api/auth/config");
+        var config = await _client.GetFromJsonAsync<AuthConfigResponse>(
+            "/api/auth/config",
+            TestContext.Current.CancellationToken);
 
         config.ShouldNotBeNull();
         config.OidcEnabled.ShouldBeFalse();
@@ -49,7 +52,7 @@ public sealed class AuthEndpointTests : IClassFixture<NatsManagerWebAppFactory>
     public async Task Logout_ShouldReturn200()
     {
         using var authenticatedClient = _factory.CreateAuthenticatedClient();
-        var response = await authenticatedClient.PostAsync("/api/auth/logout", null);
+        var response = await authenticatedClient.PostAsync("/api/auth/logout", null, TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -57,7 +60,9 @@ public sealed class AuthEndpointTests : IClassFixture<NatsManagerWebAppFactory>
     [Fact]
     public async Task OidcLogin_WhenOidcIsNotConfigured_ShouldReturn404()
     {
-        var response = await _client.GetAsync("/api/auth/oidc/login?returnUrl=%2Fdashboard");
+        var response = await _client.GetAsync(
+            "/api/auth/oidc/login?returnUrl=%2Fdashboard",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
@@ -73,7 +78,9 @@ public sealed class AuthEndpointTests : IClassFixture<NatsManagerWebAppFactory>
     {
         using var authenticatedClient = CreateAuthenticatedClientWithoutRedirect();
 
-        var response = await authenticatedClient.PostAsync($"/api/auth/oidc/logout?returnUrl={Uri.EscapeDataString(returnUrl)}", null);
+        var response = await authenticatedClient.PostAsync(
+            $"/api/auth/oidc/logout?returnUrl={Uri.EscapeDataString(returnUrl)}", null,
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
         response.Headers.Location.ShouldNotBeNull();

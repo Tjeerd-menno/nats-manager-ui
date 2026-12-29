@@ -24,7 +24,7 @@ public sealed class ServiceEndpointTests : IClassFixture<NatsManagerWebAppFactor
         _factory.ServiceDiscoveryAdapter.DiscoverServicesAsync(envId, Arg.Any<CancellationToken>())
             .Returns(new List<ServiceInfo>());
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/services");
+        var response = await _client.GetAsync($"/api/environments/{envId}/services", TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -36,7 +36,9 @@ public sealed class ServiceEndpointTests : IClassFixture<NatsManagerWebAppFactor
         _factory.ServiceDiscoveryAdapter.GetServiceAsync(envId, "missing", Arg.Any<CancellationToken>())
             .Returns((ServiceInfo?)null);
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/services/missing");
+        var response = await _client.GetAsync(
+            $"/api/environments/{envId}/services/missing",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
@@ -49,7 +51,9 @@ public sealed class ServiceEndpointTests : IClassFixture<NatsManagerWebAppFactor
             .Returns("response");
 
         var payload = new { Subject = "test.subject" };
-        var response = await _client.PostAsJsonAsync($"/api/environments/{envId}/services/svc/test", payload);
+        var response = await _client.PostAsJsonAsync(
+            $"/api/environments/{envId}/services/svc/test", payload,
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }

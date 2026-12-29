@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiClient } from '../../api/client';
+import { clearEnvironmentSelections } from '../environments/EnvironmentContext';
+import { preloadAppLayout } from './loadAppLayout';
 import { AuthContext } from './AuthContext';
+import { browserLocation } from './browserLocation';
 import type { AuthConfig, AuthUser, LoginRequest } from './types';
+
+const OIDC_LOGIN_PENDING = 'nats-admin:oidcLoginPending';
 
 const defaultAuthConfig: AuthConfig = {
   oidcEnabled: false,
@@ -17,6 +22,7 @@ export function AuthProvider({
   children,
   skipCurrentUserBootstrap = false,
 }: AuthProviderProps) {
+  const sessionChannel = useRef<BroadcastChannel | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authConfig, setAuthConfig] = useState<AuthConfig>(defaultAuthConfig);
   const [isLoading, setIsLoading] = useState(() => !skipCurrentUserBootstrap);
@@ -24,16 +30,22 @@ export function AuthProvider({
   // `skipCurrentUserBootstrap` is a fixed composition-time flag, so the initial
   // `isLoading` value above already covers both paths; the effect only owns the fetch.
   useEffect(() => {
-    if (skipCurrentUserBootstrap) {
-      return;
-    }
-
     let isDisposed = false;
+    const channel = new BroadcastChannel('nats-admin:session');
+    sessionChannel.current = channel;
+    channel.onmessage = ({ data }) => {
+      if (data !== '/login' && data !== '/dashboard') return;
+      isDisposed = true;
+      clearEnvironmentSelections();
+      setIsLoading(true);
+      setUser(null);
+      browserLocation.replace(data);
+    };
 
     async function loadAuthState() {
       const [configResult, userResult] = await Promise.allSettled([
         apiClient.get<AuthConfig>('/auth/config'),
-        apiClient.get<AuthUser | null>('/auth/me'),
+        skipCurrentUserBootstrap ? null : apiClient.get<AuthUser | null>('/auth/me'),
       ]);
 
       if (!isDisposed) {
@@ -41,36 +53,51 @@ export function AuthProvider({
           setAuthConfig(configResult.value.data);
         }
 
-        if (userResult.status === 'fulfilled') {
+        if (userResult.status === 'fulfilled' && userResult.value) {
           setUser(userResult.value.data);
-        } else {
-          setUser(null);
+          if (sessionStorage.getItem(OIDC_LOGIN_PENDING)) {
+            sessionStorage.removeItem(OIDC_LOGIN_PENDING);
+            if (userResult.value.data?.authProvider === 'oidc') channel.postMessage('/dashboard');
+          }
         }
 
         setIsLoading(false);
       }
     }
 
+    if (!skipCurrentUserBootstrap) preloadAppLayout();
     void loadAuthState();
 
     return () => {
       isDisposed = true;
+      channel.close();
+      sessionChannel.current = null;
     };
   }, [skipCurrentUserBootstrap]);
 
   const login = useCallback(async (credentials: LoginRequest) => {
-    const res = await apiClient.post<AuthUser>('/auth/login', credentials);
-    setUser(res.data);
+    await apiClient.post('/auth/login', credentials);
+    clearEnvironmentSelections();
+    sessionChannel.current?.postMessage('/dashboard');
+    browserLocation.replace('/dashboard');
   }, []);
 
   const loginWithOidc = useCallback(() => {
+    clearEnvironmentSelections();
+    sessionStorage.setItem(OIDC_LOGIN_PENDING, 'true');
     const returnUrl = '/dashboard';
-    globalThis.location.assign(`${authConfig.oidcLoginPath}?returnUrl=${encodeURIComponent(returnUrl)}`);
+    browserLocation.assign(`${authConfig.oidcLoginPath}?returnUrl=${encodeURIComponent(returnUrl)}`);
   }, [authConfig.oidcLoginPath]);
 
   const logout = useCallback(async () => {
-    if (user?.authProvider === 'oidc') {
-      setUser(null);
+    const isOidc = user?.authProvider === 'oidc';
+    if (!isOidc) await apiClient.post('/auth/logout');
+
+    clearEnvironmentSelections();
+    setUser(null);
+    sessionChannel.current?.postMessage('/login');
+
+    if (isOidc) {
       const returnUrl = '/login';
       const form = globalThis.document.createElement('form');
       form.method = 'post';
@@ -94,8 +121,8 @@ export function AuthProvider({
       return;
     }
 
-    await apiClient.post('/auth/logout');
-    setUser(null);
+    // A new document isolates the next session from caches and late responses.
+    browserLocation.replace('/login');
   }, [user?.authProvider]);
 
   const hasRole = useCallback(

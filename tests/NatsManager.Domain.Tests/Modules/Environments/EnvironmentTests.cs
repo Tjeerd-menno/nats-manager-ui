@@ -101,6 +101,25 @@ public sealed class EnvironmentTests
         env.UpdatedAt.ShouldBeGreaterThanOrEqualTo(originalUpdatedAt);
     }
 
+    [Theory]
+    [InlineData("nats://other:4222", CredentialType.Token, null, ConnectionStatus.Unknown)]
+    [InlineData("nats://server:4222", CredentialType.Token, "new-reference", ConnectionStatus.Unknown)]
+    [InlineData("nats://server:4222", CredentialType.NKey, null, ConnectionStatus.Unknown)]
+    [InlineData(" nats://server:4222 ", CredentialType.Token, null, ConnectionStatus.Available)]
+    public void Update_ShouldKeepHealthOnlyForSameConnection(
+        string serverUrl, CredentialType type, string? reference, ConnectionStatus expected)
+    {
+        var env = Environment.Create("Original", "nats://server:4222",
+            credentialType: CredentialType.Token, credentialReference: "original-reference");
+        env.UpdateConnectionStatus(ConnectionStatus.Available);
+        var contact = env.LastSuccessfulContact;
+
+        env.Update("Renamed", serverUrl, credentialType: type, credentialReference: reference);
+
+        env.ConnectionStatus.ShouldBe(expected);
+        env.LastSuccessfulContact.ShouldBe(expected == ConnectionStatus.Available ? contact : null);
+    }
+
     [Fact]
     public void Update_WithInvalidName_ShouldThrow()
     {

@@ -1,9 +1,23 @@
-import { createCollection, localOnlyCollectionOptions } from '@tanstack/react-db';
 import type { ResourceIndexItemRecord } from '../types/resource-index-read-model';
 
-export const resourceIndexCollection = createCollection<ResourceIndexItemRecord, string>(
-  localOnlyCollectionOptions({
-    id: 'resource-index',
-    getKey: record => record.id,
-  }),
-);
+const resources = new Map<string, ResourceIndexItemRecord>();
+const listeners = new Set<() => void>();
+let snapshot: ResourceIndexItemRecord[] | undefined;
+
+export function indexResource(record: ResourceIndexItemRecord) {
+  resources.set(record.id, record);
+  // A list response can update hundreds of entries before the next render.
+  if (snapshot) {
+    snapshot = undefined;
+    queueMicrotask(() => listeners.forEach(notify => notify()));
+  }
+}
+
+export function getIndexedResources() {
+  return snapshot ??= Array.from(resources.values());
+}
+
+export function subscribeToResources(notify: () => void) {
+  listeners.add(notify);
+  return () => listeners.delete(notify);
+}

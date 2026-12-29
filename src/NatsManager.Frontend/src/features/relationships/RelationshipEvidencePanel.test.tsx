@@ -1,8 +1,12 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router-dom';
+import { apiClient } from '../../api/client';
+import ResourceRelationshipMapPage from './ResourceRelationshipMapPage';
 import { renderWithProviders } from '../../test-utils';
 import { RelationshipEvidencePanel } from './RelationshipEvidencePanel';
-import type { RelationshipEdge, ResourceNode } from './types';
+import type { RelationshipEdge } from './types';
+import { resourceNode } from './test-fixtures';
 
 describe('RelationshipEvidencePanel', () => {
   it('prompts users to select a relationship item when nothing is selected', () => {
@@ -43,6 +47,57 @@ describe('RelationshipEvidencePanel', () => {
     expect(onOpenDetails).toHaveBeenCalledWith(node);
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(SVGElement.prototype, 'getBBox');
+  });
+
+  it('shows evidence after selecting an edge on the relationship map', async () => {
+    // React Flow measures nodes before drawing edges. jsdom has no layout.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(120);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
+    Object.defineProperty(SVGElement.prototype, 'getBBox', {
+      configurable: true, value: () => new DOMRect(0, 0, 100, 20),
+    });
+    vi.stubGlobal('DOMMatrixReadOnly', class { m22 = 1; });
+    vi.stubGlobal('ResizeObserver', class {
+      readonly callback: ResizeObserverCallback;
+      constructor(callback: ResizeObserverCallback) { this.callback = callback; }
+      observe(target: Element) { this.callback([{ target } as ResizeObserverEntry], this); }
+      unobserve() {}
+      disconnect() {}
+    });
+
+    const stream = resourceNode({ isFocal: true });
+    const consumer = resourceNode({
+      nodeId: 'consumer-orders-worker', resourceType: 'Consumer', resourceId: 'worker', displayName: 'Worker',
+    });
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: {
+        environmentId: 'env-1', generatedAt: '2026-01-02T03:04:05Z',
+        focalResource: stream, nodes: [stream, consumer], edges: [relationshipEdge()],
+        omittedCounts: { filteredNodes: 0, filteredEdges: 0, collapsedNodes: 0, collapsedEdges: 0, unsafeRelationships: 0 },
+      },
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/environments/:envId/relationships" element={<ResourceRelationshipMapPage />} />
+      </Routes>,
+      { route: '/environments/env-1/relationships?resourceType=Stream&resourceId=ORDERS' },
+    );
+    fireEvent.click(await screen.findByText('Worker'));
+    expect(screen.getByRole('heading', { name: 'Worker' })).toBeVisible();
+    fireEvent.click(await screen.findByText('ConsumesFrom', { selector: 'svg text' }));
+
+    expect(screen.getByText('Consumer ORDERS_WORKER reads from ORDERS.')).toBeVisible();
+
+    fireEvent.click(screen.getByText('Worker'));
+    expect(screen.queryByText('Evidence (2)')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Worker' })).toBeVisible();
+  });
+
   it('renders edge details and evidence summaries', () => {
     const edge = relationshipEdge();
 
@@ -61,22 +116,6 @@ describe('RelationshipEvidencePanel', () => {
     expect(screen.getByText('Consumer has pending messages.')).toBeInTheDocument();
   });
 });
-
-function resourceNode(overrides: Partial<ResourceNode> = {}): ResourceNode {
-  return {
-    nodeId: 'stream-orders',
-    environmentId: 'env-1',
-    resourceType: 'Stream',
-    resourceId: 'ORDERS',
-    displayName: 'ORDERS',
-    status: 'Healthy',
-    freshness: 'Live',
-    isFocal: false,
-    detailRoute: '/streams/orders',
-    metadata: {},
-    ...overrides,
-  };
-}
 
 function relationshipEdge(): RelationshipEdge {
   return {

@@ -1,3 +1,5 @@
+import { lazy } from 'react';
+import { Route, Routes } from 'react-router-dom';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../test-utils';
@@ -43,6 +45,23 @@ vi.mock('../features/environments/components/EnvironmentSelector', () => ({
 vi.mock('../features/search/SearchPage', () => ({
   GlobalSearch: () => null,
 }));
+
+const LazyPage = lazy(async () => ({ default: () => <div>Page ready</div> }));
+
+it('keeps navigation available while the requested page loads', async () => {
+  renderWithProviders(
+    <Routes>
+      <Route element={<AppLayout />}>
+        <Route index element={<LazyPage />} />
+      </Route>
+    </Routes>,
+  );
+
+  expect(screen.getByText('Loading…')).toBeVisible();
+  expect(screen.getByText('Dashboard')).toBeVisible();
+  expect(await screen.findByText('Page ready')).toBeVisible();
+  expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+});
 
 describe('AppLayout color scheme toggle', () => {
   beforeEach(() => {

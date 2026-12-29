@@ -8,23 +8,6 @@ namespace NatsManager.Web.Endpoints;
 
 public static partial class RelationshipMapEndpoints
 {
-    private static bool TryParseResourceType(string value, out ResourceType resourceType)
-    {
-        if (value.Equals("Object", StringComparison.OrdinalIgnoreCase))
-        {
-            resourceType = ResourceType.ObjectStoreObject;
-            return true;
-        }
-
-        if (value.Equals("Endpoint", StringComparison.OrdinalIgnoreCase))
-        {
-            resourceType = ResourceType.ServiceEndpoint;
-            return true;
-        }
-
-        return Enum.TryParse(value, ignoreCase: true, out resourceType);
-    }
-
     public static IEndpointRouteBuilder MapRelationshipMapEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/environments")
@@ -55,7 +38,7 @@ public static partial class RelationshipMapEndpoints
         if (string.IsNullOrWhiteSpace(focalId))
             return ApiProblemResults.ValidationProblem("resourceId", "resourceId is required.");
 
-        if (!TryParseResourceType(focalType, out var parsedResourceType))
+        if (!ResourceTypeParser.TryParse(focalType, out var parsedResourceType))
             return ApiProblemResults.ValidationProblem("resourceType", $"Unknown resource type: '{focalType}'. Valid values: {string.Join(", ", Enum.GetNames<ResourceType>())}");
 
         LogMapRequestReceived(
@@ -196,7 +179,7 @@ public static partial class RelationshipMapEndpoints
         var parsed = new List<ResourceType>();
         foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (!TryParseResourceType(part, out var resourceType))
+            if (!ResourceTypeParser.TryParse(part, out var resourceType))
             {
                 return (null, ApiProblemResults.ValidationProblem("resourceTypes", $"Unknown resource type: '{part}'."));
             }

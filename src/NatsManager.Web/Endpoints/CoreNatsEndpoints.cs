@@ -47,9 +47,7 @@ public static class CoreNatsEndpoints
 
     private static async Task<IResult> GetClients(Guid envId, IUseCase<GetClientsQuery, IReadOnlyList<NatsClientInfo>> useCase, CancellationToken cancellationToken)
     {
-        var presenter = new Presenter<IReadOnlyList<NatsClientInfo>>();
-        await useCase.ExecuteAsync(new GetClientsQuery(envId), presenter, cancellationToken);
-        return presenter.ToResult();
+        return await useCase.ExecuteToResultAsync(new GetClientsQuery(envId), cancellationToken);
     }
 
     private static async Task<IResult> PublishMessage(

@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging;
 using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NatsManager.Application.Modules.Environments.Ports;
@@ -10,9 +9,7 @@ using StreamMessage = NatsManager.Application.Modules.JetStream.Models.StreamMes
 
 namespace NatsManager.Infrastructure.Nats;
 
-public sealed partial class JetStreamReadAdapter(
-    INatsConnectionFactory connectionFactory,
-    ILogger<JetStreamReadAdapter> logger) : IJetStreamAdapter
+public sealed class JetStreamReadAdapter(INatsConnectionFactory connectionFactory) : IJetStreamAdapter
 {
     public async Task<IReadOnlyList<StreamInfo>> ListStreamsAsync(Guid environmentId, CancellationToken cancellationToken = default)
     {
@@ -133,7 +130,4 @@ public sealed partial class JetStreamReadAdapter(
 
         return messages;
     }
-
-    [LoggerMessage(Level = LogLevel.Debug, Message = "Listed {Count} streams for environment {EnvironmentId}")]
-    private partial void LogStreamsListed(int count, Guid environmentId);
 }

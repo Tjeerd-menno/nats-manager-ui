@@ -22,6 +22,7 @@ public sealed class RelationshipNodeEndpointTests : IClassFixture<NatsManagerWeb
     [Fact]
     public async Task GetRelationshipNode_WhenNodeExists_ShouldReturnNodeDetail()
     {
+        var ct = TestContext.Current.CancellationToken;
         var environmentId = Guid.NewGuid();
         var stream = new StreamInfo(
             "orders",
@@ -42,10 +43,12 @@ public sealed class RelationshipNodeEndpointTests : IClassFixture<NatsManagerWeb
             .Returns([]);
         var nodeId = ResourceNode.BuildNodeId(environmentId, ResourceType.Stream, "orders");
 
-        var response = await _client.GetAsync($"/api/environments/{environmentId}/relationships/nodes/{Uri.EscapeDataString(nodeId)}");
+        var response = await _client.GetAsync(
+            $"/api/environments/{environmentId}/relationships/nodes/{Uri.EscapeDataString(nodeId)}",
+            ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         body.GetProperty("nodeId").GetString().ShouldBe(nodeId);
         body.GetProperty("resourceType").GetString().ShouldBe("Stream");
         body.GetProperty("resourceId").GetString().ShouldBe("orders");
@@ -63,7 +66,9 @@ public sealed class RelationshipNodeEndpointTests : IClassFixture<NatsManagerWeb
         var otherEnvironmentId = Guid.NewGuid();
         var nodeId = ResourceNode.BuildNodeId(otherEnvironmentId, ResourceType.Stream, "orders");
 
-        var response = await _client.GetAsync($"/api/environments/{environmentId}/relationships/nodes/{Uri.EscapeDataString(nodeId)}");
+        var response = await _client.GetAsync(
+            $"/api/environments/{environmentId}/relationships/nodes/{Uri.EscapeDataString(nodeId)}",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
@@ -71,13 +76,16 @@ public sealed class RelationshipNodeEndpointTests : IClassFixture<NatsManagerWeb
     [Fact]
     public async Task GetRelationshipNode_WhenNodeIdIsInvalid_ShouldReturn400()
     {
+        var ct = TestContext.Current.CancellationToken;
         var environmentId = Guid.NewGuid();
 
-        var response = await _client.GetAsync($"/api/environments/{environmentId}/relationships/nodes/{environmentId}:stream");
+        var response = await _client.GetAsync(
+            $"/api/environments/{environmentId}/relationships/nodes/{environmentId}:stream",
+            ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
         json.RootElement.GetProperty("errors").TryGetProperty("nodeId", out _).ShouldBeTrue();
     }
 
@@ -87,7 +95,9 @@ public sealed class RelationshipNodeEndpointTests : IClassFixture<NatsManagerWeb
         var environmentId = Guid.NewGuid();
         var nodeId = $"{environmentId}:Bogus:orders";
 
-        var response = await _client.GetAsync($"/api/environments/{environmentId}/relationships/nodes/{Uri.EscapeDataString(nodeId)}");
+        var response = await _client.GetAsync(
+            $"/api/environments/{environmentId}/relationships/nodes/{Uri.EscapeDataString(nodeId)}",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");

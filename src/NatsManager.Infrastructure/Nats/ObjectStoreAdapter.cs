@@ -72,6 +72,11 @@ public sealed partial class ObjectStoreAdapter(
 
     public async Task CreateBucketAsync(Guid environmentId, string bucketName, string? description, long? maxBucketSize, long? maxChunkSize, CancellationToken cancellationToken = default)
     {
+        if (maxChunkSize.HasValue)
+        {
+            throw new NotSupportedException("MaxChunkSize is not supported when creating an object store bucket.");
+        }
+
         var context = await GetObjContextAsync(environmentId, cancellationToken);
         var config = new NatsObjConfig(bucketName)
         {
@@ -121,29 +126,32 @@ public sealed partial class ObjectStoreAdapter(
         return objects;
     }
 
-    public async Task<ObjectInfo?> GetObjectInfoAsync(Guid environmentId, string bucketName, string objectName, CancellationToken cancellationToken = default)
+    public Task<ObjectInfo?> GetObjectInfoAsync(Guid environmentId, string bucketName, string objectName, CancellationToken cancellationToken = default) =>
+        ReadObjectAsync(environmentId, bucketName, objectName,
+            async store => MapObjectInfo(await store.GetInfoAsync(objectName, cancellationToken: cancellationToken)), cancellationToken);
+
+    public Task<byte[]?> DownloadObjectAsync(Guid environmentId, string bucketName, string objectName, CancellationToken cancellationToken = default) =>
+        ReadObjectAsync(environmentId, bucketName, objectName,
+            store => store.GetBytesAsync(objectName, cancellationToken), cancellationToken);
+
+    private async Task<T?> ReadObjectAsync<T>(Guid environmentId, string bucketName, string objectName,
+        Func<INatsObjStore, ValueTask<T>> read, CancellationToken cancellationToken) where T : class
     {
         try
         {
             var context = await GetObjContextAsync(environmentId, cancellationToken);
             var store = await context.GetObjectStoreAsync(bucketName, cancellationToken);
-            var info = await store.GetInfoAsync(objectName, cancellationToken: cancellationToken);
-            return MapObjectInfo(info);
+            return await read(store);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is NatsObjNotFoundException or NatsJSApiException { Error.Code: 404 })
         {
-            LogObjectInfoUnavailable(objectName, bucketName, environmentId, ex);
             return null;
         }
-    }
-
-    public async Task<byte[]> DownloadObjectAsync(Guid environmentId, string bucketName, string objectName, CancellationToken cancellationToken = default)
-    {
-        var context = await GetObjContextAsync(environmentId, cancellationToken);
-        var store = await context.GetObjectStoreAsync(bucketName, cancellationToken);
-        using var ms = new MemoryStream();
-        await store.GetAsync(objectName, ms, cancellationToken: cancellationToken);
-        return ms.ToArray();
+        catch (Exception ex) when (ex is NatsException or TimeoutException or IOException)
+        {
+            LogObjectReadFailed(objectName, bucketName, environmentId, ex);
+            throw new ConnectionException(environmentId.ToString(), "Could not read from the object store.");
+        }
     }
 
     public async Task UploadObjectAsync(Guid environmentId, string bucketName, string objectName, byte[] data, string? contentType, CancellationToken cancellationToken = default)
@@ -200,6 +208,6 @@ public sealed partial class ObjectStoreAdapter(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read status for object bucket {BucketName} in environment {EnvironmentId}")]
     private partial void LogBucketStatusUnavailable(string bucketName, Guid environmentId, Exception exception);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read info for object {ObjectName} in bucket {BucketName} in environment {EnvironmentId}")]
-    private partial void LogObjectInfoUnavailable(string objectName, string bucketName, Guid environmentId, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read object {ObjectName} in bucket {BucketName} in environment {EnvironmentId}")]
+    private partial void LogObjectReadFailed(string objectName, string bucketName, Guid environmentId, Exception exception);
 }

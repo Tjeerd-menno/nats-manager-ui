@@ -61,6 +61,6 @@ describe('AuditPage', () => {
     } as unknown as ReturnType<typeof useAuditEvents>);
 
     renderWithProviders(<AuditPage />);
-    expect(screen.getByText('Audit Log')).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'No audit events found' })).toBeVisible();
   });
 });
