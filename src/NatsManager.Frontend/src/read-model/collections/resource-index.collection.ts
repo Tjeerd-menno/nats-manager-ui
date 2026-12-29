@@ -1,5 +1,6 @@
 import type { ResourceIndexItemRecord } from '../types/resource-index-read-model';
 
+const displayNameCollator = new Intl.Collator(undefined);
 const resources = new Map<string, ResourceIndexItemRecord>();
 const listeners = new Set<() => void>();
 let snapshot: ResourceIndexItemRecord[] | undefined;
@@ -14,7 +15,12 @@ export function indexResource(record: ResourceIndexItemRecord) {
 }
 
 export function getIndexedResources() {
-  snapshot ??= Array.from(resources.values());
+  if (!snapshot) {
+    // Materialize once per mutation batch pre-sorted by displayName so search queries avoid O(N log N) collation per keystroke.
+    snapshot = Array.from(resources.values()).sort((left, right) =>
+      displayNameCollator.compare(left.displayName, right.displayName),
+    );
+  }
   return snapshot;
 }
 

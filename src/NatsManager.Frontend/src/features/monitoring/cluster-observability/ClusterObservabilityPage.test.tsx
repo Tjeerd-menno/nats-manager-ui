@@ -90,3 +90,32 @@ it('orders servers by health then ID and searches both names and IDs case-insens
   await user.type(search, 'eAsT');
   expect(names()).toEqual(['View relationships for East']);
 });
+
+it('lazily loads the topology graph only when the Topology tab is opened', async () => {
+  const user = userEvent.setup();
+  vi.spyOn(apiClient, 'get').mockResolvedValue({
+    data: {
+      ...overview,
+      serverCount: 2,
+      servers: [server('srv-1', 'Node 1', 'Healthy'), server('srv-2', 'Node 2', 'Healthy')],
+      topology: [
+        {
+          sourceNodeId: 'srv-1',
+          targetNodeId: 'srv-2',
+          type: 'Route',
+          status: 'Healthy',
+          freshness: 'Live',
+          safeLabel: 'route-1-2',
+        },
+      ],
+    },
+  });
+
+  openCluster();
+  expect(await screen.findByText('Node 1')).toBeVisible();
+  expect(document.querySelector('.react-flow')).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('tab', { name: 'Topology' }));
+  expect(await screen.findByText('srv-1')).toBeInTheDocument();
+  expect(document.querySelector('.react-flow')).toBeInTheDocument();
+});

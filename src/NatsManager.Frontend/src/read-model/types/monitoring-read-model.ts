@@ -4,6 +4,7 @@ export interface MonitoringSnapshotRecord {
   id: string;
   environmentId: string;
   observedAtUtc: string;
+  observedAtMs?: number;
   receivedAtUtc: string;
 
   healthStatus: HealthStatus;

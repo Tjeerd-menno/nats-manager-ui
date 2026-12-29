@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { maskCredentials } from './maskCredentials';
+import { memo, useMemo, useState } from 'react';
+import { maskCredentialsPrefix } from './maskCredentials';
 import { Paper, SegmentedControl, Code, Text, ScrollArea, Badge, Group } from '@mantine/core';
 
 interface PayloadViewerProps {
@@ -8,6 +8,11 @@ interface PayloadViewerProps {
   maxLength?: number;
 }
 
+const MODE_OPTIONS = [
+  { label: 'Structured', value: 'structured' },
+  { label: 'Raw', value: 'raw' },
+];
+
 function detectContentType(data: string): string {
   const trimmed = data.trim();
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) return 'json';
@@ -15,36 +20,39 @@ function detectContentType(data: string): string {
   return 'text';
 }
 
-export function PayloadViewer({ data, contentType, maxLength = 10000 }: Readonly<PayloadViewerProps>) {
+export const PayloadViewer = memo(function PayloadViewer({ data, contentType, maxLength = 10000 }: Readonly<PayloadViewerProps>) {
   const [mode, setMode] = useState<string>('structured');
 
-  if (data == null || data.length === 0) {
-    return <Text size="sm" c="dimmed">No payload data</Text>;
-  }
+  const prepared = useMemo(() => {
+    if (data == null || data.length === 0) return null;
+    const { text: maskedData, truncated: isTruncated } = maskCredentialsPrefix(data, maxLength);
+    const detected = contentType ?? detectContentType(maskedData);
+    return { maskedData, isTruncated, detected };
+  }, [data, contentType, maxLength]);
 
-  const redacted = maskCredentials(data);
-  const isTruncated = redacted.length > maxLength;
-  const maskedData = isTruncated ? redacted.slice(0, maxLength) : redacted;
-  const detected = contentType ?? detectContentType(maskedData);
-
-  const renderStructured = () => {
-    if (detected === 'json') {
+  const structuredContent = useMemo(() => {
+    if (!prepared) return '';
+    if (prepared.detected === 'json') {
       try {
-        const parsed = JSON.parse(maskedData);
-        return <Code block>{JSON.stringify(parsed, null, 2)}</Code>;
+        const parsed: unknown = JSON.parse(prepared.maskedData);
+        return JSON.stringify(parsed, null, 2);
       } catch {
-        return <Code block>{maskedData}</Code>;
+        return prepared.maskedData;
       }
     }
-    return <Code block>{maskedData}</Code>;
-  };
+    return prepared.maskedData;
+  }, [prepared]);
+
+  if (!prepared || data == null || data.length === 0) {
+    return <Text size="sm" c="dimmed">No payload data</Text>;
+  }
 
   return (
     <Paper p="sm" withBorder>
       <Group justify="space-between" mb="xs">
         <Group gap="xs">
-          <span>{detected}</span>
-          {isTruncated && (
+          <span>{prepared.detected}</span>
+          {prepared.isTruncated && (
             <Badge size="sm" color="orange" variant="light">
               Truncated ({data.length.toLocaleString()} bytes)
             </Badge>
@@ -54,15 +62,12 @@ export function PayloadViewer({ data, contentType, maxLength = 10000 }: Readonly
           size="xs"
           value={mode}
           onChange={setMode}
-          data={[
-            { label: 'Structured', value: 'structured' },
-            { label: 'Raw', value: 'raw' },
-          ]}
+          data={MODE_OPTIONS}
         />
       </Group>
       <ScrollArea.Autosize mah={400}>
-        {mode === 'structured' ? renderStructured() : <Code block>{maskedData}</Code>}
+        <Code block>{mode === 'structured' ? structuredContent : prepared.maskedData}</Code>
       </ScrollArea.Autosize>
     </Paper>
   );
-}
+});

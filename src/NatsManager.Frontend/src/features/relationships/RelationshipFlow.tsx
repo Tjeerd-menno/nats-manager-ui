@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -37,7 +37,9 @@ const COLORS: Record<string, string> = {
   External: '#ced4da',
 };
 
-function buildFlowNodes(map: RelationshipMap, selectedNodeId?: string): Node[] {
+const SELECTED_BOX_SHADOW = '0 0 0 3px #fab005';
+
+function buildFlowNodes(map: RelationshipMap): Node[] {
   const count = map.nodes.length;
   return map.nodes.map((node, index) => {
     const angle = count > 1 ? (2 * Math.PI * index) / count : 0;
@@ -64,13 +66,30 @@ function buildFlowNodes(map: RelationshipMap, selectedNodeId?: string): Node[] {
         borderRadius: 8,
         padding: '6px 10px',
         fontWeight: node.isFocal ? 700 : 400,
-        boxShadow: node.nodeId === selectedNodeId ? '0 0 0 3px #fab005' : undefined,
+        boxShadow: undefined,
         opacity: node.status === 'Unavailable' ? 0.5 : 1,
       },
       type: 'default',
       ariaLabel: `${node.resourceType} ${node.displayName}${node.isFocal ? ' (focal)' : ''}${status}`,
     };
   });
+}
+
+function applySelectionStyle(nodes: Node[], prevId: string | undefined, nextId: string | undefined): Node[] {
+  if (prevId === nextId) return nodes;
+  let changed = false;
+  const updated = nodes.map((node) => {
+    if (node.id !== prevId && node.id !== nextId) return node;
+    changed = true;
+    return {
+      ...node,
+      style: {
+        ...node.style,
+        boxShadow: node.id === nextId ? SELECTED_BOX_SHADOW : undefined,
+      },
+    };
+  });
+  return changed ? updated : nodes;
 }
 
 const confidenceColors = { High: '#40c057', Medium: '#fab005', Low: '#868e96', Unknown: '#868e96' };
@@ -91,33 +110,54 @@ function buildFlowEdges(map: RelationshipMap): Edge[] {
 }
 
 function RelationshipFlowInner({ map, selectedNode, onNodeSelect, onEdgeSelect, onRecenter }: Readonly<RelationshipFlowProps>) {
-  const initialNodes = useMemo(() => buildFlowNodes(map, selectedNode?.nodeId), [map, selectedNode?.nodeId]);
+  const baseNodes = useMemo(() => buildFlowNodes(map), [map]);
   const initialEdges = useMemo(() => buildFlowEdges(map), [map]);
+  const selectedNodeId = selectedNode?.nodeId;
 
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
+  const [nodes, setNodes, onNodesChange] = useNodesState(baseNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
   const [announcement, setAnnouncement] = useState('');
+  const prevBaseNodesRef = useRef(baseNodes);
+  const prevSelectedIdRef = useRef<string | undefined>(undefined);
 
-  useEffect(() => setNodes(initialNodes), [initialNodes, setNodes]);
+  useEffect(() => {
+    if (prevBaseNodesRef.current !== baseNodes) {
+      prevBaseNodesRef.current = baseNodes;
+      prevSelectedIdRef.current = selectedNodeId;
+      setNodes(applySelectionStyle(baseNodes, undefined, selectedNodeId));
+      return;
+    }
+
+    const prevId = prevSelectedIdRef.current;
+    if (prevId !== selectedNodeId) {
+      prevSelectedIdRef.current = selectedNodeId;
+      setNodes((current) => applySelectionStyle(current, prevId, selectedNodeId));
+    }
+  }, [baseNodes, selectedNodeId, setNodes]);
+
   useEffect(() => setEdges(initialEdges), [initialEdges, setEdges]);
 
   const handleNodeClick: NodeMouseHandler = useCallback((_, flowNode) => {
-    const relationshipNode = map.nodes.find((node) => node.nodeId === flowNode.id) ?? null;
+    const relationshipNode = (flowNode.data as { node?: ResourceNode }).node ?? null;
     onNodeSelect(relationshipNode);
-  }, [map.nodes, onNodeSelect]);
+  }, [onNodeSelect]);
+
+  const handleEdgeClick = useCallback((_: unknown, edge: Edge) => {
+    onEdgeSelect(edge.id);
+  }, [onEdgeSelect]);
 
   const handleNodeDoubleClick: NodeMouseHandler = useCallback((_, flowNode) => {
-    const relationshipNode = map.nodes.find((node) => node.nodeId === flowNode.id);
+    const relationshipNode = (flowNode.data as { node?: ResourceNode }).node;
     if (relationshipNode) {
       setAnnouncement(`Recentering relationship map on ${relationshipNode.displayName}`);
       onRecenter(relationshipNode);
     }
-  }, [map.nodes, onRecenter]);
+  }, [onRecenter]);
 
   return (
     <div style={{ width: '100%', height: '520px' }}>
       <Text aria-live="polite" className="sr-only" style={{ position: 'absolute', left: -10000 }}>{announcement}</Text>
-      <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onNodeClick={handleNodeClick} onEdgeClick={(_, edge) => onEdgeSelect(edge.id)} onNodeDoubleClick={handleNodeDoubleClick} fitView aria-label="Resource relationship graph">
+      <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onNodeClick={handleNodeClick} onEdgeClick={handleEdgeClick} onNodeDoubleClick={handleNodeDoubleClick} fitView aria-label="Resource relationship graph">
         <Controls />
         <MiniMap />
         <Background />

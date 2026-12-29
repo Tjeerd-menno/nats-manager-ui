@@ -1,5 +1,5 @@
 import { IconChevronRight, IconX } from '@tabler/icons-react';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useRowActivation } from '../../shared/useRowActivation';
 import { useAppNavigate } from '../../shared/useAppNavigate';
 import {
@@ -54,12 +54,27 @@ function buildNavigationUrl(result: Pick<SearchResult, 'resourceType' | 'resourc
   }
 }
 
-function useResourceNavigation<T extends SearchResult>(results: T[] = []) {
-  const navigate = useAppNavigate();
-  const environments = useEnvironmentChoices(results.map(result => result.environmentId));
+const EMPTY_RESULTS: never[] = [];
 
-  return results.map(result => {
-    const environment = environments.find(env => env.id === result.environmentId);
+function useResourceNavigation<T extends SearchResult>(results: T[] = EMPTY_RESULTS) {
+  const navigate = useAppNavigate();
+  const resultEnvironmentIds = useMemo(
+    () => results.map(result => result.environmentId),
+    [results],
+  );
+  const environments = useEnvironmentChoices(resultEnvironmentIds);
+
+  const environmentsById = useMemo(() => {
+    const map = new Map<string, (typeof environments)[number]>();
+    for (let i = 0; i < environments.length; i += 1) {
+      const env = environments[i]!;
+      map.set(env.id, env);
+    }
+    return map;
+  }, [environments]);
+
+  return useMemo(() => results.map(result => {
+    const environment = result.environmentId ? environmentsById.get(result.environmentId) : undefined;
     const path = buildNavigationUrl(result);
     const label = environment?.name ?? 'Environment unavailable';
     return {
@@ -67,7 +82,7 @@ function useResourceNavigation<T extends SearchResult>(results: T[] = []) {
       label: path ? label : `${label} · Unsupported object name`,
       open: environment && path ? () => navigate(path, { state: { environmentId: environment.id } }) : undefined,
     };
-  });
+  }), [results, environmentsById, navigate]);
 }
 
 function BookmarkRow({ children, onSelect }: { readonly children: ReactNode; readonly onSelect: (() => void) | undefined }) {

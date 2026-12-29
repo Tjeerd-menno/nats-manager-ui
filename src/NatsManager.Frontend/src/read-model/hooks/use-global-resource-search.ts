@@ -1,10 +1,12 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { getIndexedResources, subscribeToResources } from '../collections/resource-index.collection';
-import type { GlobalResourceSearchOptions } from '../types/resource-index-read-model';
+import type { GlobalResourceSearchOptions, ResourceIndexItemRecord } from '../types/resource-index-read-model';
 
 const MIN_QUERY_LENGTH = 2;
+const textCollator = new Intl.Collator(undefined);
 
 export function useGlobalResourceSearch(options: GlobalResourceSearchOptions) {
+  const { environmentId, resourceType, status, freshness, sortBy } = options;
   const normalizedQuery = options.query.trim().toLowerCase();
   const data = useSyncExternalStore(
     subscribeToResources,
@@ -14,26 +16,78 @@ export function useGlobalResourceSearch(options: GlobalResourceSearchOptions) {
   return useMemo(() => {
     if (!data) return [];
 
-    const filtered = data.filter(resource => {
-      if (options.environmentId && resource.environmentId !== options.environmentId) return false;
-      if (options.resourceType && resource.resourceType !== options.resourceType) return false;
-      if (options.status && resource.status !== options.status) return false;
-      if (options.freshness && resource.freshness !== options.freshness) return false;
-      return resource.searchableText.includes(normalizedQuery);
-    });
+    // `data` is pre-sorted by displayName in getIndexedResources(), so stable linear scans preserve displayName order with zero sorting.
+    if (sortBy === 'name') {
+      const filtered: ResourceIndexItemRecord[] = [];
+      for (let i = 0; i < data.length; i += 1) {
+        const resource = data[i]!;
+        if (environmentId && resource.environmentId !== environmentId) continue;
+        if (resourceType && resource.resourceType !== resourceType) continue;
+        if (status && resource.status !== status) continue;
+        if (freshness && resource.freshness !== freshness) continue;
+        if (!resource.searchableText.includes(normalizedQuery)) continue;
+        filtered.push(resource);
+      }
+      return filtered;
+    }
 
-    return filtered.sort((left, right) => {
-      if (options.sortBy === 'resourceType') return left.resourceType.localeCompare(right.resourceType) || left.displayName.localeCompare(right.displayName);
-      if (options.sortBy === 'name') return left.displayName.localeCompare(right.displayName);
-      return relevance(right.searchableText, normalizedQuery) - relevance(left.searchableText, normalizedQuery)
-        || left.displayName.localeCompare(right.displayName);
-    });
-  }, [data, normalizedQuery, options.environmentId, options.freshness, options.resourceType, options.sortBy, options.status]);
-}
+    if (sortBy === 'resourceType') {
+      const byType = new Map<string, ResourceIndexItemRecord[]>();
+      for (let i = 0; i < data.length; i += 1) {
+        const resource = data[i]!;
+        if (environmentId && resource.environmentId !== environmentId) continue;
+        if (resourceType && resource.resourceType !== resourceType) continue;
+        if (status && resource.status !== status) continue;
+        if (freshness && resource.freshness !== freshness) continue;
+        if (!resource.searchableText.includes(normalizedQuery)) continue;
+        let group = byType.get(resource.resourceType);
+        if (!group) {
+          group = [];
+          byType.set(resource.resourceType, group);
+        }
+        group.push(resource);
+      }
 
-function relevance(text: string, query: string) {
-  if (!query) return 0;
-  if (text.startsWith(query)) return 3;
-  if (text.includes(` ${query}`)) return 2;
-  return text.includes(query) ? 1 : 0;
+      if (byType.size === 0) return [];
+      const sortedTypes = Array.from(byType.keys()).sort((a, b) => textCollator.compare(a, b));
+      const result: ResourceIndexItemRecord[] = [];
+      for (let i = 0; i < sortedTypes.length; i += 1) {
+        const group = byType.get(sortedTypes[i]!)!;
+        for (let j = 0; j < group.length; j += 1) {
+          result.push(group[j]!);
+        }
+      }
+      return result;
+    }
+
+    // Relevance sort: single-pass 3-tier bucketing over pre-sorted data needs zero sorting.
+    const wordQuery = ` ${normalizedQuery}`;
+    const prefixMatches: ResourceIndexItemRecord[] = [];
+    const wordMatches: ResourceIndexItemRecord[] = [];
+    const substringMatches: ResourceIndexItemRecord[] = [];
+
+    for (let i = 0; i < data.length; i += 1) {
+      const resource = data[i]!;
+      if (environmentId && resource.environmentId !== environmentId) continue;
+      if (resourceType && resource.resourceType !== resourceType) continue;
+      if (status && resource.status !== status) continue;
+      if (freshness && resource.freshness !== freshness) continue;
+      const text = resource.searchableText;
+      if (!text.includes(normalizedQuery)) continue;
+
+      if (text.startsWith(normalizedQuery)) {
+        prefixMatches.push(resource);
+      } else if (text.includes(wordQuery)) {
+        wordMatches.push(resource);
+      } else {
+        substringMatches.push(resource);
+      }
+    }
+
+    if (wordMatches.length === 0 && substringMatches.length === 0) return prefixMatches;
+    if (prefixMatches.length === 0 && substringMatches.length === 0) return wordMatches;
+    if (prefixMatches.length === 0 && wordMatches.length === 0) return substringMatches;
+
+    return [...prefixMatches, ...wordMatches, ...substringMatches];
+  }, [data, normalizedQuery, environmentId, freshness, resourceType, sortBy, status]);
 }

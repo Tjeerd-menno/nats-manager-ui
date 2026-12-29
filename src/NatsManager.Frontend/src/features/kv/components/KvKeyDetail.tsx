@@ -2,7 +2,7 @@ import { LoadingRows } from '../../../shared/LoadingRows';
 import { Stack, Title, Group, Text, Card, Badge, Table, Button, Code } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { IconPencil, IconTrash } from '@tabler/icons-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useKvKey, useKvKeyHistory, useDeleteKvKey } from '../hooks/useKv';
 import { useEnvironmentContext } from '../../environments/EnvironmentContext';
 import { LoadingState } from '../../../shared/LoadingState';
@@ -16,6 +16,8 @@ interface KvKeyDetailProps {
   keyName: string;
 }
 
+const strictUtf8Decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+
 function tryDecodeBase64(value: string | null) {
   let raw: string;
   try {
@@ -24,10 +26,15 @@ function tryDecodeBase64(value: string | null) {
     return null;
   }
 
-  const bytes = Uint8Array.from(raw, (char) => char.codePointAt(0) ?? 0);
-  if (bytes.some((b) => b < 32 && b !== 9 && b !== 10 && b !== 13)) return null;
+  const length = raw.length;
+  const bytes = new Uint8Array(length);
+  for (let i = 0; i < length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code < 32 && code !== 9 && code !== 10 && code !== 13) return null;
+    bytes[i] = code;
+  }
   try {
-    return { text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes), latin1: false };
+    return { text: strictUtf8Decoder.decode(bytes), latin1: false };
   } catch {
     // Older editors stored printable Latin-1 directly with btoa. Keep the Base64 preview until opt-in.
     return /[\x7f-\x9f]/.test(raw) ? null : { text: raw, latin1: true };
@@ -41,6 +48,10 @@ export function KvKeyDetail({ bucketName, keyName }: Readonly<KvKeyDetailProps>)
   const { data: entry, isLoading } = useKvKey(selectedEnvironmentId, bucketName, keyName);
   const { data: historyData, isLoading: historyLoading } = useKvKeyHistory(selectedEnvironmentId, bucketName, keyName);
   const deleteKey = useDeleteKvKey(selectedEnvironmentId, bucketName);
+  const decodedValue = useMemo(
+    () => (entry ? tryDecodeBase64(entry.value) : null),
+    [entry],
+  );
 
   if (isLoading) {
     return <LoadingState view="key" message="Loading key details..." />;
@@ -60,7 +71,6 @@ export function KvKeyDetail({ bucketName, keyName }: Readonly<KvKeyDetailProps>)
     });
   };
 
-  const decodedValue = tryDecodeBase64(entry.value);
   const textLabel = decodedValue?.latin1 ? 'Value (Base64)' : 'Value';
 
   return (

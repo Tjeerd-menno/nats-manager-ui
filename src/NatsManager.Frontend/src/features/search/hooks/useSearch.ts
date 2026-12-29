@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../api/client';
 import type { SearchResult, BookmarkDto, UserPreferenceDto, CreateBookmarkRequest } from '../types';
@@ -5,11 +6,6 @@ import { useGlobalResourceSearch } from '../../../read-model/hooks/use-global-re
 import { syncSearchResults } from '../../../read-model/sync/resource-query-sync';
 
 export function useSearch(query: string, resourceType?: string) {
-  const localSearch = useGlobalResourceSearch({
-    query,
-    resourceType: resourceType ?? null,
-    sortBy: 'relevance',
-  });
   const serverSearch = useQuery({
     queryKey: ['search', query, resourceType],
     queryFn: async () => {
@@ -22,17 +18,28 @@ export function useSearch(query: string, resourceType?: string) {
     enabled: query.length >= 2,
   });
 
-  const localResults: SearchResult[] = localSearch.map(result => ({
-    resourceType: result.resourceType,
-    resourceId: result.resourceId,
-    displayName: result.displayName,
-    environmentId: result.environmentId,
-    description: result.description ?? undefined,
-  }));
+  // Skip local resource-index subscription and sorting once server results are available.
+  const useLocalFallback = serverSearch.data === undefined;
+  const localSearch = useGlobalResourceSearch({
+    query: useLocalFallback ? query : '',
+    resourceType: resourceType ?? null,
+    sortBy: 'relevance',
+  });
+
+  const localResults = useMemo<SearchResult[] | undefined>(() => {
+    if (!useLocalFallback || localSearch.length === 0) return undefined;
+    return localSearch.map(result => ({
+      resourceType: result.resourceType,
+      resourceId: result.resourceId,
+      displayName: result.displayName,
+      environmentId: result.environmentId,
+      description: result.description ?? undefined,
+    }));
+  }, [useLocalFallback, localSearch]);
 
   return {
     ...serverSearch,
-    data: serverSearch.data ?? (localResults.length > 0 ? localResults : undefined),
+    data: serverSearch.data ?? localResults,
   };
 }
 

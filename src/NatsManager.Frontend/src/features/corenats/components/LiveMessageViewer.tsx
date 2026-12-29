@@ -1,6 +1,6 @@
 import { ResourceTable } from '../../../shared/ResourceTable';
 import { ActionRow } from '../../../shared/ActionRow';
-import { useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import {
   Stack,
   Group,
@@ -14,35 +14,67 @@ import {
   Alert,
 } from '@mantine/core';
 import { IconPlayerPlay, IconPlayerPause, IconTrash } from '@tabler/icons-react';
-import { maskCredentials } from '../../../shared/maskCredentials';
+import { maskCredentialsPrefix } from '../../../shared/maskCredentials';
 import { PayloadViewer } from '../../../shared/PayloadViewer';
+import { formatTime } from '../../../shared/formatting';
 import { useLiveMessages } from '../hooks/useCoreNats';
 import type { NatsLiveMessage } from '../types';
 import { EmptyState } from '../../../shared/EmptyState';
 
-function decodeBase64Bytes(base64: string): Uint8Array {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.codePointAt(i) ?? 0;
+const utf8Decoder = new TextDecoder();
+const PREVIEW_LENGTH = 80;
+// 28 bytes rendered as space-separated 2-char hex is 83 chars (> PREVIEW_LENGTH).
+const HEX_PREVIEW_MAX_BYTES = 28;
+const HEX_PREVIEW_MAX_BASE64_CHARS = Math.ceil(HEX_PREVIEW_MAX_BYTES / 3) * 4;
+const HEX_TABLE = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(2, '0'));
+
+let nextMessageKey = 0;
+const messageKeys = new WeakMap<NatsLiveMessage, number>();
+
+function getMessageKey(msg: NatsLiveMessage): number {
+  let key = messageKeys.get(msg);
+  if (key === undefined) {
+    key = nextMessageKey;
+    nextMessageKey += 1;
+    messageKeys.set(msg, key);
+  }
+  return key;
+}
+
+function decodeBase64Bytes(base64: string, maxBytes?: number): Uint8Array {
+  const encoded = maxBytes !== undefined && base64.length > HEX_PREVIEW_MAX_BASE64_CHARS
+    ? base64.slice(0, Math.ceil(maxBytes / 3) * 4)
+    : base64;
+  const binary = atob(encoded);
+  const length = maxBytes !== undefined ? Math.min(binary.length, maxBytes) : binary.length;
+  const bytes = new Uint8Array(length);
+  for (let i = 0; i < length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
   }
   return bytes;
 }
 
 function bytesToHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join(' ');
+  const parts = new Array<string>(bytes.length);
+  for (let i = 0; i < bytes.length; i += 1) {
+    parts[i] = HEX_TABLE[bytes[i]!]!;
+  }
+  return parts.join(' ');
 }
 
 function formatPayload(msg: NatsLiveMessage): string {
-  const bytes = decodeBase64Bytes(msg.payloadBase64);
   if (msg.isBinary) {
+    const bytes = decodeBase64Bytes(msg.payloadBase64, HEX_PREVIEW_MAX_BYTES);
     const hex = bytesToHex(bytes);
-    const preview = hex.length > 80 ? `${hex.slice(0, 80)}…` : hex;
+    const hasMore = msg.payloadSize > HEX_PREVIEW_MAX_BYTES || hex.length > PREVIEW_LENGTH;
+    const preview = hasMore ? `${hex.slice(0, PREVIEW_LENGTH)}…` : hex;
     return `Binary payload (${msg.payloadSize} bytes, hex): ${preview}`;
   }
   try {
-    const text = maskCredentials(new TextDecoder().decode(bytes));
-    return text.length > 80 ? text.slice(0, 80) + '…' : text;
+    const bytes = decodeBase64Bytes(msg.payloadBase64);
+    const decoded = utf8Decoder.decode(bytes);
+    const { text, truncated } = maskCredentialsPrefix(decoded, PREVIEW_LENGTH);
+    return truncated ? `${text}…` : text;
   } catch {
     return `<${msg.payloadSize} bytes>`;
   }
@@ -54,19 +86,24 @@ function decodePayload(msg: NatsLiveMessage): string {
     return bytesToHex(bytes);
   }
   try {
-    return new TextDecoder().decode(bytes);
+    return utf8Decoder.decode(bytes);
   } catch {
     return msg.payloadBase64;
   }
 }
 
-function MessageRow({ msg }: { readonly msg: NatsLiveMessage }) {
+const MessageRow = memo(function MessageRow({ msg }: { readonly msg: NatsLiveMessage }) {
   const [expanded, setExpanded] = useState(false);
-  const headerCount = Object.keys(msg.headers).length;
+  const headerEntries = useMemo(() => Object.entries(msg.headers), [msg.headers]);
+  const headerCount = headerEntries.length;
+  const formattedTime = useMemo(() => formatTime(msg.receivedAt), [msg.receivedAt]);
+  const preview = useMemo(() => formatPayload(msg), [msg]);
+  const decodedPayload = useMemo(() => (expanded ? decodePayload(msg) : ''), [expanded, msg]);
+  const handleToggle = useCallback(() => setExpanded((prev) => !prev), []);
 
   return (
     <>
-      <ActionRow label={`Toggle message for ${msg.subject}`} expanded={expanded} onActivate={() => setExpanded(!expanded)}>
+      <ActionRow label={`Toggle message for ${msg.subject}`} expanded={expanded} onActivate={handleToggle}>
         <Table.Td>
           <Text ff="monospace" size="sm">
             {msg.subject}
@@ -74,12 +111,12 @@ function MessageRow({ msg }: { readonly msg: NatsLiveMessage }) {
         </Table.Td>
         <Table.Td>
           <Text size="xs" c="dimmed">
-            {new Date(msg.receivedAt).toLocaleTimeString()}
+            {formattedTime}
           </Text>
         </Table.Td>
         <Table.Td>
           <Text size="sm" style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {formatPayload(msg)}
+            {preview}
           </Text>
         </Table.Td>
         <Table.Td>
@@ -96,13 +133,13 @@ function MessageRow({ msg }: { readonly msg: NatsLiveMessage }) {
                   Binary payload rendered as hex bytes
                 </Text>
               )}
-              <PayloadViewer data={decodePayload(msg)} contentType={msg.isBinary ? 'hex' : undefined} />
+              <PayloadViewer data={decodedPayload} contentType={msg.isBinary ? 'hex' : undefined} />
               {headerCount > 0 && (
                 <div>
                   <Text size="xs" fw={600} mb={4}>
                     Headers
                   </Text>
-                  {Object.entries(msg.headers).map(([key, value]) => (
+                  {headerEntries.map(([key, value]) => (
                     <Group key={key} gap="xs">
                       <Text size="xs" ff="monospace" fw={600}>
                         {key}:
@@ -130,7 +167,7 @@ function MessageRow({ msg }: { readonly msg: NatsLiveMessage }) {
       )}
     </>
   );
-}
+});
 
 const subscriptionLabels = {
   idle: 'Disconnected',
@@ -263,8 +300,8 @@ export function LiveMessageViewer({ environmentId }: Readonly<LiveMessageViewerP
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {messages.map((msg, i) => (
-              <MessageRow key={`${msg.receivedAt}-${i}`} msg={msg} />
+            {messages.map((msg) => (
+              <MessageRow key={getMessageKey(msg)} msg={msg} />
             ))}
           </Table.Tbody>
         </ResourceTable>
