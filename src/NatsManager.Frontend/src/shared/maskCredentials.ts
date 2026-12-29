@@ -57,6 +57,9 @@ export function maskCredentialsPrefix(text: string, maxLength: number): MaskedPr
           matchedKey = fullMatch[1]!;
           break;
         }
+        // Resume just after the rejected candidate's opening quote so an overlapping
+        // key sharing its closing quote (e.g. `"password"token":"secret"`) is still checked.
+        SENSITIVE_KEY_ONLY.lastIndex = keyMatch.index + 1;
       }
     }
 

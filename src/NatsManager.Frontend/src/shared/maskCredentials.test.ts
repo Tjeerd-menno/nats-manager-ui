@@ -11,6 +11,8 @@ describe('maskCredentialsPrefix', () => {
     { name: 'sensitive key name not followed by colon string', input: 'prefix "password" without colon ' + 'y'.repeat(100), maxLength: 35 },
     { name: 'sensitive key starting right before boundary', input: '1234567890"token":"my-secret-value"trailing', maxLength: 14 },
     { name: 'sensitive key starting right at boundary', input: '1234567890"token":"my-secret-value"trailing', maxLength: 10 },
+    { name: 'overlapping quote between rejected key and valid credential', input: '"password"token":"sensitive"' + 'x'.repeat(90), maxLength: 80 },
+    { name: 'chained overlapping quotes ending in valid credential', input: '"secret"password"api_key":"top-secret"' + 'y'.repeat(120), maxLength: 80 },
     { name: 'multiple credentials across large payload', input: JSON.stringify({ authorization: 'Bearer 123', private_key: '-----BEGIN-----', credential: 'xyz', rest: 'r'.repeat(5000) }), maxLength: 120 },
   ];
 
