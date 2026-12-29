@@ -69,7 +69,7 @@ jobs:
           COVERAGE_FILE: coverage/python/.coverage
         run: |
           mkdir -p coverage/python
-          python3 -m pip install coverage==7.18.1
+          python3 -m pip install --only-binary :all: coverage==7.18.1
           python3 -m coverage run --branch .github/scripts/test_coverage_summary.py
           python3 -m coverage xml -o coverage/python/coverage.xml
 
