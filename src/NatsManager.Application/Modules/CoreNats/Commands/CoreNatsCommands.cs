@@ -59,7 +59,7 @@ public sealed class PublishMessageCommandValidator : AbstractValidator<PublishMe
 
 public sealed class PublishMessageCommandHandler(ICoreNatsAdapter adapter, IAuditTrail auditTrail) : IUseCase<PublishMessageCommand, Unit>
 {
-    public async Task ExecuteAsync(PublishMessageCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(PublishMessageCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
         var data = request.Payload is null
             ? []
