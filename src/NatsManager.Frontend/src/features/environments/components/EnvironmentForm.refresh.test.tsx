@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { apiClient } from '../../../api/client';
 import { renderWithProviders } from '../../../test-utils';
@@ -17,6 +17,57 @@ const orders: EnvironmentDetail = {
   createdAt: '2026-05-01T00:00:00Z', updatedAt: '2026-05-01T00:00:30Z',
   lastSuccessfulContact: '2026-05-01T00:00:30Z',
 };
+
+it.each([
+  { type: 'Token', field: 'Token', value: 'sample', error: 'Token is required' },
+  { type: 'UserPassword', field: 'Password', value: 'sample', error: 'Password is required' },
+  { type: 'NKey', field: 'NKey Seed or File Path', value: '/dev/test.seed', error: 'NKey seed or file path is required' },
+  { type: 'CredsFile', field: 'Credentials File Path', value: '/dev/test.creds', error: 'Credentials file path is required' },
+])('requires and encodes a replacement $type credential before updating', async ({ type, field, value, error }) => {
+  const user = userEvent.setup();
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { ...orders, credentialType: type } });
+  const update = vi.spyOn(apiClient, 'put').mockResolvedValue({ data: {} });
+  const onClose = vi.fn();
+
+  renderWithProviders(<EnvironmentForm opened onClose={onClose} environment={orders} />);
+  await screen.findByLabelText(field);
+  const save = screen.getByRole('button', { name: 'Update' });
+  await user.click(save);
+  expect(await screen.findByText(error)).toBeVisible();
+  expect(update).not.toHaveBeenCalled();
+  if (type === 'UserPassword') {
+    expect(screen.getByText('Username is required')).toBeVisible();
+    await user.type(screen.getByLabelText('Username'), 'operator');
+  }
+  await user.type(screen.getByLabelText(field), value);
+  await user.click(save);
+
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(update).toHaveBeenCalledWith('/environments/orders', expect.objectContaining({
+    credentialType: type, credential: type === 'UserPassword' ? 'operator:sample' : value,
+  }));
+});
+
+it('rejects whitespace-only settings, empty server lists and malformed URLs', async () => {
+  const user = userEvent.setup();
+  const register = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} });
+  renderWithProviders(<EnvironmentForm opened onClose={vi.fn()} />);
+  const server = screen.getByPlaceholderText('nats://localhost:4222');
+  const save = screen.getByRole('button', { name: 'Register' });
+  await user.type(screen.getByPlaceholderText('production-us-east'), ' ');
+  await user.type(server, ' , ');
+  await user.type(screen.getByLabelText('Monitoring URL'), 'invalid');
+  await user.click(save);
+
+  expect(await screen.findByText('Name is required')).toBeVisible();
+  expect(screen.getByText('Server URL is required')).toBeVisible();
+  expect(screen.getByText(/Monitoring URL must be a valid/)).toBeVisible();
+
+  await user.type(server, 'nats://a:4222,invalid');
+  await user.click(save);
+  expect(await screen.findByText(/Server URL must use/)).toBeVisible();
+  expect(register).not.toHaveBeenCalled();
+});
 
 function LastContact() {
   return <output>{useEnvironment(orders.id).data?.lastSuccessfulContact}</output>;

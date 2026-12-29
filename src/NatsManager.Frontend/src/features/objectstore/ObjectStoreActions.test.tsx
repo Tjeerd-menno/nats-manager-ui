@@ -182,3 +182,31 @@ it.each([
   expect(await screen.findByRole('alert')).toHaveTextContent(message);
   expect(screen.queryByRole('link', { name: /download/i })).not.toBeInTheDocument();
 });
+
+it('validates bucket limits and clears optional settings after a successful creation', async () => {
+  const user = userEvent.setup();
+  renderStore('/objectstore/buckets');
+  const open = await screen.findByRole('button', { name: 'Create Bucket' });
+  await user.click(open);
+  await user.type(screen.getByLabelText(/Bucket Name/), 'reports');
+  await user.type(screen.getByLabelText('Description'), 'For finance');
+  const limit = screen.getByLabelText(/Max Size/);
+  const create = screen.getByRole('button', { name: 'Create' });
+  await user.type(limit, '0');
+  expect(create).toBeDisabled();
+  await user.clear(limit);
+  await user.type(limit, '2048');
+  await user.click(create);
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(apiClient.post).toHaveBeenCalledWith(buckets, {
+    bucketName: 'reports', description: 'For finance', maxBucketSize: 2048,
+  });
+
+  await user.click(open);
+  expect(screen.getByLabelText(/Bucket Name/)).toHaveValue('');
+  await user.type(screen.getByLabelText(/Bucket Name/), 'archive');
+  await user.click(screen.getByRole('button', { name: 'Create' }));
+  await waitFor(() => expect(apiClient.post).toHaveBeenLastCalledWith(buckets, {
+    bucketName: 'archive', description: undefined, maxBucketSize: undefined,
+  }));
+});

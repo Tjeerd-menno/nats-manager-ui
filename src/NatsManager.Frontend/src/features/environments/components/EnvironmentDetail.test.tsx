@@ -18,6 +18,29 @@ function problem(status: number, detail: string) {
 
 afterEach(() => vi.restoreAllMocks());
 
+it('shows disabled production status and keeps the last contact when a check is unreachable', async () => {
+  const user = userEvent.setup();
+  const lastSuccessfulContact = '2026-04-03T15:00:00Z';
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: {
+    ...environment, description: 'Customer orders', isProduction: true, isEnabled: false,
+    connectionStatus: 'Unavailable', lastSuccessfulContact,
+  } });
+  vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: {
+    reachable: false, latencyMs: null, serverVersion: null, jetStreamAvailable: false,
+  } });
+
+  renderWithProviders(<EnvironmentDetail environmentId="env-1" />);
+  expect(await screen.findByText('Customer orders')).toBeVisible();
+  expect(screen.getByText('Disabled')).toBeVisible();
+  expect(screen.getByText('PRODUCTION')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Test Connection' }));
+
+  expect(await screen.findByText('No')).toBeVisible();
+  expect(screen.getByText('Not Available')).toBeVisible();
+  expect(screen.queryByText('Server Version:')).not.toBeInTheDocument();
+  expect(screen.getByText(new Date(lastSuccessfulContact).toLocaleString())).toBeVisible();
+});
+
 async function showSuccessfulCheck() {
   const user = userEvent.setup();
   const get = vi.spyOn(apiClient, 'get')
