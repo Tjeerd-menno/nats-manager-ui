@@ -24,7 +24,10 @@ concurrency:
 jobs:
   analyze:
     name: Analyze with coverage
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # Forks never receive a scanner credential. Keep the unprivileged pull_request event.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -32,36 +35,19 @@ jobs:
       CI: true
 
     steps:
-      # Secrets are missing until the repository is set up, and always for pull requests from
-      # forks. The token is passed only to the steps that need it, never to the build or tests.
-      - name: Check for SonarQube token
-        id: token
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: |
-          if [ -n "$SONAR_TOKEN" ]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::SONAR_TOKEN is not available, so the SonarQube analysis was skipped."
-          fi
-
       # SonarQube needs the full history to work out which code is new.
       - name: Checkout
-        if: steps.token.outputs.available == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Setup .NET
-        if: steps.token.outputs.available == 'true'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
 
       - name: Setup Node.js
-        if: steps.token.outputs.available == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
         with:
           node-version: 22
@@ -70,53 +56,72 @@ jobs:
 
       # Node 22 bundles npm 10, which rejects the lockfiles Dependabot writes with a newer npm.
       - name: Install npm 12
-        if: steps.token.outputs.available == 'true'
         run: npm install --global --ignore-scripts npm@12.2.3
 
       - name: Restore dependencies
-        if: steps.token.outputs.available == 'true'
         run: |
           dotnet tool restore
           dotnet restore NatsManager.slnx
           npm ci --ignore-scripts --prefix src/NatsManager.Frontend
 
+      - name: Test coverage summary
+        env:
+          COVERAGE_FILE: coverage/python/.coverage
+        run: |
+          mkdir -p coverage/python
+          python3 -m pip install --only-binary :all: coverage==7.18.1
+          python3 -m coverage run --branch .github/scripts/test_coverage_summary.py
+          python3 -m coverage xml -o coverage/python/coverage.xml
+
       - name: Run frontend tests with coverage
-        if: steps.token.outputs.available == 'true'
         working-directory: src/NatsManager.Frontend
         run: npm run test:coverage
 
       - name: Begin SonarQube analysis
-        if: steps.token.outputs.available == 'true'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
+          # Still produce the coverage summary if setup is incomplete. Finish must fail in that case.
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::warning::SONAR_TOKEN is missing. Collecting coverage locally for this run."
+            exit 0
+          fi
           dotnet tool run dotnet-sonarscanner -- begin \
             /k:"Tjeerd-menno_nats-manager-ui" \
             /o:"tjeerdmenno" \
             /d:sonar.token="$SONAR_TOKEN" \
+            /d:sonar.qualitygate.wait=true \
             /d:sonar.projectBaseDir="$GITHUB_WORKSPACE" \
             /d:sonar.cs.vscoveragexml.reportsPaths="coverage/*.xml" \
+            /d:sonar.python.coverage.reportPaths="coverage/python/coverage.xml" \
             /d:sonar.javascript.lcov.reportPaths="src/NatsManager.Frontend/coverage/lcov.info" \
             /d:sonar.exclusions="coverage/**,src/NatsManager.Frontend/coverage/**" \
             /d:sonar.coverage.exclusions="src/NatsManager.Infrastructure/Persistence/Migrations/**,src/NatsManager.Frontend/*.*,src/NatsManager.Frontend/src/main.tsx,src/NatsManager.Frontend/src/test-setup.ts"
 
       - name: Build .NET solution
-        if: steps.token.outputs.available == 'true'
         run: dotnet build NatsManager.slnx --configuration Release --no-restore --no-incremental
 
       # Playwright PreloadTests run separately in pr-actions.yml without coverage.
       - name: Run .NET tests with coverage
-        if: steps.token.outputs.available == 'true'
         run: |
           for suite in Domain Application Infrastructure Web Integration; do
             dotnet tool run dotnet-coverage -- collect \
               --output-format xml \
               --output "coverage/${suite}.xml" \
               "dotnet test --project tests/NatsManager.${suite}.Tests/NatsManager.${suite}.Tests.csproj --configuration Release --no-build --verbosity minimal"
+            test -s "coverage/${suite}.xml"
           done
 
+      - name: Verify coverage reports and publish line counts
+        run: python3 .github/scripts/coverage-summary.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
       - name: Finish SonarQube analysis
-        if: steps.token.outputs.available == 'true'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: dotnet tool run dotnet-sonarscanner -- end /d:sonar.token="$SONAR_TOKEN"
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::error::Coverage was not uploaded. Configure SONAR_TOKEN for Actions and Dependabot (see README)."
+            exit 1
+          fi
+          dotnet tool run dotnet-sonarscanner -- end /d:sonar.token="$SONAR_TOKEN"

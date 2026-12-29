@@ -273,17 +273,22 @@ bundle and gzip sizes. Playwright checks when Chromium requests the modules from
 The full `E2E.Tests` suite runs [nightly](.github/workflows/e2e-nightly.yml) and can also be
 triggered from the Actions tab.
 
-**Code coverage.** [`sonarqube.yml`](.github/workflows/sonarqube.yml) sends coverage from the
-frontend tests and the `Domain`, `Application`, `Infrastructure`, `Web` and `Integration` .NET
-suites to SonarQube Cloud. The Playwright `PreloadTests` gate pull requests separately and
-do not contribute coverage. The workflow skips analysis with a warning until you set it up.
+**Code coverage.** The [SonarQube workflow](.github/workflows/sonarqube.yml) collects frontend
+LCOV and .NET XML reports from Domain, Application, Infrastructure, Web and Integration.
+It also runs the report validator's regression tests and uploads Python coverage.
+The job summary shows application line hits before SonarCloud applies its new-code rules. A PR
+without executable changes can have a summary but no new-code percentage. Playwright
+preload checks run separately without coverage.
 
-1. In SonarQube Cloud, create a token. Add it on GitHub as `SONAR_TOKEN` in both the Actions
-   secrets and the Dependabot secrets. Dependabot pull requests cannot read Actions secrets.
-2. In the SonarQube Cloud project, open **Administration > Analysis Method** and turn off
-   Automatic Analysis. It cannot import coverage, and SonarQube rejects CI analyses while it is on.
+1. Save a token with Execute Analysis for this project as `SONAR_TOKEN` in both the
+   repository's Actions and Dependabot secrets. Dependabot cannot use Actions secrets.
+2. In SonarQube Cloud, turn off **Administration > Analysis Method > Automatic Analysis**
+   for this project. Only CI analysis can import test coverage.
+3. Run the SonarQube workflow on `main` to establish the baseline. Verify coverage on
+   the project dashboard and the next PR's analysis for the matching commit.
 
-Pull requests from forks never receive secrets, so they are not analysed.
+The upload job fails if the token is missing, a report has no application hits, or the
+quality gate fails. Draft PRs and PRs from forks do not run the credentialed job.
 
 ### Lint & format
 
