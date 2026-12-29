@@ -29,6 +29,30 @@ describe('MonitoringPage', () => {
     vi.clearAllMocks();
   });
 
+  it('distinguishes an interrupted first connection from reconnecting with retained metrics', () => {
+    mockUseEnvironmentContext.mockReturnValue({ selectedEnvironmentId: 'env-1', selectEnvironment: vi.fn() });
+    const empty = { snapshots: [], latestSnapshot: null, isNotConfigured: false, error: null };
+    mockUseMonitoringHub.mockReturnValue({ ...empty, connectionStatus: 'connecting' });
+    const { rerender } = renderWithProviders(<MonitoringPage />);
+    expect(screen.getByRole('status')).toHaveTextContent('Connecting to monitoring…');
+    expect(screen.queryByText('server chart')).not.toBeInTheDocument();
+
+    mockUseMonitoringHub.mockReturnValue({ ...empty, connectionStatus: 'disconnected', error: 'Network offline' });
+    rerender(<MonitoringPage />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Network offline');
+    expect(screen.queryByText(/Last updated:/)).not.toBeInTheDocument();
+
+    const latest = snapshot('Degraded');
+    mockUseMonitoringHub.mockReturnValue({
+      ...empty, connectionStatus: 'reconnecting', latestSnapshot: latest, snapshots: [latest],
+    });
+    rerender(<MonitoringPage />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Reconnecting to monitoring stream…');
+    expect(screen.getByText('Health: Degraded')).toBeVisible();
+    expect(screen.getByText('server chart')).toBeVisible();
+    expect(screen.getByText('jetstream card')).toBeVisible();
+  });
+
   it('shows not configured empty state', () => {
     mockUseEnvironmentContext.mockReturnValue({
       selectedEnvironmentId: 'env-1',

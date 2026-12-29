@@ -71,4 +71,32 @@ describe('JetStreamMetricsCard', () => {
     expect(chartData.map((point) => point.totalMessages)).toEqual([1000, 1500]);
     expect(chartData.map((point) => point.totalBytes)).toEqual([1024, 4096]);
   });
+
+  it('shows no change and no chart when there is only one usable sample', () => {
+    const latest = createSnapshot({
+      jetStream: { streamCount: 1, consumerCount: 2, totalMessages: 1_500_000, totalBytes: 120 },
+    });
+    renderWithProviders(<JetStreamMetricsCard snapshots={[latest, createSnapshot({ jetStream: null })]} />);
+
+    expect(screen.getByText('1.5M')).toBeVisible();
+    expect(screen.getAllByText('No change')).toHaveLength(4);
+    expect(screen.queryByText('JetStream Trends')).not.toBeInTheDocument();
+  });
+
+  it('shows signed decreases against the previous available observation', () => {
+    const latest = createSnapshot({
+      timestamp: '2026-05-03T12:01:00Z',
+      jetStream: { streamCount: 1, consumerCount: 4, totalMessages: 30, totalBytes: 100 },
+    });
+    const earlier = createSnapshot({
+      jetStream: { streamCount: 3, consumerCount: 4, totalMessages: 45, totalBytes: 500 },
+    });
+    renderWithProviders(<JetStreamMetricsCard snapshots={[latest, earlier]} />);
+
+    expect(screen.getByText('-2')).toBeVisible();
+    expect(screen.getByText('No change')).toBeVisible();
+    expect(screen.getByText('-15')).toBeVisible();
+    expect(screen.getByText('-400')).toBeVisible();
+  });
+
 });
