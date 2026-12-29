@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace NatsManager.Web.Middleware;
 
 /// <summary>
@@ -6,13 +8,10 @@ namespace NatsManager.Web.Middleware;
 /// </summary>
 public sealed class SecurityHeadersMiddleware(RequestDelegate next)
 {
-    // Mantine creates style elements at runtime. Static, precompressed HTML has no
-    // per-request nonce to share with those elements. Keep inline styles scoped
-    // to style-src and require same-origin scripts.
     private const string ContentSecurityPolicy =
         "default-src 'self'; " +
         "script-src 'self'; " +
-        "style-src 'self' 'unsafe-inline'; " +
+        "object-src 'none'; " +
         "img-src 'self' data:; " +
         "font-src 'self' data:; " +
         "connect-src 'self'; " +
@@ -39,8 +38,26 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
         if (!headers.ContainsKey("Content-Security-Policy"))
         {
             headers.ContentSecurityPolicy = ContentSecurityPolicy;
+            context.Response.OnStarting(AddDocumentStyleNonce, context.Response);
         }
 
         return next(context);
+    }
+
+    private static Task AddDocumentStyleNonce(object state)
+    {
+        var response = (HttpResponse)state;
+        var headers = response.Headers;
+        if (response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true
+            && headers.ContentSecurityPolicy == ContentSecurityPolicy)
+        {
+            // Navigation timing exposes this response's nonce without rewriting precompressed HTML.
+            var nonce = Convert.ToBase64String(RandomNumberGenerator.GetBytes(18));
+            headers.ContentSecurityPolicy = $"{ContentSecurityPolicy}; style-src 'self' 'nonce-{nonce}';";
+            headers.Append("Server-Timing", $"styleNonce;desc=\"{nonce}\"");
+            headers.CacheControl = "no-store";
+        }
+
+        return Task.CompletedTask;
     }
 }

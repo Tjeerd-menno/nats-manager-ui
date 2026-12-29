@@ -10,6 +10,22 @@ public sealed class ServiceDiscoveryAdapterTests(NatsFixture fixture) : NatsInte
     private ServiceDiscoveryAdapter CreateAdapter() => new(ConnectionFactory, NullLogger<ServiceDiscoveryAdapter>());
 
     [Fact]
+    public async Task DiscoverServicesAsync_CallerCancellationInterruptsTheDiscoveryWindow()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = new NatsConnection(new NatsOpts { Url = NatsUrl });
+        await using var subscription = await connection.SubscribeCoreAsync<string>("$SRV.STATS", cancellationToken: ct);
+        await connection.PingAsync(ct);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        var discovery = CreateAdapter().DiscoverServicesAsync(EnvironmentId, cancellation.Token);
+        await subscription.Msgs.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
+        await cancellation.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(discovery);
+    }
+
+    [Fact]
     public async Task DiscoverServicesAsync_WithNoServices_ShouldReturnEmptyList()
     {
         var adapter = CreateAdapter();

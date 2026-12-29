@@ -35,7 +35,7 @@ public sealed partial class ServiceDiscoveryAdapter(
 
             try
             {
-                await foreach (var json in sub.Msgs.ReadAllAsync(linkedCts.Token).Select(msg => msg.Data))
+                await foreach (var json in sub.Msgs.ReadAllAsync(linkedCts.Token).Select(msg => msg.Data).WithCancellation(linkedCts.Token))
                 {
                     AddResponse(json, services, statsByInstance);
                 }
