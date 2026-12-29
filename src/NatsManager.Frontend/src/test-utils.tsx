@@ -12,6 +12,15 @@ const createTestQueryClient = () =>
     },
   });
 
+export function createQueryWrapper() {
+  const queryClient = createTestQueryClient();
+  return {
+    queryClient,
+    wrapper: ({ children }: { children: ReactNode }) =>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+  };
+}
+
 interface WrapperOptions {
   route?: string;
 }

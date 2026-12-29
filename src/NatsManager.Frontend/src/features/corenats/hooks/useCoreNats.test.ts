@@ -1,7 +1,5 @@
-import { QueryClient } from '@tanstack/react-query';
+import { createQueryWrapper } from '../../../test-utils';
 import { renderHook, waitFor, act } from '@testing-library/react';
-import { createElement, type ReactNode } from 'react';
-import { QueryClientProvider } from '@tanstack/react-query';
 import { usePublishMessage, useSubjects, useLiveMessages } from './useCoreNats';
 import type { NatsLiveMessage } from '../types';
 
@@ -13,24 +11,6 @@ vi.mock('../../../api/client', () => ({
 }));
 
 import { apiClient } from '../../../api/client';
-
-function createWrapper() {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: { retry: false },
-      mutations: { retry: false },
-    },
-  });
-  return {
-    queryClient,
-    wrapper: ({ children }: { children: ReactNode }) =>
-      createElement(QueryClientProvider, { client: queryClient }, children),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Mock EventSource
-// ---------------------------------------------------------------------------
 
 class MockEventSource {
   static instances: MockEventSource[] = [];
@@ -89,20 +69,14 @@ function makeMsg(subject = 'test'): NatsLiveMessage {
   };
 }
 
-// ---------------------------------------------------------------------------
-// usePublishMessage
-// ---------------------------------------------------------------------------
-
 describe('usePublishMessage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it('invalidates core-nats-status query on successful publish', async () => {
-    const { queryClient, wrapper } = createWrapper();
+    const { queryClient, wrapper } = createQueryWrapper();
 
-    // Seed the status query so we can detect invalidation
-    queryClient.setQueryData(['core-nats', 'status', 'env-1'], { inMsgs: 0 });
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
     const { result } = renderHook(() => usePublishMessage('env-1'), { wrapper });
@@ -133,7 +107,7 @@ describe('usePublishMessage', () => {
   it('does not invalidate query on failed publish', async () => {
     vi.mocked(apiClient.post).mockRejectedValueOnce(new Error('Network error'));
 
-    const { queryClient, wrapper } = createWrapper();
+    const { queryClient, wrapper } = createQueryWrapper();
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
     const { result } = renderHook(() => usePublishMessage('env-1'), { wrapper });
@@ -146,10 +120,6 @@ describe('usePublishMessage', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// useSubjects
-// ---------------------------------------------------------------------------
-
 describe('useSubjects', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -161,7 +131,7 @@ describe('useSubjects', () => {
       headers: { 'x-subjects-source': 'monitoring' },
     });
 
-    const { wrapper } = createWrapper();
+    const { wrapper } = createQueryWrapper();
     const { result } = renderHook(() => useSubjects('env-1'), { wrapper });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -176,7 +146,7 @@ describe('useSubjects', () => {
       headers: { 'x-subjects-source': 'unavailable' },
     });
 
-    const { wrapper } = createWrapper();
+    const { wrapper } = createQueryWrapper();
     const { result } = renderHook(() => useSubjects('env-1'), { wrapper });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -188,7 +158,7 @@ describe('useSubjects', () => {
     const error = new Error('Unauthorized');
     vi.mocked(apiClient.get).mockRejectedValueOnce(error);
 
-    const { wrapper } = createWrapper();
+    const { wrapper } = createQueryWrapper();
     const { result } = renderHook(() => useSubjects('env-1'), { wrapper });
 
     await waitFor(() => expect(result.current.error).not.toBeNull());
@@ -196,10 +166,6 @@ describe('useSubjects', () => {
     expect(result.current.error).toBe(error);
   });
 });
-
-// ---------------------------------------------------------------------------
-// useLiveMessages
-// ---------------------------------------------------------------------------
 
 describe('useLiveMessages', () => {
   beforeEach(() => {
@@ -212,7 +178,7 @@ describe('useLiveMessages', () => {
   });
 
   it('subscribe creates an EventSource with the correct URL', () => {
-    const { wrapper } = createWrapper();
+    const { wrapper } = createQueryWrapper();
     const { result } = renderHook(() => useLiveMessages('env-1'), { wrapper });
 
     act(() => {
@@ -227,7 +193,7 @@ describe('useLiveMessages', () => {
   });
 
   it('unsubscribe closes the EventSource and resets connection state', () => {
-    const { wrapper } = createWrapper();
+    const { wrapper } = createQueryWrapper();
     const { result } = renderHook(() => useLiveMessages('env-1'), { wrapper });
 
     act(() => {
@@ -250,7 +216,7 @@ describe('useLiveMessages', () => {
   });
 
   it('open event marks the subscription as connected', () => {
-    const { wrapper } = createWrapper();
+    const { wrapper } = createQueryWrapper();
     const { result } = renderHook(() => useLiveMessages('env-1'), { wrapper });
 
     act(() => {
@@ -267,7 +233,7 @@ describe('useLiveMessages', () => {
   });
 
   it('error event marks the subscription as reconnecting while keeping the subject', () => {
-    const { wrapper } = createWrapper();
+    const { wrapper } = createQueryWrapper();
     const { result } = renderHook(() => useLiveMessages('env-1'), { wrapper });
 
     act(() => {
@@ -285,7 +251,7 @@ describe('useLiveMessages', () => {
   });
 
   it('unmount closes the EventSource', () => {
-    const { wrapper } = createWrapper();
+    const { wrapper } = createQueryWrapper();
     const { result, unmount } = renderHook(() => useLiveMessages('env-1'), { wrapper });
 
     act(() => {
@@ -299,7 +265,7 @@ describe('useLiveMessages', () => {
   });
 
   it('messages are prepended and capped to cap value', () => {
-    const { wrapper } = createWrapper();
+    const { wrapper } = createQueryWrapper();
     const { result } = renderHook(() => useLiveMessages('env-1'), { wrapper });
 
     act(() => {
@@ -314,12 +280,11 @@ describe('useLiveMessages', () => {
     });
 
     expect(result.current.messages.length).toBe(100);
-    // Most recent message is first
     expect(result.current.messages[0]!.subject).toBe('s119');
   });
 
   it('pause buffers incoming messages and resume flushes them', () => {
-    const { wrapper } = createWrapper();
+    const { wrapper } = createQueryWrapper();
     const { result } = renderHook(() => useLiveMessages('env-1'), { wrapper });
 
     act(() => {
@@ -327,7 +292,6 @@ describe('useLiveMessages', () => {
     });
     const es = MockEventSource.instanceAt(0);
 
-    // Receive one message before pausing
     act(() => {
       es.emit('message', makeMsg('before'));
     });
@@ -354,7 +318,7 @@ describe('useLiveMessages', () => {
   });
 
   it('pending buffer is capped when paused on a high-volume subject', () => {
-    const { wrapper } = createWrapper();
+    const { wrapper } = createQueryWrapper();
     const { result } = renderHook(() => useLiveMessages('env-1'), { wrapper });
 
     act(() => {
@@ -372,12 +336,11 @@ describe('useLiveMessages', () => {
       }
     });
 
-    // pendingCount should be capped at cap (100)
     expect(result.current.pendingCount).toBeLessThanOrEqual(100);
   });
 
   it('clear empties the message list', () => {
-    const { wrapper } = createWrapper();
+    const { wrapper } = createQueryWrapper();
     const { result } = renderHook(() => useLiveMessages('env-1'), { wrapper });
 
     act(() => {

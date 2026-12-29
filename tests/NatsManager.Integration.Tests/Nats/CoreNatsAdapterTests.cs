@@ -19,7 +19,7 @@ public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationT
     {
         var adapter = CreateAdapter();
 
-        var info = await adapter.GetServerInfoAsync(EnvironmentId);
+        var info = await adapter.GetServerInfoAsync(EnvironmentId, TestContext.Current.CancellationToken);
 
         info.ShouldNotBeNull();
         info!.Version.ShouldNotBeNullOrEmpty();
@@ -31,7 +31,8 @@ public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationT
     {
         var adapter = CreateAdapter();
 
-        var act = () => adapter.PublishAsync(EnvironmentId, "test.subject", "hello"u8.ToArray());
+        var act = () => adapter.PublishAsync(EnvironmentId, "test.subject", "hello"u8.ToArray(),
+            cancellationToken: TestContext.Current.CancellationToken);
 
         await Should.NotThrowAsync(act);
     }
@@ -42,7 +43,8 @@ public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationT
         var adapter = CreateAdapter();
         var headers = new Dictionary<string, string> { ["X-Test"] = "value" };
 
-        var act = () => adapter.PublishAsync(EnvironmentId, "test.subject", "hello"u8.ToArray(), headers);
+        var act = () => adapter.PublishAsync(EnvironmentId, "test.subject", "hello"u8.ToArray(), headers,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         await Should.NotThrowAsync(act);
     }
@@ -52,7 +54,8 @@ public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationT
     {
         var adapter = CreateAdapter();
         var subject = $"test.subscribe.{Guid.NewGuid():N}";
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cts.CancelAfter(TimeSpan.FromSeconds(10));
         await using var enumerator = adapter.SubscribeAsync(EnvironmentId, subject, cts.Token)
             .GetAsyncEnumerator(cts.Token);
 
@@ -89,7 +92,7 @@ public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationT
     {
         var adapter = CreateAdapter();
 
-        var result = await adapter.ListSubjectsAsync(EnvironmentId);
+        var result = await adapter.ListSubjectsAsync(EnvironmentId, TestContext.Current.CancellationToken);
 
         result.ShouldNotBeNull();
         // Monitoring may or may not be available in test environment
@@ -101,7 +104,7 @@ public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationT
     {
         var adapter = CreateAdapter();
 
-        var clients = await adapter.ListClientsAsync(EnvironmentId);
+        var clients = await adapter.ListClientsAsync(EnvironmentId, TestContext.Current.CancellationToken);
 
         clients.ShouldNotBeNull();
     }

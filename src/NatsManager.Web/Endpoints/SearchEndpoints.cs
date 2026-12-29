@@ -32,12 +32,9 @@ public static class SearchEndpoints
         var userId = GetUserId(httpContext);
         if (userId is null) return Results.Unauthorized();
 
-        var presenter = new Presenter<IReadOnlyList<SearchResult>>();
-        await useCase.ExecuteAsync(
+        return await useCase.ExecuteToResultAsync(
             new SearchQuery(userId.Value, request.Q, request.EnvironmentId, request.Type),
-            presenter,
             cancellationToken);
-        return presenter.ToResult();
     }
 
     private static async Task<IResult> GetBookmarks(HttpContext httpContext, IUseCase<GetBookmarksQuery, IReadOnlyList<BookmarkDto>> useCase, CancellationToken cancellationToken)
@@ -45,9 +42,7 @@ public static class SearchEndpoints
         var userId = GetUserId(httpContext);
         if (userId is null) return Results.Unauthorized();
 
-        var presenter = new Presenter<IReadOnlyList<BookmarkDto>>();
-        await useCase.ExecuteAsync(new GetBookmarksQuery(userId.Value), presenter, cancellationToken);
-        return presenter.ToResult();
+        return await useCase.ExecuteToResultAsync(new GetBookmarksQuery(userId.Value), cancellationToken);
     }
 
     private static async Task<IResult> AddBookmark(AddBookmarkRequest request, HttpContext httpContext, IUseCase<AddBookmarkCommand, Guid> useCase, CancellationToken cancellationToken)
@@ -74,9 +69,7 @@ public static class SearchEndpoints
         var userId = GetUserId(httpContext);
         if (userId is null) return Results.Unauthorized();
 
-        var presenter = new Presenter<Dictionary<string, string>>();
-        await useCase.ExecuteAsync(new GetUserPreferencesQuery(userId.Value), presenter, cancellationToken);
-        return presenter.ToResult();
+        return await useCase.ExecuteToResultAsync(new GetUserPreferencesQuery(userId.Value), cancellationToken);
     }
 
     private static async Task<IResult> SetPreference(string key, SetPreferenceRequest request, HttpContext httpContext, IUseCase<SetPreferenceCommand, Unit> useCase, CancellationToken cancellationToken)

@@ -49,11 +49,15 @@ export function validateNonEmpty(value: string, fieldName: string): string | nul
   return value.trim().length === 0 ? `${fieldName} is required` : null;
 }
 
+export function isObjectPathSegment(name: string): boolean {
+  return name !== '' && name !== '.' && name !== '..' && !name.includes('/');
+}
+
 export function validateObjectName(value: string, fieldName = 'Object name'): string | null {
   const trimmed = value.trim();
   if (trimmed.length === 0) return `${fieldName} is required`;
   if (trimmed.length > 512) return `${fieldName} must be 512 characters or fewer`;
-  if (trimmed.includes('/') || trimmed.startsWith('~') || trimmed.includes('..') || Array.from(trimmed).some((char) => (char.codePointAt(0) ?? 0) < 32)) {
+  if (!isObjectPathSegment(trimmed) || trimmed.startsWith('~') || trimmed.includes('..') || Array.from(trimmed).some((char) => (char.codePointAt(0) ?? 0) < 32)) {
     return `${fieldName} contains invalid path characters`;
   }
   return null;

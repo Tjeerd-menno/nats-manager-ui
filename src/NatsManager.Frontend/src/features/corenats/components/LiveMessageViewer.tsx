@@ -14,6 +14,7 @@ import {
   Alert,
 } from '@mantine/core';
 import { IconPlayerPlay, IconPlayerPause, IconTrash } from '@tabler/icons-react';
+import { maskCredentials } from '../../../shared/maskCredentials';
 import { PayloadViewer } from '../../../shared/PayloadViewer';
 import { useLiveMessages } from '../hooks/useCoreNats';
 import type { NatsLiveMessage } from '../types';
@@ -40,7 +41,7 @@ function formatPayload(msg: NatsLiveMessage): string {
     return `Binary payload (${msg.payloadSize} bytes, hex): ${preview}`;
   }
   try {
-    const text = new TextDecoder().decode(bytes);
+    const text = maskCredentials(new TextDecoder().decode(bytes));
     return text.length > 80 ? text.slice(0, 80) + '…' : text;
   } catch {
     return `<${msg.payloadSize} bytes>`;
@@ -174,10 +175,6 @@ export function LiveMessageViewer({ environmentId }: LiveMessageViewerProps) {
     subscribe(subjectInput.trim());
   };
 
-  const handleUnsubscribe = () => {
-    unsubscribe();
-  };
-
   return (
     <Stack>
       <Group gap="sm">
@@ -194,7 +191,7 @@ export function LiveMessageViewer({ environmentId }: LiveMessageViewerProps) {
           aria-label="Subject pattern"
         />
         {activeSubject ? (
-          <Button color="red" variant="light" onClick={handleUnsubscribe}>
+          <Button color="red" variant="light" onClick={unsubscribe}>
             Unsubscribe
           </Button>
         ) : (

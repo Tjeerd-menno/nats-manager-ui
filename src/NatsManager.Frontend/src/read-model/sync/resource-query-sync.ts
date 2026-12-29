@@ -1,6 +1,6 @@
-import { resourceIndexCollection } from '../collections';
+import { indexResource } from '../collections/resource-index.collection';
 import type { SearchResult } from '../../features/search/types';
-import { makeEnvironmentScopedId, upsertRecord } from '../utils/collection-utils';
+import { makeEnvironmentScopedId } from '../utils/collection-utils';
 import type { ResourceIndexType } from '../types/resource-index-read-model';
 
 const RESOURCE_TYPE_ALIASES: Record<string, ResourceIndexType> = {
@@ -37,7 +37,7 @@ export function syncSearchResults(results: SearchResult[], indexedAtUtc = new Da
     const resourceType = normalizeResourceIndexType(result.resourceType);
     const id = makeEnvironmentScopedId(environmentId, resourceType, result.resourceId);
 
-    upsertRecord(resourceIndexCollection, id, {
+    indexResource({
       id,
       environmentId,
       resourceType,

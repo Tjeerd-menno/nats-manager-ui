@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json;
 using Shouldly;
 using NSubstitute;
 using NatsManager.Domain.Modules.Auth;
@@ -23,27 +22,33 @@ public sealed class JetStreamWriteEndpointTests : IClassFixture<NatsManagerWebAp
     public async Task DeleteStream_WithoutConfirmHeader_ShouldReturn400()
     {
         var envId = Guid.NewGuid();
-        var response = await _client.DeleteAsync($"/api/environments/{envId}/jetstream/streams/orders");
+        var response = await _client.DeleteAsync(
+            $"/api/environments/{envId}/jetstream/streams/orders",
+            TestContext.Current.CancellationToken);
 
-        await ShouldBeConfirmationValidationProblem(response);
+        await response.ShouldBeConfirmationValidationProblem();
     }
 
     [Fact]
     public async Task PurgeStream_WithoutConfirmHeader_ShouldReturn400()
     {
         var envId = Guid.NewGuid();
-        var response = await _client.PostAsync($"/api/environments/{envId}/jetstream/streams/orders/purge", null);
+        var response = await _client.PostAsync(
+            $"/api/environments/{envId}/jetstream/streams/orders/purge", null,
+            TestContext.Current.CancellationToken);
 
-        await ShouldBeConfirmationValidationProblem(response);
+        await response.ShouldBeConfirmationValidationProblem();
     }
 
     [Fact]
     public async Task DeleteConsumer_WithoutConfirmHeader_ShouldReturn400()
     {
         var envId = Guid.NewGuid();
-        var response = await _client.DeleteAsync($"/api/environments/{envId}/jetstream/streams/orders/consumers/worker");
+        var response = await _client.DeleteAsync(
+            $"/api/environments/{envId}/jetstream/streams/orders/consumers/worker",
+            TestContext.Current.CancellationToken);
 
-        await ShouldBeConfirmationValidationProblem(response);
+        await response.ShouldBeConfirmationValidationProblem();
     }
 
     [Fact]
@@ -52,7 +57,9 @@ public sealed class JetStreamWriteEndpointTests : IClassFixture<NatsManagerWebAp
         var envId = Guid.NewGuid();
         var payload = new { Name = "test-stream", Subjects = new[] { "test.>" }, RetentionPolicy = "Limits", StorageType = "File" };
 
-        var response = await _client.PostAsJsonAsync($"/api/environments/{envId}/jetstream/streams", payload);
+        var response = await _client.PostAsJsonAsync(
+            $"/api/environments/{envId}/jetstream/streams", payload,
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
     }
@@ -66,17 +73,10 @@ public sealed class JetStreamWriteEndpointTests : IClassFixture<NatsManagerWebAp
             .Returns(env);
         var payload = new { Name = "test-stream", Subjects = new[] { "test.>" }, RetentionPolicy = "Limits", StorageType = "File" };
 
-        var response = await client.PostAsJsonAsync($"/api/environments/{env.Id}/jetstream/streams", payload);
+        var response = await client.PostAsJsonAsync(
+            $"/api/environments/{env.Id}/jetstream/streams", payload,
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-    }
-
-    private static async Task ShouldBeConfirmationValidationProblem(HttpResponseMessage response)
-    {
-        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        json.RootElement.GetProperty("errors").GetProperty("X-Confirm").EnumerateArray().Single().GetString()
-            .ShouldBe("X-Confirm header must be 'true' for destructive operations.");
     }
 }

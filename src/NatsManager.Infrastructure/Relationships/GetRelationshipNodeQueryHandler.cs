@@ -31,7 +31,7 @@ public sealed class GetRelationshipNodeQueryHandler(
 
         var typeName = remainder[..separator];
         var resourceId = remainder[(separator + 1)..];
-        if (!TryParseResourceType(typeName, out var resourceType))
+        if (!ResourceTypeParser.TryParse(typeName, out var resourceType))
             return new RelationshipNodeResult(
                 null,
                 null,
@@ -66,22 +66,5 @@ public sealed class GetRelationshipNodeQueryHandler(
             NotFoundReason: null,
             ValidationError: null,
             RejectionReason: null);
-    }
-
-    private static bool TryParseResourceType(string value, out ResourceType resourceType)
-    {
-        if (value.Equals("Object", StringComparison.OrdinalIgnoreCase))
-        {
-            resourceType = ResourceType.ObjectStoreObject;
-            return true;
-        }
-
-        if (value.Equals("Endpoint", StringComparison.OrdinalIgnoreCase))
-        {
-            resourceType = ResourceType.ServiceEndpoint;
-            return true;
-        }
-
-        return Enum.TryParse(value, ignoreCase: true, out resourceType);
     }
 }

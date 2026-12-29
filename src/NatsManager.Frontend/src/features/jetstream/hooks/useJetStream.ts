@@ -4,7 +4,7 @@ import { apiEndpoints } from '../../../api/endpoints';
 import { queryKeys } from '../../../api/queryKeys';
 import type { PaginatedResult, PaginatedQueryParams } from '../../../api/types';
 import type { StreamListItem, StreamDetail, ConsumerInfo, CreateStreamRequest, UpdateStreamRequest, CreateConsumerRequest, StreamMessageItem } from '../types';
-import { syncConsumer, syncConsumers, syncStreamDetail, syncStreams } from '../../../read-model/sync/jetstream-query-sync';
+import { syncConsumer, syncStreamDetail, syncStreams } from '../../../read-model/sync/jetstream-query-sync';
 
 export function useStreams(environmentId: string | null, params?: PaginatedQueryParams) {
   return useQuery({
@@ -26,19 +26,6 @@ export function useStream(environmentId: string | null, streamName: string | und
       const response = await apiClient.get(apiEndpoints.streamDetail(environmentId, streamName));
       const data = response.data as StreamDetail;
       if (environmentId) syncStreamDetail(environmentId, data);
-      return data;
-    },
-    enabled: !!environmentId && !!streamName,
-  });
-}
-
-export function useConsumers(environmentId: string | null, streamName: string | undefined, params?: PaginatedQueryParams) {
-  return useQuery({
-    queryKey: queryKeys.consumers(environmentId, streamName, params),
-    queryFn: async () => {
-      const response = await apiClient.get(apiEndpoints.consumerList(environmentId, streamName), { params });
-      const data = response.data as PaginatedResult<ConsumerInfo>;
-      if (environmentId && streamName) syncConsumers(environmentId, streamName, data.items);
       return data;
     },
     enabled: !!environmentId && !!streamName,
@@ -68,13 +55,22 @@ export function useCreateStream(environmentId: string | null) {
   });
 }
 
-export function useUpdateStream(environmentId: string | null) {
+function useInvalidateStream(environmentId: string | null) {
   const queryClient = useQueryClient();
+  return (streamName: string) => Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.streamsRoot(environmentId) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.streamDetail(environmentId, streamName) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.streamMessagesRoot(environmentId, streamName) }),
+  ]);
+}
+
+export function useUpdateStream(environmentId: string | null) {
+  const invalidateStream = useInvalidateStream(environmentId);
   return useMutation({
     mutationFn: async ({ name, ...data }: UpdateStreamRequest & { name: string }) => {
       await apiClient.put(apiEndpoints.streamDetail(environmentId, name), data);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.streamsRoot(environmentId) }),
+    onSuccess: (_data, { name }) => invalidateStream(name),
   });
 }
 
@@ -91,14 +87,14 @@ export function useDeleteStream(environmentId: string | null) {
 }
 
 export function usePurgeStream(environmentId: string | null) {
-  const queryClient = useQueryClient();
+  const invalidateStream = useInvalidateStream(environmentId);
   return useMutation({
     mutationFn: async (name: string) => {
       await apiClient.post(`${apiEndpoints.streamDetail(environmentId, name)}/purge`, null, {
         headers: { 'X-Confirm': 'true' },
       });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.streamsRoot(environmentId) }),
+    onSuccess: (_data, streamName) => invalidateStream(streamName),
   });
 }
 
@@ -109,7 +105,6 @@ export function useCreateConsumer(environmentId: string | null, streamName: stri
       await apiClient.post(apiEndpoints.consumerList(environmentId, streamName), data);
     },
     onSuccess: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: queryKeys.consumersRoot(environmentId, streamName) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.streamDetail(environmentId, streamName) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.streamsRoot(environmentId) }),
     ]),
@@ -125,7 +120,6 @@ export function useDeleteConsumer(environmentId: string | null, streamName: stri
       });
     },
     onSuccess: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: queryKeys.consumersRoot(environmentId, streamName) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.streamDetail(environmentId, streamName) }),
       queryClient.invalidateQueries({ queryKey: queryKeys.streamsRoot(environmentId) }),
     ]),

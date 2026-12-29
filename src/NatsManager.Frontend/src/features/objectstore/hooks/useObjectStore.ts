@@ -16,17 +16,6 @@ export function useObjectBuckets(environmentId: string | null) {
   });
 }
 
-export function useObjectBucket(environmentId: string | null, bucketName: string | undefined) {
-  return useQuery({
-    queryKey: queryKeys.objectBucket(environmentId, bucketName),
-    queryFn: async () => {
-      const response = await apiClient.get(apiEndpoints.objectBucket(environmentId, bucketName));
-      return response.data as ObjectBucketInfo;
-    },
-    enabled: !!environmentId && !!bucketName,
-  });
-}
-
 export function useObjects(environmentId: string | null, bucketName: string | undefined) {
   return useQuery({
     queryKey: queryKeys.objects(environmentId, bucketName),
@@ -59,15 +48,17 @@ export function useCreateObjectBucket(environmentId: string | null) {
   });
 }
 
-export function useDeleteObjectBucket(environmentId: string | null) {
+type BucketTarget = { environmentId: string; bucketName: string };
+
+export function useDeleteObjectBucket() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (bucketName: string) => {
+    mutationFn: async ({ environmentId, bucketName }: BucketTarget) => {
       await apiClient.delete(apiEndpoints.objectBucket(environmentId, bucketName), {
         headers: { 'X-Confirm': 'true' },
       });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.objectBuckets(environmentId) }),
+    onSuccess: (_, { environmentId }) => queryClient.invalidateQueries({ queryKey: queryKeys.objectBuckets(environmentId) }),
   });
 }
 
@@ -86,14 +77,14 @@ export function useUploadObject(environmentId: string | null, bucketName: string
   });
 }
 
-export function useDeleteObject(environmentId: string | null, bucketName: string | undefined) {
+export function useDeleteObject() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (objectName: string) => {
+    mutationFn: async ({ environmentId, bucketName, objectName }: BucketTarget & { objectName: string }) => {
       await apiClient.delete(apiEndpoints.objectInfo(environmentId, bucketName, objectName), {
         headers: { 'X-Confirm': 'true' },
       });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.objects(environmentId, bucketName) }),
+    onSuccess: (_, { environmentId, bucketName }) => queryClient.invalidateQueries({ queryKey: queryKeys.objects(environmentId, bucketName) }),
   });
 }

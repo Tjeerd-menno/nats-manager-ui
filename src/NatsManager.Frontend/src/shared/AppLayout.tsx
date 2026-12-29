@@ -1,6 +1,10 @@
+import { Suspense, useState } from 'react';
 import { AppShell, NavLink, Group, Text, ActionIcon, Divider, Burger, Box, useMantineColorScheme, useComputedColorScheme } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { ModalsProvider } from '@mantine/modals';
+import { Notifications } from '@mantine/notifications';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { Link, Outlet, useNavigate, useLocation, useMatch } from 'react-router-dom';
 import {
   IconLayoutDashboard,
   IconServer,
@@ -21,6 +25,8 @@ import { useAuth } from '../features/auth/useAuth';
 import { EnvironmentSelector } from '../features/environments/components/EnvironmentSelector';
 import { useEnvironmentContext } from '../features/environments/EnvironmentContext';
 import { GlobalSearch } from '../features/search/SearchPage';
+import { queryClient } from '../api/queryClient';
+import '@mantine/notifications/styles.css';
 
 const navItems = [
   { label: 'Dashboard', path: '/dashboard', icon: IconLayoutDashboard },
@@ -38,6 +44,15 @@ const adminNavItems = [
   { label: 'Users', path: '/admin/users', icon: IconUser },
 ];
 
+export default function AuthenticatedLayout() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <Notifications />
+      <AppLayout />
+    </QueryClientProvider>
+  );
+}
+
 export function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -49,8 +64,23 @@ export function AppLayout() {
   // on first render in this SPA (no SSR).
   const computedColorScheme = useComputedColorScheme('light', { getInitialValueInEffect: false });
   const [opened, { toggle, close }] = useDisclosure();
+  const [monitoringPreloadFailed, setMonitoringPreloadFailed] = useState(false);
+  // Reset both open confirmations and local drafts when their write target changes.
+  const section = useMatch('/:section/*')?.params.section?.toLowerCase();
+  const target = section && ['jetstream', 'kv', 'objectstore', 'services', 'core-nats'].includes(section)
+    ? `${selectedEnvironmentId}:${location.pathname}`
+    : undefined;
   const canViewAudit = hasRole('Administrator') || hasRole('Auditor');
   const visibleNavItems = canViewAudit ? navItems : navItems.filter((item) => item.path !== '/audit');
+
+  function preloadMonitoring() {
+    void import('../features/monitoring/MonitoringPage').catch(() => setMonitoringPreloadFailed(true));
+  }
+
+  // Some browsers cache a failed module even after the connection recovers.
+  const monitoringLinkProps = monitoringPreloadFailed
+    ? { reloadDocument: true }
+    : { onPointerEnter: preloadMonitoring, onFocus: preloadMonitoring, onTouchStart: preloadMonitoring };
 
   const handleNavigate = (path: string) => {
     navigate(path);
@@ -101,7 +131,11 @@ export function AppLayout() {
             label={item.label}
             leftSection={<item.icon size={18} stroke={1.5} />}
             active={location.pathname.startsWith(item.path)}
-            onClick={() => handleNavigate(item.path)}
+            component={Link}
+            to={item.path}
+            replace={false}
+            {...(item.path === '/monitoring' && monitoringLinkProps)}
+            onClick={close}
           />
         ))}
         {selectedEnvironmentId && (
@@ -132,7 +166,11 @@ export function AppLayout() {
       </AppShell.Navbar>
 
       <AppShell.Main>
-        <Outlet />
+        <ModalsProvider key={target}>
+          <Suspense fallback={<Text role="status">Loading…</Text>}>
+            <Outlet />
+          </Suspense>
+        </ModalsProvider>
       </AppShell.Main>
     </AppShell>
   );

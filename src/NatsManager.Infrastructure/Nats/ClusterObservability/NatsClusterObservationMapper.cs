@@ -51,11 +51,10 @@ internal static class NatsClusterObservationMapper
             MetricStates: [MetricState.Live]);
 
     public static List<TopologyRelationship> BuildTopologyRelationships(
-        Guid environmentId,
+        ServerObservation server,
         ClusterRoutezResponse? routez,
         ClusterGatewayzResponse? gatewayz,
-        ClusterLeafzResponse? leafz,
-        DateTimeOffset observedAt)
+        ClusterLeafzResponse? leafz)
     {
         var relationships = new List<TopologyRelationship>();
 
@@ -65,15 +64,15 @@ internal static class NatsClusterObservationMapper
             {
                 var targetId = route.RemoteId ?? $"route-{Guid.NewGuid():N}";
                 relationships.Add(new TopologyRelationship(
-                    EnvironmentId: environmentId,
+                    EnvironmentId: server.EnvironmentId,
                     RelationshipId: $"route__{targetId}",
-                    SourceNodeId: "local",
+                    SourceNodeId: server.ServerId,
                     TargetNodeId: targetId,
                     Type: TopologyRelationshipType.Route,
                     Direction: RelationshipDirection.Bidirectional,
                     Status: RelationshipStatus.Healthy,
                     Freshness: ObservationFreshness.Live,
-                    ObservedAt: observedAt,
+                    ObservedAt: server.LastObservedAt,
                     SourceEndpoint: MonitoringEndpoint.Routez,
                     SafeLabel: route.RemoteName ?? targetId));
             }
@@ -85,15 +84,15 @@ internal static class NatsClusterObservationMapper
             {
                 var gatewayId = $"gateway-{gateway.Name ?? Guid.NewGuid().ToString("N")}";
                 relationships.Add(new TopologyRelationship(
-                    EnvironmentId: environmentId,
+                    EnvironmentId: server.EnvironmentId,
                     RelationshipId: $"gateway__{gatewayId}",
-                    SourceNodeId: "local",
+                    SourceNodeId: server.ServerId,
                     TargetNodeId: gatewayId,
                     Type: TopologyRelationshipType.Gateway,
                     Direction: RelationshipDirection.Outbound,
                     Status: gateway.Status is "CONNECTED" ? RelationshipStatus.Healthy : RelationshipStatus.Warning,
                     Freshness: ObservationFreshness.Live,
-                    ObservedAt: observedAt,
+                    ObservedAt: server.LastObservedAt,
                     SourceEndpoint: MonitoringEndpoint.Gatewayz,
                     SafeLabel: $"gateway: {gateway.Name ?? "unknown"}"));
             }
@@ -105,15 +104,15 @@ internal static class NatsClusterObservationMapper
             {
                 var leafId = $"leaf-{leaf.Name ?? Guid.NewGuid().ToString("N")}";
                 relationships.Add(new TopologyRelationship(
-                    EnvironmentId: environmentId,
+                    EnvironmentId: server.EnvironmentId,
                     RelationshipId: $"leaf__{leafId}",
-                    SourceNodeId: "local",
+                    SourceNodeId: server.ServerId,
                     TargetNodeId: leafId,
                     Type: TopologyRelationshipType.LeafNode,
                     Direction: leaf.IsHub ? RelationshipDirection.Inbound : RelationshipDirection.Outbound,
                     Status: RelationshipStatus.Healthy,
                     Freshness: ObservationFreshness.Live,
-                    ObservedAt: observedAt,
+                    ObservedAt: server.LastObservedAt,
                     SourceEndpoint: MonitoringEndpoint.Leafz,
                     SafeLabel: $"leaf: {leaf.Name ?? "unknown"}"));
             }
@@ -134,7 +133,7 @@ internal static class NatsClusterObservationMapper
 
             if (server.Freshness == ObservationFreshness.Stale)
             {
-                warnings.Add(new ClusterWarning("StaleServer", "Warning", $"{server.ServerId} has not refreshed within the configured freshness window", server.ServerId));
+                warnings.Add(ClusterWarning.StaleServer(server.ServerId));
             }
 
             if (server.Connections.HasValue && server.MaxConnections.HasValue && server.MaxConnections.Value > 0)

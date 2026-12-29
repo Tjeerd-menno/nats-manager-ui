@@ -1,60 +1,102 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { apiClient } from '../../../api/client';
 import { renderWithProviders } from '../../../test-utils';
 import { KvKeyDetail } from './KvKeyDetail';
 
-vi.mock('../hooks/useKv', () => ({
-  useKvKey: vi.fn(),
-  useKvKeyHistory: vi.fn(() => ({ data: undefined, isLoading: false })),
-  useDeleteKvKey: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
-  usePutKvKey: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+vi.mock('../../../api/client', () => ({
+  apiClient: { get: vi.fn(), put: vi.fn() },
 }));
 
 vi.mock('../../environments/EnvironmentContext', () => ({
-  useEnvironmentContext: vi.fn(() => ({
-    selectedEnvironmentId: 'env-1',
-    selectEnvironment: vi.fn(),
-  })),
+  useEnvironmentContext: () => ({ selectedEnvironmentId: 'env-1' }),
 }));
-
-vi.mock('@mantine/modals', () => ({
-  modals: { openConfirmModal: vi.fn() },
-}));
-
-import { useKvKey } from '../hooks/useKv';
-const mockUseKvKey = vi.mocked(useKvKey);
 
 describe('KvKeyDetail', () => {
-  const props = { bucketName: 'config', keyName: 'app.setting' };
+  function renderKey(value: string) {
+    const entry = {
+      key: 'app.setting',
+      value,
+      revision: 3,
+      createdAt: '2026-01-02T00:00:00Z',
+      operation: 'Put',
+      size: atob(value).length,
+    };
+    vi.mocked(apiClient.get).mockImplementation(async (url) => ({
+      data: url.endsWith('/history') ? { items: [] } : entry,
+    }));
+    vi.mocked(apiClient.put).mockResolvedValue({ data: { revision: 4 } });
+    renderWithProviders(<KvKeyDetail bucketName="config" keyName="app.setting" />);
+  }
 
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('shows loading state', () => {
-    mockUseKvKey.mockReturnValue({
-      data: undefined,
-      isLoading: true,
-    } as ReturnType<typeof useKvKey>);
-
-    renderWithProviders(<KvKeyDetail {...props} />);
-    expect(screen.getByText(/loading/i)).toBeInTheDocument();
+  it('loads the key and displays its value and metadata', async () => {
+    renderKey('aGVsbG8=');
+    expect(screen.getByText(/loading key details/i)).toBeInTheDocument();
+    expect(await screen.findByText('app.setting')).toBeInTheDocument();
+    expect(screen.getByText('hello')).toBeInTheDocument();
+    expect(screen.getByText('5 bytes')).toBeInTheDocument();
+    expect(screen.getByText('3')).toBeInTheDocument();
   });
 
-  it('renders key detail', () => {
-    mockUseKvKey.mockReturnValue({
-      data: {
-        data: {
-          key: 'app.setting',
-          value: '{"debug": true}',
-          revision: 3,
-          created: new Date().toISOString(),
-          operation: 'Put',
-        },
-      },
-      isLoading: false,
-    } as unknown as ReturnType<typeof useKvKey>);
+  it('round-trips UTF-8 text including emoji through the editor', async () => {
+    const user = userEvent.setup();
+    renderKey('Y2Fmw6kg8J+agA==');
+    expect(await screen.findByText('café 🚀')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByLabelText('Value')).toHaveValue('café 🚀');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    await waitFor(() => expect(apiClient.put).toHaveBeenCalledWith(
+      '/environments/env-1/kv/buckets/config/keys/app.setting',
+      { value: 'Y2Fmw6kg8J+agA==', expectedRevision: 3 },
+    ));
+  });
 
-    renderWithProviders(<KvKeyDetail {...props} />);
-    expect(screen.getByText('app.setting')).toBeInTheDocument();
+  it('lets users explicitly edit legacy Latin-1 text without changing its encoding or revision', async () => {
+    const user = userEvent.setup();
+    renderKey('Y2Fm6Q==');
+    expect(await screen.findByText('Y2Fm6Q==')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Edit as Latin-1' }));
+    const value = screen.getByLabelText('Value');
+    expect(value).toHaveValue('café');
+    await user.type(value, '!');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    await waitFor(() => expect(apiClient.put).toHaveBeenCalledWith(
+      '/environments/env-1/kv/buckets/config/keys/app.setting',
+      { value: 'Y2Fm6SE=', expectedRevision: 3 },
+    ));
+  });
+
+  it('rejects characters that cannot be saved as Latin-1 without changing the stored bytes', async () => {
+    const user = userEvent.setup();
+    renderKey('Y2Fm6Q==');
+    await user.click(await screen.findByRole('button', { name: 'Edit as Latin-1' }));
+    await user.type(screen.getByLabelText('Value'), '€');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    expect(await screen.findByText('Use printable Latin-1 characters only.')).toBeInTheDocument();
+    expect(apiClient.put).not.toHaveBeenCalled();
+  });
+
+  it.each(['/wA=', 'AAEC', 'gA=='])('keeps binary data read-only and shows its Base64 value (%s)', async (value) => {
+    renderKey(value);
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeDisabled();
+    expect(screen.getByText(/binary.*base64/i)).toBeInTheDocument();
+    expect(screen.getByText(value)).toBeInTheDocument();
+  });
+
+  it('keeps the empty placeholder out of an unchanged update', async () => {
+    const user = userEvent.setup();
+    renderKey('');
+    expect(await screen.findByText('(empty)')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(screen.getByLabelText('Value')).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    await waitFor(() => expect(apiClient.put).toHaveBeenCalledWith(
+      '/environments/env-1/kv/buckets/config/keys/app.setting',
+      { value: '', expectedRevision: 3 },
+    ));
   });
 });

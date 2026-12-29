@@ -29,7 +29,7 @@ public sealed class AuditEndpointTests : IClassFixture<NatsManagerWebAppFactory>
     [Fact]
     public async Task GetAuditEvents_ShouldReturn200()
     {
-        var response = await _client.GetAsync("/api/audit/events");
+        var response = await _client.GetAsync("/api/audit/events", TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -37,7 +37,9 @@ public sealed class AuditEndpointTests : IClassFixture<NatsManagerWebAppFactory>
     [Fact]
     public async Task GetAuditEvents_WithFilters_ShouldReturn200()
     {
-        var response = await _client.GetAsync("/api/audit/events?page=1&pageSize=10&actionType=Create");
+        var response = await _client.GetAsync(
+            "/api/audit/events?page=1&pageSize=10&actionType=Create",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -47,7 +49,7 @@ public sealed class AuditEndpointTests : IClassFixture<NatsManagerWebAppFactory>
     {
         using var client = _factory.CreateAnonymousClient();
 
-        var response = await client.GetAsync("/api/audit/events");
+        var response = await client.GetAsync("/api/audit/events", TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
@@ -57,7 +59,7 @@ public sealed class AuditEndpointTests : IClassFixture<NatsManagerWebAppFactory>
     {
         using var client = _factory.CreateAuthenticatedClient(Role.PredefinedNames.Operator);
 
-        var response = await client.GetAsync("/api/audit/events");
+        var response = await client.GetAsync("/api/audit/events", TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }

@@ -156,16 +156,16 @@ public sealed class DownloadObjectQueryTests
     }
 
     [Fact]
-    public async Task Handle_WhenAdapterThrows_ShouldReturnNull()
+    public async Task Handle_WhenDownloadIsCanceled_ShouldPropagateCancellation()
     {
-        var envId = Guid.NewGuid();
-        _adapter.DownloadObjectAsync(envId, "bucket1", "missing", Arg.Any<CancellationToken>())
-            .Returns<byte[]>(x => throw new InvalidOperationException("Not found"));
+        var query = new DownloadObjectQuery(Guid.NewGuid(), "bucket1", "file.bin");
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        _adapter.DownloadObjectAsync(query.EnvironmentId, query.BucketName, query.ObjectName, cancellation.Token)
+            .Returns(Task.FromCanceled<byte[]?>(cancellation.Token));
 
-        var outputPort = new TestOutputPort<byte[]?>();
-        await _handler.ExecuteAsync(new DownloadObjectQuery(envId, "bucket1", "missing"), outputPort, CancellationToken.None);
-
-        outputPort.IsNotFound.ShouldBeTrue();
+        await Should.ThrowAsync<OperationCanceledException>(() =>
+            _handler.ExecuteAsync(query, new TestOutputPort<byte[]?>(), cancellation.Token));
     }
 }
 
@@ -188,8 +188,7 @@ public sealed class CreateObjectBucketCommandTests
             EnvironmentId = Guid.NewGuid(),
             BucketName = "my-bucket",
             Description = "desc",
-            MaxBucketSize = 1024,
-            MaxChunkSize = 256
+            MaxBucketSize = 1024
         };
 
         var outputPort = new TestOutputPort<Unit>();
@@ -197,13 +196,26 @@ public sealed class CreateObjectBucketCommandTests
 
         outputPort.IsSuccess.ShouldBeTrue();
         await _adapter.Received(1).CreateBucketAsync(
-            command.EnvironmentId, "my-bucket", "desc", 1024L, 256L, Arg.Any<CancellationToken>());
+            command.EnvironmentId, "my-bucket", "desc", 1024L, null, Arg.Any<CancellationToken>());
     }
 }
 
 public sealed class CreateObjectBucketCommandValidatorTests
 {
     private readonly CreateObjectBucketCommandValidator _validator = new();
+
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(256L)]
+    public void Should_RejectUnsupportedMaxChunkSize(long maxChunkSize)
+    {
+        var command = new CreateObjectBucketCommand { BucketName = "valid-bucket", MaxChunkSize = maxChunkSize };
+
+        var result = _validator.Validate(command);
+
+        result.Errors.ShouldContain(error => error.PropertyName == nameof(command.MaxChunkSize)
+            && error.ErrorMessage == "MaxChunkSize is not supported when creating an object store bucket.");
+    }
 
     [Fact]
     public void Should_Fail_WhenBucketNameEmpty()

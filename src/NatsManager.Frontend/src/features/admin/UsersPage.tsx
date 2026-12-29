@@ -3,10 +3,11 @@ import { ResourceTable } from '../../shared/ResourceTable';
 import { LoadingRows } from '../../shared/LoadingRows';
 import { ActionRow } from '../../shared/ActionRow';
 import { useState } from 'react';
+import { modals } from '@mantine/modals';
 import { Title, Table, Badge, Stack, Group, Button, TextInput, PasswordInput, Modal, ActionIcon, Select, Text } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useUsers, useRoles, useUserRoles, useCreateUser, useDeactivateUser, useAssignRole, useRevokeRole } from './hooks/useAdmin';
-import type { Role } from './types';
+import type { Role, User } from './types';
 import { formatDate, formatDateTime } from '../../shared/formatting';
 import { validatePassword } from '../../shared/validation';
 
@@ -16,7 +17,7 @@ export default function UsersPage() {
   const createMutation = useCreateUser();
   const deactivateMutation = useDeactivateUser();
   const [createOpen, setCreateOpen] = useState(false);
-  const [selectedUserId, setSelectedUserId] = useState<string | undefined>();
+  const [selectedUser, setSelectedUser] = useState<User>();
   const createForm = useForm({
     initialValues: {
       username: '',
@@ -67,20 +68,37 @@ export default function UsersPage() {
         <Table.Tbody>
           {isLoading && <LoadingRows columns={6} />}
           {users?.map((user) => (
-            <ActionRow key={user.id} label={`Manage roles for ${user.username}`} onActivate={() => setSelectedUserId(user.id)}>
+            <ActionRow key={user.id} label={`Manage roles for ${user.username}`} onActivate={() => setSelectedUser(user)}>
               <Table.Td>{user.username}</Table.Td>
               <Table.Td>{user.displayName}</Table.Td>
               <Table.Td>{user.isActive ? 'Active' : <Badge color="red">Inactive</Badge>}</Table.Td>
               <Table.Td>{formatDateTime(user.lastLoginAt, 'Never')}</Table.Td>
               <Table.Td>
-                {user.isActive && <ActionIcon aria-label={`Deactivate ${user.username}`} color="red" variant="subtle" onClick={(e) => { e.stopPropagation(); deactivateMutation.mutate(user.id); }}><IconUserOff size={16} /></ActionIcon>}
+                {user.isActive && (
+                  <ActionIcon
+                    aria-label={`Deactivate ${user.username}`}
+                    color="red"
+                    variant="subtle"
+                    disabled={deactivateMutation.isPending}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      modals.openConfirmModal({
+                        title: 'Deactivate user',
+                        children: <Text size="sm">Deactivate &quot;{user.username}&quot; across all environments?</Text>,
+                        labels: { confirm: 'Deactivate', cancel: 'Cancel' },
+                        confirmProps: { color: 'red' },
+                        onConfirm: () => deactivateMutation.mutate(user.id),
+                      });
+                    }}
+                  ><IconUserOff size={16} /></ActionIcon>
+                )}
               </Table.Td>
             </ActionRow>
           ))}
         </Table.Tbody>
       </ResourceTable>
 
-      {selectedUserId && <UserRoleManager userId={selectedUserId} roles={roles ?? []} onClose={() => setSelectedUserId(undefined)} />}
+      {selectedUser && <UserRoleManager user={selectedUser} roles={roles ?? []} onClose={() => setSelectedUser(undefined)} />}
 
       <Modal opened={createOpen} onClose={() => setCreateOpen(false)} title="Create User">
         <form onSubmit={handleCreate}>
@@ -96,7 +114,8 @@ export default function UsersPage() {
   );
 }
 
-function UserRoleManager({ userId, roles, onClose }: { userId: string; roles: Role[]; onClose: () => void }) {
+function UserRoleManager({ user, roles, onClose }: { user: User; roles: Role[]; onClose: () => void }) {
+  const userId = user.id;
   const { data: userRoles, isLoading } = useUserRoles(userId);
   const assignMutation = useAssignRole();
   const revokeMutation = useRevokeRole();
@@ -128,7 +147,26 @@ function UserRoleManager({ userId, roles, onClose }: { userId: string; roles: Ro
                 <Table.Td>{userRole.roleName}</Table.Td>
                 <Table.Td>{userRole.environmentId ? `Env: ${userRole.environmentId.slice(0, 8)}...` : 'Global'}</Table.Td>
                 <Table.Td>{formatDate(userRole.assignedAt)}</Table.Td>
-                <Table.Td><ActionIcon aria-label={`Revoke ${userRole.roleName}`} color="red" variant="subtle" onClick={() => revokeMutation.mutate({ userId, assignmentId: userRole.assignmentId })}><IconTrash size={16} /></ActionIcon></Table.Td>
+                <Table.Td>
+                  <ActionIcon
+                    aria-label={`Revoke ${userRole.roleName} from ${user.username}`}
+                    color="red"
+                    variant="subtle"
+                    disabled={revokeMutation.isPending}
+                    onClick={() => modals.openConfirmModal({
+                      title: 'Revoke role',
+                      children: (
+                        <Text size="sm">
+                          Revoke &quot;{userRole.roleName}&quot; from &quot;{user.username}&quot;{' '}
+                          {userRole.environmentId ? `in environment ${userRole.environmentId}` : 'globally'}?
+                        </Text>
+                      ),
+                      labels: { confirm: 'Revoke', cancel: 'Cancel' },
+                      confirmProps: { color: 'red' },
+                      onConfirm: () => revokeMutation.mutate({ userId, assignmentId: userRole.assignmentId }),
+                    })}
+                  ><IconTrash size={16} /></ActionIcon>
+                </Table.Td>
               </Table.Tr>
             ))}
             {userRoles?.length === 0 && <Table.Tr><Table.Td colSpan={4}><Text c="dimmed" ta="center">No roles assigned</Text></Table.Td></Table.Tr>}

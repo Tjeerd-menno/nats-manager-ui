@@ -26,9 +26,7 @@ public static class AccessControlEndpoints
 
     private static async Task<IResult> GetUsers(IUseCase<GetUsersQuery, IReadOnlyList<UserDto>> useCase, CancellationToken cancellationToken)
     {
-        var presenter = new Presenter<IReadOnlyList<UserDto>>();
-        await useCase.ExecuteAsync(new GetUsersQuery(), presenter, cancellationToken);
-        return presenter.ToResult();
+        return await useCase.ExecuteToResultAsync(new GetUsersQuery(), cancellationToken);
     }
 
     private static async Task<IResult> CreateUser(CreateUserCommand command, IUseCase<CreateUserCommand, Guid> useCase, CancellationToken cancellationToken)
@@ -51,9 +49,7 @@ public static class AccessControlEndpoints
 
     private static async Task<IResult> GetUserRoles(Guid userId, IUseCase<GetUserRolesQuery, IReadOnlyList<UserRoleDto>> useCase, CancellationToken cancellationToken)
     {
-        var presenter = new Presenter<IReadOnlyList<UserRoleDto>>();
-        await useCase.ExecuteAsync(new GetUserRolesQuery(userId), presenter, cancellationToken);
-        return presenter.ToResult();
+        return await useCase.ExecuteToResultAsync(new GetUserRolesQuery(userId), cancellationToken);
     }
 
     private static async Task<IResult> AssignRole(Guid userId, AssignRoleRequest request, IUseCase<AssignRoleCommand, Unit> useCase, HttpContext httpContext, CancellationToken cancellationToken)
@@ -82,9 +78,7 @@ public static class AccessControlEndpoints
 
     private static async Task<IResult> GetRoles(IUseCase<GetRolesQuery, IReadOnlyList<RoleDto>> useCase, CancellationToken cancellationToken)
     {
-        var presenter = new Presenter<IReadOnlyList<RoleDto>>();
-        await useCase.ExecuteAsync(new GetRolesQuery(), presenter, cancellationToken);
-        return presenter.ToResult();
+        return await useCase.ExecuteToResultAsync(new GetRolesQuery(), cancellationToken);
     }
 }
 

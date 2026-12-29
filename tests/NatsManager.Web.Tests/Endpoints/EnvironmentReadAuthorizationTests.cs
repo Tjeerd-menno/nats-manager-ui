@@ -35,7 +35,9 @@ public sealed class EnvironmentReadAuthorizationTests(NatsManagerWebAppFactory f
     {
         using var client = factory.CreateAuthenticatedClientWithScopedRole(Role.PredefinedNames.Administrator, Guid.NewGuid());
 
-        var response = await client.GetAsync($"/api/environments/{Guid.NewGuid()}{path}");
+        var response = await client.GetAsync(
+            $"/api/environments/{Guid.NewGuid()}{path}",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
@@ -47,12 +49,13 @@ public sealed class EnvironmentReadAuthorizationTests(NatsManagerWebAppFactory f
     [InlineData(Role.PredefinedNames.Auditor)]
     public async Task Read_WhenUserHasScopedRoleForEnvironment_ShouldReturn200(string role)
     {
+        var ct = TestContext.Current.CancellationToken;
         var environment = Environment.Create("Readable", "nats://localhost:4222");
         factory.EnvironmentRepository.GetByIdAsync(environment.Id, Arg.Any<CancellationToken>()).Returns(environment);
         using var client = factory.CreateAuthenticatedClientWithScopedRole(role, environment.Id);
 
-        var detail = await client.GetAsync($"/api/environments/{environment.Id}");
-        var buckets = await client.GetAsync($"/api/environments/{environment.Id}/kv/buckets");
+        var detail = await client.GetAsync($"/api/environments/{environment.Id}", ct);
+        var buckets = await client.GetAsync($"/api/environments/{environment.Id}/kv/buckets", ct);
 
         detail.StatusCode.ShouldBe(HttpStatusCode.OK);
         buckets.StatusCode.ShouldBe(HttpStatusCode.OK);

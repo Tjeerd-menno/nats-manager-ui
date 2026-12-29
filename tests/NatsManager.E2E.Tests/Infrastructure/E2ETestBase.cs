@@ -108,31 +108,26 @@ public abstract class E2ETestBase : IAsyncLifetime
     /// </summary>
     protected async Task<string> RegisterNatsEnvironmentAsync(HttpClient httpClient, string envName)
     {
+        var ct = TestContext.Current.CancellationToken;
         // The Aspire NATS container requires authentication, so register the credential
         // alongside the URL. Without it every request that opens a connection - and the
         // health check behind the Available status - fails to authenticate.
-        var payload = Fixture.NatsCredential is null
-            ? new
-            {
-                name = envName,
-                serverUrl = Fixture.NatsUrl,
-                credentialType = "None",
-                credential = (string?)null,
-            }
-            : new
-            {
-                name = envName,
-                serverUrl = Fixture.NatsUrl,
-                credentialType = "UserPassword",
-                credential = Fixture.NatsCredential,
-            };
+        var credential = Fixture.NatsCredential;
+        var payload = new
+        {
+            name = envName,
+            serverUrl = Fixture.NatsUrl,
+            credentialType = credential is null ? "None" : "UserPassword",
+            credential,
+        };
 
         var response = await httpClient.PostAsync("/api/environments",
             new StringContent(System.Text.Json.JsonSerializer.Serialize(payload),
-                System.Text.Encoding.UTF8, "application/json"));
+                System.Text.Encoding.UTF8, "application/json"),
+            ct);
         response.EnsureSuccessStatusCode();
 
-        var content = await response.Content.ReadAsStringAsync();
+        var content = await response.Content.ReadAsStringAsync(ct);
         // Extract ID from JSON response
         var doc = System.Text.Json.JsonDocument.Parse(content);
         return doc.RootElement.GetProperty("id").GetString()!;
@@ -232,7 +227,7 @@ public abstract class E2ETestBase : IAsyncLifetime
         httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
     }
 
-    private async Task CopyBackendCookiesToBrowserAsync(CookieContainer cookieContainer)
+    protected async Task CopyBackendCookiesToBrowserAsync(CookieContainer cookieContainer)
     {
         var frontendUri = new Uri(Fixture.FrontendUrl);
         var isFrontendSecure = string.Equals(frontendUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);

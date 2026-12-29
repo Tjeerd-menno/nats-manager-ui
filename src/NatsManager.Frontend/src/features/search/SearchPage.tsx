@@ -16,7 +16,9 @@ import {
 import './SearchPage.css';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useSearch, useBookmarks, useDeleteBookmark } from './hooks/useSearch';
-import type { BookmarkDto, SearchResult } from './types';
+import { isObjectPathSegment } from '../../shared/validation';
+import { useEnvironmentChoices } from '../environments/hooks/useEnvironmentChoices';
+import type { SearchResult } from './types';
 
 function buildNavigationUrl(result: Pick<SearchResult, 'resourceType' | 'resourceId' | 'environmentId'>) {
   const resourceId = encodeURIComponent(result.resourceId);
@@ -39,10 +41,11 @@ function buildNavigationUrl(result: Pick<SearchResult, 'resourceType' | 'resourc
       return `/objectstore/buckets/${resourceId}`;
     case 'ObjectItem': {
       const [bucket, ...objectParts] = result.resourceId.split('/');
-      const bucketName = bucket ?? result.resourceId;
-      return objectParts.length > 0
-        ? `/objectstore/buckets/${encodeURIComponent(bucketName)}/objects/${encodeURIComponent(objectParts.join('/'))}`
-        : `/objectstore/buckets/${resourceId}`;
+      if (!bucket || !isObjectPathSegment(bucket)) return null;
+      const bucketPath = `/objectstore/buckets/${encodeURIComponent(bucket)}`;
+      if (objectParts.length === 0) return bucketPath;
+      const objectName = objectParts.join('/');
+      return isObjectPathSegment(objectName) ? `${bucketPath}/objects/${encodeURIComponent(objectName)}` : null;
     }
     case 'Service':
       return `/services/${resourceId}`;
@@ -51,36 +54,37 @@ function buildNavigationUrl(result: Pick<SearchResult, 'resourceType' | 'resourc
   }
 }
 
-function bookmarkToSearchResult(bookmark: BookmarkDto): SearchResult {
-  return {
-    resourceType: bookmark.resourceType,
-    resourceId: bookmark.resourceId,
-    displayName: bookmark.displayName,
-    environmentId: bookmark.environmentId,
-  };
+function useResourceNavigation<T extends SearchResult>(results: T[] = []) {
+  const navigate = useNavigate();
+  const environments = useEnvironmentChoices(results.map(result => result.environmentId));
+
+  return results.map(result => {
+    const environment = environments.find(env => env.id === result.environmentId);
+    const path = buildNavigationUrl(result);
+    const label = environment?.name ?? 'Environment unavailable';
+    return {
+      result,
+      label: path ? label : `${label} · Unsupported object name`,
+      open: environment && path ? () => navigate(path, { state: { environmentId: environment.id } }) : undefined,
+    };
+  });
 }
 
-function BookmarkRow({ children, onSelect }: { children: ReactNode; onSelect: () => void }) {
-  const activation = useRowActivation(onSelect);
+function BookmarkRow({ children, onSelect }: { children: ReactNode; onSelect: (() => void) | undefined }) {
+  const activation = useRowActivation(() => onSelect?.());
   return (
-    <UnstyledButton className="bookmark-row" flex={1} p="xs" {...activation}>
+    <UnstyledButton className="bookmark-row" disabled={!onSelect} flex={1} p="xs" {...activation}>
       {children}
     </UnstyledButton>
   );
 }
 
 export function GlobalSearch() {
-  const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [opened, setOpened] = useState(false);
   const [debouncedQuery] = useDebouncedValue(query, 300);
   const { data: results, isLoading } = useSearch(debouncedQuery);
-
-  const handleSelect = (url: string) => {
-    setOpened(false);
-    setQuery('');
-    navigate(url);
-  };
+  const links = useResourceNavigation(results);
 
   return (
     <Popover opened={opened && query.length >= 2} onChange={setOpened} width={400} position="bottom-start">
@@ -99,16 +103,21 @@ export function GlobalSearch() {
       </Popover.Target>
       <Popover.Dropdown>
         <ScrollArea.Autosize mah={400}>
-          {isLoading || query !== debouncedQuery ? <BookmarkPlaceholder /> : results && results.length > 0 ? (
+          {isLoading || query !== debouncedQuery ? <BookmarkPlaceholder /> : links.length > 0 ? (
             <Stack gap="xs">
-              {results.map((r, i) => (
+              {links.map(({ result: r, label, open }, i) => (
                 <BookmarkRow
                   key={`${r.resourceType}-${r.resourceId}-${i}`}
-                  onSelect={() => handleSelect(buildNavigationUrl(r))}
+                  onSelect={open && (() => {
+                    setOpened(false);
+                    setQuery('');
+                    open();
+                  })}
                 >
                   <Group justify="space-between">
                     <div>
                       <Text size="sm" fw={500}>{r.displayName}</Text>
+                      <Text size="xs" c="dimmed">{label}</Text>
                       {r.description && r.description !== r.displayName && <Text size="xs" c="dimmed">{r.description}</Text>}
                     </div>
                     <Group gap="xs"><Text size="xs" c="dimmed">{r.resourceType}</Text><IconChevronRight size={14} /></Group>
@@ -138,23 +147,24 @@ function BookmarkPlaceholder() {
 }
 
 export function BookmarkList() {
-  const navigate = useNavigate();
   const { data: bookmarks, isLoading } = useBookmarks();
+  const links = useResourceNavigation(bookmarks);
   const deleteBookmark = useDeleteBookmark();
 
   if (isLoading) return <BookmarkPlaceholder />;
 
-  if (!bookmarks || bookmarks.length === 0) {
+  if (links.length === 0) {
     return <Text size="sm" c="dimmed">No bookmarks yet</Text>;
   }
 
   return (
     <Stack gap="xs">
-      {bookmarks.map((b) => (
+      {links.map(({ result: b, label, open }) => (
         <Group key={b.id} justify="space-between">
-          <BookmarkRow onSelect={() => navigate(buildNavigationUrl(bookmarkToSearchResult(b)))}>
+          <BookmarkRow onSelect={open}>
             <Group gap="xs">
               <Text size="sm">{b.displayName}</Text>
+              <Text size="xs" c="dimmed">{label}</Text>
               <Text size="xs" c="dimmed">{b.resourceType}</Text>
               <IconChevronRight size={14} style={{ marginLeft: 'auto' }} />
             </Group>
@@ -175,6 +185,4 @@ export function BookmarkList() {
   );
 }
 
-export default function SearchPage() {
-  return <GlobalSearch />;
-}
+export default GlobalSearch;

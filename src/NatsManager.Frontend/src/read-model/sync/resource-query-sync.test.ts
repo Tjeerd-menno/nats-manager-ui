@@ -1,12 +1,7 @@
-import { resourceIndexCollection } from '../collections';
+import { getIndexedResources } from '../collections/resource-index.collection';
 import { syncSearchResults } from './resource-query-sync';
 
 describe('resource index sync', () => {
-  beforeEach(() => {
-    const ids = resourceIndexCollection.toArray.map(record => record.id);
-    if (ids.length > 0) resourceIndexCollection.delete(ids);
-  });
-
   it('indexes server search results for local lookup', () => {
     syncSearchResults([
       {
@@ -19,7 +14,7 @@ describe('resource index sync', () => {
       },
     ], '2026-01-01T00:00:00.000Z');
 
-    const record = resourceIndexCollection.get('env-1:Stream:ORDERS');
+    const record = getIndexedResources().find(item => item.id === 'env-1:Stream:ORDERS');
     expect(record?.searchableText).toContain('order events');
     expect(record?.resourceType).toBe('Stream');
   });
@@ -34,7 +29,7 @@ describe('resource index sync', () => {
       },
     ], '2026-01-01T00:00:00.000Z');
 
-    const record = resourceIndexCollection.get('env-1:ObjectItem:orders-bucket/incoming/orders/1.json');
+    const record = getIndexedResources().find(item => item.id === 'env-1:ObjectItem:orders-bucket/incoming/orders/1.json');
     expect(record?.resourceType).toBe('ObjectItem');
   });
 });

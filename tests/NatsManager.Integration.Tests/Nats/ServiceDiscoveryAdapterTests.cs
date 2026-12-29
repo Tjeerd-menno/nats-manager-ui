@@ -14,7 +14,7 @@ public sealed class ServiceDiscoveryAdapterTests(NatsFixture fixture) : NatsInte
     {
         var adapter = CreateAdapter();
 
-        var services = await adapter.DiscoverServicesAsync(EnvironmentId);
+        var services = await adapter.DiscoverServicesAsync(EnvironmentId, TestContext.Current.CancellationToken);
 
         services.ShouldNotBeNull();
         services.ShouldBeEmpty();
@@ -25,7 +25,7 @@ public sealed class ServiceDiscoveryAdapterTests(NatsFixture fixture) : NatsInte
     {
         var adapter = CreateAdapter();
 
-        var service = await adapter.GetServiceAsync(EnvironmentId, "nonexistent-service");
+        var service = await adapter.GetServiceAsync(EnvironmentId, "nonexistent-service", TestContext.Current.CancellationToken);
 
         service.ShouldBeNull();
     }
@@ -33,13 +33,14 @@ public sealed class ServiceDiscoveryAdapterTests(NatsFixture fixture) : NatsInte
     [Fact]
     public async Task DiscoverServicesAsync_WithHandledRequests_ShouldReturnStatsFromNats()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new NatsConnection(new NatsOpts { Url = NatsUrl });
         await using var service = await StartServiceAsync(connection, "stats-service", "stats.ok", "stats.fail");
-        await connection.RequestAsync<string, string>("stats.ok", "1");
-        await connection.RequestAsync<string, string>("stats.ok", "2");
-        await connection.RequestAsync<string, string>("stats.fail", "fail");
+        await connection.RequestAsync<string, string>("stats.ok", "1", cancellationToken: ct);
+        await connection.RequestAsync<string, string>("stats.ok", "2", cancellationToken: ct);
+        await connection.RequestAsync<string, string>("stats.fail", "fail", cancellationToken: ct);
 
-        var services = await CreateAdapter().DiscoverServicesAsync(EnvironmentId);
+        var services = await CreateAdapter().DiscoverServicesAsync(EnvironmentId, ct);
 
         var stats = services.ShouldHaveSingleItem().Stats.ShouldNotBeNull();
         stats.NumRequests.ShouldBe(3);
@@ -52,14 +53,15 @@ public sealed class ServiceDiscoveryAdapterTests(NatsFixture fixture) : NatsInte
     [Fact]
     public async Task GetServiceAsync_WithSeveralInstances_ShouldTotalTheirStats()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new NatsConnection(new NatsOpts { Url = NatsUrl });
         await using var first = await StartServiceAsync(connection, "scaled-service", "scaled.first");
         await using var second = await StartServiceAsync(connection, "scaled-service", "scaled.second");
-        await connection.RequestAsync<string, string>("scaled.first", "1");
-        await connection.RequestAsync<string, string>("scaled.first", "fail");
-        await connection.RequestAsync<string, string>("scaled.second", "1");
+        await connection.RequestAsync<string, string>("scaled.first", "1", cancellationToken: ct);
+        await connection.RequestAsync<string, string>("scaled.first", "fail", cancellationToken: ct);
+        await connection.RequestAsync<string, string>("scaled.second", "1", cancellationToken: ct);
 
-        var service = await CreateAdapter().GetServiceAsync(EnvironmentId, "scaled-service");
+        var service = await CreateAdapter().GetServiceAsync(EnvironmentId, "scaled-service", ct);
 
         var stats = service.ShouldNotBeNull().Stats.ShouldNotBeNull();
         stats.NumRequests.ShouldBe(3);
@@ -69,16 +71,17 @@ public sealed class ServiceDiscoveryAdapterTests(NatsFixture fixture) : NatsInte
     [Fact]
     public async Task DiscoverServicesAsync_WhenServiceDoesNotReportStats_ShouldStillReturnIt()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new NatsConnection(new NatsOpts { Url = NatsUrl });
-        await using var subscription = await connection.SubscribeCoreAsync<string>("$SRV.INFO");
-        await connection.PingAsync();
+        await using var subscription = await connection.SubscribeCoreAsync<string>("$SRV.INFO", cancellationToken: ct);
+        await connection.PingAsync(ct);
         var responder = Task.Run(async () =>
         {
-            var request = await subscription.Msgs.ReadAsync();
-            await request.ReplyAsync("""{"type":"io.nats.micro.v1.info_response","name":"silent-service","id":"silent-1","version":"1.0.0","endpoints":[]}""");
-        });
+            var request = await subscription.Msgs.ReadAsync(ct);
+            await request.ReplyAsync("""{"type":"io.nats.micro.v1.info_response","name":"silent-service","id":"silent-1","version":"1.0.0","endpoints":[]}""", cancellationToken: ct);
+        }, ct);
 
-        var services = await CreateAdapter().DiscoverServicesAsync(EnvironmentId);
+        var services = await CreateAdapter().DiscoverServicesAsync(EnvironmentId, ct);
         await responder;
 
         var service = services.ShouldHaveSingleItem();
@@ -89,19 +92,20 @@ public sealed class ServiceDiscoveryAdapterTests(NatsFixture fixture) : NatsInte
     [Fact]
     public async Task DiscoverServicesAsync_WhenInstancesAnswerInAnyOrder_ShouldSortByNameThenInstance()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connection = new NatsConnection(new NatsOpts { Url = NatsUrl });
-        await using var subscription = await connection.SubscribeCoreAsync<string>("$SRV.INFO");
-        await connection.PingAsync();
+        await using var subscription = await connection.SubscribeCoreAsync<string>("$SRV.INFO", cancellationToken: ct);
+        await connection.PingAsync(ct);
         var responder = Task.Run(async () =>
         {
-            var request = await subscription.Msgs.ReadAsync();
+            var request = await subscription.Msgs.ReadAsync(ct);
             foreach (var (name, id) in new[] { ("orders", "b"), ("payments", "c"), ("orders", "a"), ("billing", "d") })
             {
-                await request.ReplyAsync($$"""{"type":"io.nats.micro.v1.info_response","name":"{{name}}","id":"{{id}}","version":"1.0.0","endpoints":[]}""");
+                await request.ReplyAsync($$"""{"type":"io.nats.micro.v1.info_response","name":"{{name}}","id":"{{id}}","version":"1.0.0","endpoints":[]}""", cancellationToken: ct);
             }
-        });
+        }, ct);
 
-        var services = await CreateAdapter().DiscoverServicesAsync(EnvironmentId);
+        var services = await CreateAdapter().DiscoverServicesAsync(EnvironmentId, ct);
         await responder;
 
         services.Select(service => $"{service.Name}/{service.Id}").ShouldBe(["billing/d", "orders/a", "orders/b", "payments/c"]);

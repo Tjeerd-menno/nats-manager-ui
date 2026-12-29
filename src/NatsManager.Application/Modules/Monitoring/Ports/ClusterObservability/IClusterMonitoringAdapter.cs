@@ -5,16 +5,9 @@ namespace NatsManager.Application.Modules.Monitoring.Ports.ClusterObservability;
 public interface IClusterMonitoringAdapter
 {
     Task<ClusterObservation> GetClusterObservationAsync(Guid environmentId, CancellationToken ct);
-    Task<ClusterHealthzResponse?> GetHealthzAsync(string baseUrl, CancellationToken ct);
-    Task<ClusterVarzResponse?> GetVarzAsync(string baseUrl, CancellationToken ct);
-    Task<ClusterJszResponse?> GetJszAsync(string baseUrl, CancellationToken ct);
-    Task<ClusterRoutezResponse?> GetRoutezAsync(string baseUrl, CancellationToken ct);
-    Task<ClusterGatewayzResponse?> GetGatewayzAsync(string baseUrl, CancellationToken ct);
-    Task<ClusterLeafzResponse?> GetLeafzAsync(string baseUrl, CancellationToken ct);
 }
 
 // Safe response types — only safe fields, no JWT/payload content
-public sealed record ClusterHealthzResponse(string Status, string? StatusCode);
 public sealed record ClusterVarzResponse(
     string? ServerId,
     string? ServerName,

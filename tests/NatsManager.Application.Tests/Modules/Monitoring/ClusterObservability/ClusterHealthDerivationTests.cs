@@ -96,7 +96,17 @@ public sealed class ClusterHealthDerivationTests
 
         var result = ClusterHealthDerivation.DeriveFreshness(servers);
 
-        result.ShouldBeOneOf(ObservationFreshness.Stale, ObservationFreshness.Partial);
+        result.ShouldBe(ObservationFreshness.Partial);
+    }
+
+    [Theory]
+    [InlineData(ObservationFreshness.Stale)]
+    [InlineData(ObservationFreshness.Partial)]
+    public void DeriveFreshness_UniformObservations_PreserveFreshness(ObservationFreshness freshness)
+    {
+        var servers = new[] { BuildServer("s1", freshness: freshness), BuildServer("s2", freshness: freshness) };
+
+        ClusterHealthDerivation.DeriveFreshness(servers).ShouldBe(freshness);
     }
 
     [Fact]

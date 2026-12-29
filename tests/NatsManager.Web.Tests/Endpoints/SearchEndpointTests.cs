@@ -24,7 +24,7 @@ public sealed class SearchEndpointTests : IClassFixture<NatsManagerWebAppFactory
     {
         using var client = _factory.CreateAnonymousClient();
 
-        var response = await client.GetAsync("/api/bookmarks");
+        var response = await client.GetAsync("/api/bookmarks", TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
@@ -34,7 +34,7 @@ public sealed class SearchEndpointTests : IClassFixture<NatsManagerWebAppFactory
     {
         using var client = _factory.CreateAnonymousClient();
 
-        var response = await client.GetAsync("/api/preferences");
+        var response = await client.GetAsync("/api/preferences", TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
@@ -42,6 +42,7 @@ public sealed class SearchEndpointTests : IClassFixture<NatsManagerWebAppFactory
     [Fact]
     public async Task Search_WhenAuthenticated_ShouldReturnMatchingBookmarks()
     {
+        var ct = TestContext.Current.CancellationToken;
         var uniqueName = $"Orders {Guid.NewGuid():N}";
         var environment = NatsEnvironment.Create($"Search {Guid.NewGuid():N}", "nats://localhost:4222");
         Guid userId;
@@ -49,18 +50,18 @@ public sealed class SearchEndpointTests : IClassFixture<NatsManagerWebAppFactory
         {
             var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             context.Environments.Add(environment);
-            await context.SaveChangesAsync();
+            await context.SaveChangesAsync(ct);
             userId = context.Users.Single(user => user.Username == NatsManagerWebAppFactory.BootstrapAdminUsername).Id;
         }
 
         using var client = _factory.CreateAuthenticatedClient(userId);
         var request = new AddBookmarkRequest(environment.Id, ResourceType.Stream, "orders-stream", uniqueName);
-        var addResponse = await client.PostAsJsonAsync("/api/bookmarks", request);
+        var addResponse = await client.PostAsJsonAsync("/api/bookmarks", request, ct);
         addResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
 
-        var response = await client.GetAsync($"/api/search?q={Uri.EscapeDataString(uniqueName)}");
+        var response = await client.GetAsync($"/api/search?q={Uri.EscapeDataString(uniqueName)}", ct);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
 
         var result = json.RootElement.EnumerateArray().ShouldHaveSingleItem();
         result.GetProperty("displayName").GetString().ShouldBe(uniqueName);

@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../api/client';
 import type { SearchResult, BookmarkDto, UserPreferenceDto, CreateBookmarkRequest } from '../types';
-import { useGlobalResourceSearch } from '../../../read-model/hooks';
+import { useGlobalResourceSearch } from '../../../read-model/hooks/use-global-resource-search';
 import { syncSearchResults } from '../../../read-model/sync/resource-query-sync';
 
 export function useSearch(query: string, resourceType?: string) {
@@ -22,7 +22,7 @@ export function useSearch(query: string, resourceType?: string) {
     enabled: query.length >= 2,
   });
 
-  const localResults: SearchResult[] = localSearch.data.map(result => ({
+  const localResults: SearchResult[] = localSearch.map(result => ({
     resourceType: result.resourceType,
     resourceId: result.resourceId,
     displayName: result.displayName,
@@ -33,7 +33,6 @@ export function useSearch(query: string, resourceType?: string) {
   return {
     ...serverSearch,
     data: serverSearch.data ?? (localResults.length > 0 ? localResults : undefined),
-    isFetching: serverSearch.isFetching || localSearch.isLoading,
   };
 }
 

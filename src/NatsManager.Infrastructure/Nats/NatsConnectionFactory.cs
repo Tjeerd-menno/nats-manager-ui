@@ -1,8 +1,9 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using NATS.Client.Core;
-using NatsManager.Domain.Modules.Common;
 using NatsManager.Application.Modules.Environments.Ports;
+using NatsManager.Domain.Modules.Common;
+using NatsManager.Domain.Modules.Common.Errors;
 
 namespace NatsManager.Infrastructure.Nats;
 
@@ -34,7 +35,7 @@ public sealed partial class NatsConnectionFactory(
 
             if (!environment.IsEnabled)
             {
-                throw new InvalidOperationException($"Environment '{environment.Name}' is disabled");
+                throw new ConflictException("The environment is disabled.");
             }
 
             var opts = new NatsOpts

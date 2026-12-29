@@ -34,7 +34,7 @@ public sealed class FocalResourceResolver(
             ResourceType.ObjectBucket => await ResolveObjectBucketAsync(environmentId, resourceId, ct),
             ResourceType.ObjectStoreObject => await ResolveObjectAsync(environmentId, resourceId, ct),
             ResourceType.Service => await ResolveServiceAsync(environmentId, resourceId, ct),
-            ResourceType.Subject => await ResolveSubjectAsync(environmentId, resourceId, ct),
+            ResourceType.Subject => ResolveSubject(environmentId, resourceId, ct),
             ResourceType.Server => await ResolveServerAsync(environmentId, resourceId, ct),
             _ => null
         };
@@ -130,10 +130,10 @@ public sealed class FocalResourceResolver(
             Route: $"/services/{Uri.EscapeDataString(resourceId)}");
     }
 
-    private async Task<FocalResource?> ResolveSubjectAsync(Guid environmentId, string resourceId, CancellationToken ct)
+    private static FocalResource ResolveSubject(Guid environmentId, string resourceId, CancellationToken ct)
     {
-        _ = await coreNatsAdapter.ListSubjectsAsync(environmentId, ct);
-        // subjects may not always appear in the listing; return a synthetic focal resource if not found
+        ct.ThrowIfCancellationRequested();
+        // A subject can exist without active subscriptions. Node resolution adds monitoring data when available.
         return new FocalResource(
             EnvironmentId: environmentId,
             ResourceType: ResourceType.Subject,

@@ -3,7 +3,7 @@ using NatsManager.Application.Modules.Environments.Ports;
 
 namespace NatsManager.Application.Modules.Environments.Queries;
 
-public sealed record GetEnvironmentDetailQuery(Guid Id);
+public sealed record GetEnvironmentDetailQuery(Guid Id, bool CanManageAdminSettings = false);
 
 public sealed record EnvironmentDetailResult(
     Guid Id,
@@ -18,7 +18,8 @@ public sealed record EnvironmentDetailResult(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     string? MonitoringUrl,
-    int? MonitoringPollingIntervalSeconds);
+    int? MonitoringPollingIntervalSeconds,
+    bool CanManageAdminSettings);
 
 public sealed class GetEnvironmentDetailQueryHandler(
     IEnvironmentRepository environmentRepository) : IUseCase<GetEnvironmentDetailQuery, EnvironmentDetailResult>
@@ -41,6 +42,7 @@ public sealed class GetEnvironmentDetailQueryHandler(
             environment.CreatedAt,
             environment.UpdatedAt,
             environment.MonitoringUrl,
-            environment.MonitoringPollingIntervalSeconds));
+            environment.MonitoringPollingIntervalSeconds,
+            request.CanManageAdminSettings));
     }
 }

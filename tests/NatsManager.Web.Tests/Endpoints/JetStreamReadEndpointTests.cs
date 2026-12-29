@@ -24,7 +24,9 @@ public sealed class JetStreamReadEndpointTests : IClassFixture<NatsManagerWebApp
         _factory.JetStreamReadAdapter.ListStreamsAsync(envId, Arg.Any<CancellationToken>())
             .Returns(new List<StreamInfo>());
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/jetstream/streams");
+        var response = await _client.GetAsync(
+            $"/api/environments/{envId}/jetstream/streams",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -44,7 +46,9 @@ public sealed class JetStreamReadEndpointTests : IClassFixture<NatsManagerWebApp
         _factory.JetStreamReadAdapter.ListConsumersAsync(envId, "orders", Arg.Any<CancellationToken>())
             .Returns(new List<ConsumerInfo>());
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/jetstream/streams/orders");
+        var response = await _client.GetAsync(
+            $"/api/environments/{envId}/jetstream/streams/orders",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -56,7 +60,9 @@ public sealed class JetStreamReadEndpointTests : IClassFixture<NatsManagerWebApp
         _factory.JetStreamReadAdapter.ListConsumersAsync(envId, "orders", Arg.Any<CancellationToken>())
             .Returns(new List<ConsumerInfo>());
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/jetstream/streams/orders/consumers");
+        var response = await _client.GetAsync(
+            $"/api/environments/{envId}/jetstream/streams/orders/consumers",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -66,7 +72,9 @@ public sealed class JetStreamReadEndpointTests : IClassFixture<NatsManagerWebApp
     {
         var envId = Guid.NewGuid();
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/jetstream/streams/orders/consumers?page=0&pageSize=0");
+        var response = await _client.GetAsync(
+            $"/api/environments/{envId}/jetstream/streams/orders/consumers?page=0&pageSize=0",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
@@ -77,7 +85,9 @@ public sealed class JetStreamReadEndpointTests : IClassFixture<NatsManagerWebApp
         var envId = Guid.NewGuid();
         using var client = _factory.CreateAuthenticatedClient(Role.PredefinedNames.Auditor);
 
-        var response = await client.GetAsync($"/api/environments/{envId}/jetstream/streams/orders/messages");
+        var response = await client.GetAsync(
+            $"/api/environments/{envId}/jetstream/streams/orders/messages",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         await _factory.JetStreamReadAdapter.DidNotReceiveWithAnyArgs().GetStreamMessagesAsync(
@@ -85,7 +95,7 @@ public sealed class JetStreamReadEndpointTests : IClassFixture<NatsManagerWebApp
             string.Empty,
             default,
             default,
-            default);
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -93,7 +103,9 @@ public sealed class JetStreamReadEndpointTests : IClassFixture<NatsManagerWebApp
     {
         var envId = Guid.NewGuid();
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/jetstream/streams/orders/messages?count=501");
+        var response = await _client.GetAsync(
+            $"/api/environments/{envId}/jetstream/streams/orders/messages?count=501",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         await _factory.JetStreamReadAdapter.DidNotReceiveWithAnyArgs().GetStreamMessagesAsync(
@@ -101,7 +113,7 @@ public sealed class JetStreamReadEndpointTests : IClassFixture<NatsManagerWebApp
             string.Empty,
             default,
             default,
-            default);
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -109,7 +121,9 @@ public sealed class JetStreamReadEndpointTests : IClassFixture<NatsManagerWebApp
     {
         var envId = Guid.NewGuid();
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/jetstream/streams/orders/messages?count=0");
+        var response = await _client.GetAsync(
+            $"/api/environments/{envId}/jetstream/streams/orders/messages?count=0",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         await _factory.JetStreamReadAdapter.DidNotReceiveWithAnyArgs().GetStreamMessagesAsync(
@@ -117,6 +131,6 @@ public sealed class JetStreamReadEndpointTests : IClassFixture<NatsManagerWebApp
             string.Empty,
             default,
             default,
-            default);
+            Arg.Any<CancellationToken>());
     }
 }

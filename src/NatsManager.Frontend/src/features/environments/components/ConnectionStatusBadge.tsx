@@ -8,13 +8,6 @@ const statusColors: Record<ConnectionStatus, string> = {
   Unknown: 'gray',
 };
 
-const statusLabels: Record<ConnectionStatus, string> = {
-  Available: 'Available',
-  Degraded: 'Degraded',
-  Unavailable: 'Unavailable',
-  Unknown: 'Unknown',
-};
-
 interface ConnectionStatusBadgeProps {
   status: ConnectionStatus;
 }
@@ -24,7 +17,7 @@ export function ConnectionStatusBadge({ status }: ConnectionStatusBadgeProps) {
 
   return (
     <Badge color={statusColors[status]} variant="filled" size="sm">
-      {statusLabels[status]}
+      {status}
     </Badge>
   );
 }

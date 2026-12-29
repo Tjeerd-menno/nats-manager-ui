@@ -27,6 +27,7 @@ describe('validation utilities', () => {
 
   it('validates object names', () => {
     expect(validateObjectName('my-object.txt')).toBeNull();
+    expect(validateObjectName('.')).toBe('Object name contains invalid path characters');
     expect(validateObjectName('path/to/object.txt')).toBe('Object name contains invalid path characters');
     expect(validateObjectName('../secret')).toBe('Object name contains invalid path characters');
   });

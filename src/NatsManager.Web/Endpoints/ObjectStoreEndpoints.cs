@@ -154,7 +154,7 @@ public static class ObjectStoreEndpoints
             Data = data,
             ContentType = contentType,
         }, presenter, cancellationToken);
-        return presenter.ToCreatedResult($"/api/environments/{envId}/objectstore/buckets/{bucket}/objects/{objectName}");
+        return presenter.ToCreatedResult($"/api/environments/{envId}/objectstore/buckets/{bucket}/objects/{Uri.EscapeDataString(objectName)}");
     }
 
     private static async Task<IResult> DeleteObject(

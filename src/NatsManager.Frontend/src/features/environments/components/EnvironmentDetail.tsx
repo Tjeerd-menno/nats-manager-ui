@@ -1,6 +1,8 @@
 import { Card, Group, Stack, Text, Title, Badge, SimpleGrid, Button } from '@mantine/core';
 import { IconPlugConnected } from '@tabler/icons-react';
+import { isAxiosError } from 'axios';
 import { useEnvironment, useTestConnection } from '../hooks/useEnvironments';
+import type { EnvironmentDetail as Environment } from '../types';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
 import { LoadingState } from '../../../shared/LoadingState';
 
@@ -9,13 +11,21 @@ interface EnvironmentDetailProps {
 }
 
 export function EnvironmentDetail({ environmentId }: EnvironmentDetailProps) {
-  const { data: environment, isLoading } = useEnvironment(environmentId);
-  const testMutation = useTestConnection();
-
+  const { data: environment, isLoading, error } = useEnvironment(environmentId);
+  if (isAxiosError(error) && (error.response?.status === 404 || error.response?.status === 403)) {
+    return <Text role="alert">Environment not found or no longer accessible.</Text>;
+  }
   if (isLoading || !environment) {
     return <LoadingState view="environment" message="Loading environment details..." />;
   }
 
+  // A health refresh changes updatedAt even when the tested connection is unchanged.
+  const target = [environment.id, environment.serverUrl, environment.credentialType, environment.isEnabled];
+  return <EnvironmentView key={JSON.stringify(target)} environment={environment} />;
+}
+
+function EnvironmentView({ environment }: { environment: Environment }) {
+  const testMutation = useTestConnection();
   return (
     <Stack>
       <Group justify="space-between">
@@ -28,7 +38,7 @@ export function EnvironmentDetail({ environmentId }: EnvironmentDetailProps) {
         <Button
           leftSection={<IconPlugConnected size={16} />}
           variant="outline"
-          onClick={() => testMutation.mutate(environmentId)}
+          onClick={() => testMutation.mutate(environment.id)}
           loading={testMutation.isPending}
         >
           Test Connection

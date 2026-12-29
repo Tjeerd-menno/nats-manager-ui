@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import { Modal, TextInput, Select, Switch, Textarea, Button, Group, Stack, NumberInput, Divider } from '@mantine/core';
+import { isAxiosError } from 'axios';
+import { Alert, Modal, TextInput, Select, Switch, Textarea, Button, Group, Stack, NumberInput, Divider } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useRegisterEnvironment, useUpdateEnvironment, useEnvironment } from '../hooks/useEnvironments';
 import type { CredentialType, EnvironmentListItem } from '../types';
@@ -26,6 +27,22 @@ interface FormValues {
   monitoringUrl: string;
   monitoringPollingIntervalSeconds: number | '';
 }
+
+const initialValues: FormValues = {
+  name: '',
+  description: '',
+  serverUrl: '',
+  credentialType: 'None',
+  token: '',
+  username: '',
+  password: '',
+  nkeyFile: '',
+  credsFile: '',
+  isProduction: false,
+  isEnabled: true,
+  monitoringUrl: '',
+  monitoringPollingIntervalSeconds: '',
+};
 
 const credentialTypeOptions = [
   { value: 'None', label: 'None' },
@@ -67,27 +84,11 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
   const updateMutation = useUpdateEnvironment();
   const isEditing = !!environment;
   const { hasRole } = useAuth();
-  // The API rejects a monitoring URL from non-administrators when registering.
-  const canSetMonitoringUrl = isEditing || hasRole('Administrator');
-
   const { data: envDetail } = useEnvironment(environment?.id);
+  const canEditAdminFields = isEditing ? envDetail?.canManageAdminSettings : hasRole('Administrator');
 
   const form = useForm<FormValues>({
-    initialValues: {
-      name: '',
-      description: '',
-      serverUrl: '',
-      credentialType: 'None' as CredentialType,
-      token: '',
-      username: '',
-      password: '',
-      nkeyFile: '',
-      credsFile: '',
-      isProduction: false,
-      isEnabled: true,
-      monitoringUrl: '',
-      monitoringPollingIntervalSeconds: '',
-    },
+    initialValues,
     validate: {
       name: (value) => (value.trim().length === 0 ? 'Name is required' : null),
       serverUrl: validateServerUrl,
@@ -115,34 +116,27 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
     },
   });
 
-  // Mantine's `form` object is a new reference on every render, so depending on it
-  // directly would re-run this effect continuously. Its mutators are stable, so we
-  // depend on those instead of suppressing the exhaustive-deps rule.
-  const { setValues, resetDirty, reset } = form;
+  // Health checks update the detail timestamps even when no editable setting changed.
   const environmentId = environment?.id;
+  const {
+    name, description, serverUrl, credentialType, isProduction, isEnabled,
+    monitoringUrl, monitoringPollingIntervalSeconds,
+  } = opened && environmentId && envDetail ? envDetail : initialValues;
+  const { setValues, resetDirty, clearErrors } = form;
 
   useEffect(() => {
-    if (environmentId && envDetail) {
-      setValues({
-        name: envDetail.name,
-        description: envDetail.description ?? '',
-        serverUrl: envDetail.serverUrl,
-        credentialType: envDetail.credentialType,
-        token: '',
-        username: '',
-        password: '',
-        nkeyFile: '',
-        credsFile: '',
-        isProduction: envDetail.isProduction,
-        isEnabled: envDetail.isEnabled,
-        monitoringUrl: envDetail.monitoringUrl ?? '',
-        monitoringPollingIntervalSeconds: envDetail.monitoringPollingIntervalSeconds ?? '',
-      });
-      resetDirty();
-    } else if (!environmentId) {
-      reset();
-    }
-  }, [environmentId, envDetail, setValues, resetDirty, reset]);
+    clearErrors();
+    setValues({
+      ...initialValues,
+      name, description: description ?? '', serverUrl, credentialType, isProduction, isEnabled,
+      monitoringUrl: monitoringUrl ?? '',
+      monitoringPollingIntervalSeconds: monitoringPollingIntervalSeconds ?? '',
+    });
+    resetDirty();
+  }, [
+    opened, environmentId, name, description, serverUrl, credentialType, isProduction, isEnabled,
+    monitoringUrl, monitoringPollingIntervalSeconds, setValues, resetDirty, clearErrors,
+  ]);
 
   function buildCredential(values: FormValues): string | undefined {
     switch (values.credentialType) {
@@ -155,34 +149,28 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
   }
 
   const handleSubmit = form.onSubmit(async (values) => {
-    const credential = buildCredential(values);
-    const serverUrl = normalizeServerUrl(values.serverUrl);
-    const monitoringSettings = {
+    const request = {
+      name: values.name,
+      description: values.description || undefined,
+      serverUrl: normalizeServerUrl(values.serverUrl),
+      credentialType: values.credentialType,
+      credential: buildCredential(values),
+      isProduction: values.isProduction,
       monitoringUrl: values.monitoringUrl || null,
       monitoringPollingIntervalSeconds: values.monitoringPollingIntervalSeconds !== '' ? Number(values.monitoringPollingIntervalSeconds) : null,
     };
-    if (isEditing) {
-      await updateMutation.mutateAsync({
-        id: environment.id,
-        name: values.name,
-        description: values.description || undefined,
-        serverUrl,
-        credentialType: values.credentialType,
-        credential,
-        isProduction: values.isProduction,
-        isEnabled: values.isEnabled,
-        ...monitoringSettings,
-      });
-    } else {
-      await registerMutation.mutateAsync({
-        name: values.name,
-        description: values.description || undefined,
-        serverUrl,
-        credentialType: values.credentialType,
-        credential,
-        isProduction: values.isProduction,
-        ...monitoringSettings,
-      });
+    try {
+      if (isEditing) {
+        await updateMutation.mutateAsync({ ...request, id: environment.id, isEnabled: values.isEnabled });
+      } else {
+        await registerMutation.mutateAsync(request);
+      }
+    } catch (error) {
+      const forbidden = isAxiosError(error) && error.response?.status === 403;
+      form.setFieldError('save', forbidden
+        ? 'Permission denied. Ask an administrator to change production status or the monitoring URL, or undo those changes and try again.'
+        : 'Could not save this environment. Check your settings and try again.');
+      return;
     }
     form.reset();
     onClose();
@@ -256,7 +244,8 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
           )}
           <Switch
             label="Production environment"
-            description="Enables additional safeguards for destructive operations"
+            description={canEditAdminFields ? 'Enables additional safeguards for destructive operations' : 'Only administrators can change production status'}
+            disabled={!canEditAdminFields}
             {...form.getInputProps('isProduction', { type: 'checkbox' })}
           />
           {isEditing && (
@@ -269,8 +258,8 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
           <TextInput
             label="Monitoring URL"
             placeholder="http://localhost:8222"
-            description={canSetMonitoringUrl ? undefined : 'Only administrators can set the monitoring URL'}
-            disabled={!canSetMonitoringUrl}
+            description={canEditAdminFields ? undefined : 'Only administrators can set the monitoring URL'}
+            disabled={!canEditAdminFields}
             {...form.getInputProps('monitoringUrl')}
           />
           <NumberInput
@@ -281,6 +270,7 @@ export function EnvironmentForm({ opened, onClose, environment }: EnvironmentFor
             max={300}
             {...form.getInputProps('monitoringPollingIntervalSeconds')}
           />
+          {form.errors.save && <Alert color="red">{form.errors.save}</Alert>}
           <Group justify="flex-end">
             <Button variant="subtle" onClick={onClose}>Cancel</Button>
             <Button

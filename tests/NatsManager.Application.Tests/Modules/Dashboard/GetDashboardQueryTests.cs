@@ -46,6 +46,68 @@ public sealed class GetDashboardQueryTests
     }
 
     [Fact]
+    public async Task Handle_StartsIndependentReadsBeforeWaitingForEitherReply()
+    {
+        var id = Guid.NewGuid();
+        var streams = new TaskCompletionSource<IReadOnlyList<StreamInfo>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var buckets = new TaskCompletionSource<IReadOnlyList<KvBucketInfo>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool streamsStarted = false, bucketsStarted = false;
+        _jsAdapter.ListStreamsAsync(id, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            streamsStarted = true;
+            return streams.Task;
+        });
+        _kvAdapter.ListBucketsAsync(id, Arg.Any<CancellationToken>()).Returns(_ =>
+        {
+            bucketsStarted = true;
+            return buckets.Task;
+        });
+        var output = new TestOutputPort<DashboardSummary>();
+
+        var pending = _handler.ExecuteAsync(new GetDashboardQuery(id), output, CancellationToken.None);
+        var overlapping = streamsStarted && bucketsStarted;
+        streams.SetResult([]);
+        buckets.SetResult([new("config", 1, -1, -1, null, 4, 1024)]);
+        await pending;
+
+        overlapping.ShouldBeTrue();
+        output.Value!.KeyValue.TotalKeys.ShouldBe(4);
+    }
+
+    [Fact]
+    public async Task Handle_StreamsWithNoConsumersNeedNoConsumerListPermission()
+    {
+        var id = Guid.NewGuid();
+        var stream = new StreamInfo("orders", "", [], "Limits", "File", 42, 1024, 0,
+            DateTimeOffset.UtcNow, new StreamState(42, 1024, null, null, 1, 42));
+        _jsAdapter.ListStreamsAsync(id, Arg.Any<CancellationToken>()).Returns(new[] { stream });
+        _jsAdapter.ListConsumersAsync(id, "orders", Arg.Any<CancellationToken>()).ThrowsAsync(new UnauthorizedAccessException());
+        _kvAdapter.ListBucketsAsync(id, Arg.Any<CancellationToken>()).Returns(Array.Empty<KvBucketInfo>());
+        var output = new TestOutputPort<DashboardSummary>();
+
+        await _handler.ExecuteAsync(new GetDashboardQuery(id), output, CancellationToken.None);
+
+        output.Value!.JetStream.TotalMessages.ShouldBe(42);
+        output.Value.JetStream.ConsumerCount.ShouldBe(0);
+        output.Value.Alerts.ShouldBeEmpty();
+        await _jsAdapter.DidNotReceive().ListConsumersAsync(id, "orders", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenBucketReadThrowsSynchronously_StillReportsJetStream()
+    {
+        var id = Guid.NewGuid();
+        _kvAdapter.ListBucketsAsync(id, Arg.Any<CancellationToken>()).Throws(new InvalidOperationException());
+        _jsAdapter.ListStreamsAsync(id, Arg.Any<CancellationToken>()).Returns(Array.Empty<StreamInfo>());
+        var output = new TestOutputPort<DashboardSummary>();
+
+        await _handler.ExecuteAsync(new GetDashboardQuery(id), output, CancellationToken.None);
+
+        output.Value!.Alerts.ShouldHaveSingleItem().ResourceType.ShouldBe("KeyValue");
+        await _jsAdapter.Received(1).ListStreamsAsync(id, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Handle_ShouldAggregateJetStreamSummary()
     {
         var envId = Guid.NewGuid();

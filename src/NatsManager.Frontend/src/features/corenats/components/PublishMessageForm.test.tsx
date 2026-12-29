@@ -14,10 +14,6 @@ vi.mock('../hooks/useCoreNats', () => ({
   })),
 }));
 
-import { usePublishMessage } from '../hooks/useCoreNats';
-const mockUsePublishMessage = vi.mocked(usePublishMessage);
-void mockUsePublishMessage; // used to verify mock is set up correctly
-
 beforeEach(() => {
   vi.clearAllMocks();
   mockMutate.mockReset();
@@ -33,15 +29,12 @@ it('JSON format with invalid JSON disables submit', async () => {
   const user = userEvent.setup();
   renderWithProviders(<PublishMessageForm environmentId="env-1" />);
 
-  // Fill subject
   const subjectInput = screen.getByLabelText(/subject/i);
   await user.type(subjectInput, 'test.subject');
 
-  // Select JSON format
   const jsonButton = screen.getByRole('radio', { name: /json/i });
   await user.click(jsonButton);
 
-  // Type invalid JSON
   const payloadInput = screen.getByLabelText(/payload/i);
   await user.type(payloadInput, 'not-json');
 
@@ -112,7 +105,6 @@ it('shows error notification after mutation failure with fields preserved', asyn
     expect(screen.getByText(/publish failed/i)).toBeInTheDocument();
   });
 
-  // Fields should be preserved
   expect(subjectInput).toHaveValue('test.subject');
 });
 
@@ -120,11 +112,9 @@ it('empty header key shows validation error', async () => {
   const user = userEvent.setup();
   renderWithProviders(<PublishMessageForm environmentId="env-1" />);
 
-  // Fill subject
   const subjectInput = screen.getByLabelText(/subject/i);
   await user.type(subjectInput, 'test.subject');
 
-  // Add a header
   const addButton = screen.getByRole('button', { name: /add header/i });
   await user.click(addButton);
 

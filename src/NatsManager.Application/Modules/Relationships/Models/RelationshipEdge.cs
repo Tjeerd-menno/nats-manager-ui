@@ -19,6 +19,18 @@ public sealed record RelationshipEdge(
     ResourceHealthStatus Status,
     IReadOnlyList<RelationshipEvidence> Evidence)
 {
+    public static RelationshipEdge ObservedHealthy(
+        Guid environmentId,
+        string sourceNodeId,
+        string targetNodeId,
+        RelationshipType type,
+        RelationshipDirection direction,
+        RelationshipEvidence evidence) =>
+        new(BuildEdgeId(sourceNodeId, targetNodeId, type, evidence.SourceModule),
+            environmentId, sourceNodeId, targetNodeId, type, direction,
+            ObservationKind.Observed, RelationshipConfidence.High, evidence.Freshness,
+            ResourceHealthStatus.Healthy, [evidence]);
+
     public static string BuildEdgeId(string sourceNodeId, string targetNodeId, RelationshipType type, RelationshipSourceModule sourceModule) =>
         $"{sourceNodeId}__{type}__{targetNodeId}__{sourceModule}";
 }

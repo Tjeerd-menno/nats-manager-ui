@@ -33,7 +33,11 @@ internal static class ServerUrlValidation
         }
 
         // NATS supports comma-separated seed URLs — validate each segment.
-        foreach (var raw in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        var seeds = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (seeds.Length == 0)
+            return false;
+
+        foreach (var raw in seeds)
         {
             if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri))
             {

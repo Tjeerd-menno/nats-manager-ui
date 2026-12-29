@@ -104,7 +104,7 @@ jobs:
         if: steps.token.outputs.available == 'true'
         run: dotnet build NatsManager.slnx --configuration Release --no-restore --no-incremental
 
-      # The same suites that gate a pull request in pr-actions.yml.
+      # Playwright PreloadTests run separately in pr-actions.yml without coverage.
       - name: Run .NET tests with coverage
         if: steps.token.outputs.available == 'true'
         run: |

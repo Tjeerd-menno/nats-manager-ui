@@ -27,15 +27,16 @@ public sealed class PermissionManifestEndpointTests : IClassFixture<NatsManagerW
     [Fact]
     public async Task GetPermissions_InPublicMode_ShouldReturnManifest()
     {
+        var ct = TestContext.Current.CancellationToken;
         using var client = factory.CreateAnonymousClient();
 
-        using var response = await client.GetAsync("/.well-known/permissions");
+        using var response = await client.GetAsync("/.well-known/permissions", ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         response.Content.Headers.ContentType?.MediaType.ShouldBe("application/json");
         response.Headers.GetValues("X-Permission-Manifest-Source").Single().ShouldBe("current");
 
-        using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
         var root = document.RootElement;
         root.GetProperty("application").GetProperty("id").GetString().ShouldBe("nats-manager");
         root.GetProperty("application").GetProperty("name").GetString().ShouldBe("NATS Manager");
@@ -53,16 +54,17 @@ public sealed class PermissionManifestEndpointTests : IClassFixture<NatsManagerW
     [Fact]
     public async Task GetPermissions_WithVersionAndCategories_ShouldReturnOptionalMetadata()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var app = factory.WithPermissionManifestConfiguration(new Dictionary<string, string?>
         {
             ["PermissionManifest:ApplicationVersion"] = "1.2.3"
         });
         using var client = app.CreateClient();
 
-        using var response = await client.GetAsync("/.well-known/permissions");
+        using var response = await client.GetAsync("/.well-known/permissions", ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
         document.RootElement.GetProperty("application").GetProperty("version").GetString().ShouldBe("1.2.3");
         var hasCategory = document.RootElement.GetProperty("permissions")
             .EnumerateArray()
@@ -74,6 +76,7 @@ public sealed class PermissionManifestEndpointTests : IClassFixture<NatsManagerW
     [Fact]
     public async Task GetPermissions_WhenOptionalFieldsAreNull_ShouldOmitNullProperties()
     {
+        var ct = TestContext.Current.CancellationToken;
         var manifest = new PermissionManifest(
             new ApplicationMetadata("nats-manager", "NATS Manager"),
             [new PermissionDefinition("environments:read", "Allows reading environments")]);
@@ -81,10 +84,10 @@ public sealed class PermissionManifestEndpointTests : IClassFixture<NatsManagerW
             ManifestRetrievalResult.Current(manifest)));
         using var client = app.CreateClient();
 
-        using var response = await client.GetAsync("/.well-known/permissions");
+        using var response = await client.GetAsync("/.well-known/permissions", ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
         document.RootElement.GetProperty("application").TryGetProperty("version", out _).ShouldBeFalse();
         document.RootElement.GetProperty("permissions")[0].TryGetProperty("category", out _).ShouldBeFalse();
     }
@@ -92,31 +95,33 @@ public sealed class PermissionManifestEndpointTests : IClassFixture<NatsManagerW
     [Fact]
     public async Task GetPermissions_WhenLastValidManifestIsUsed_ShouldReturnLastValidSourceHeader()
     {
+        var ct = TestContext.Current.CancellationToken;
         var manifest = TestManifest("environments:read");
         await using var app = factory.WithPublisher(new StubPermissionManifestPublisher(
             ManifestRetrievalResult.LastValid(manifest, "Current manifest is invalid.")));
         using var client = app.CreateClient();
 
-        using var response = await client.GetAsync("/.well-known/permissions");
+        using var response = await client.GetAsync("/.well-known/permissions", ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         response.Headers.GetValues("X-Permission-Manifest-Source").Single().ShouldBe("last-valid");
-        using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
         document.RootElement.GetProperty("permissions")[0].GetProperty("name").GetString().ShouldBe("environments:read");
     }
 
     [Fact]
     public async Task GetPermissions_WhenNoValidManifestExists_ShouldReturn503Problem()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var app = factory.WithPublisher(new StubPermissionManifestPublisher(
             ManifestRetrievalResult.Failure("No valid permission manifest is currently available.")));
         using var client = app.CreateClient();
 
-        using var response = await client.GetAsync("/.well-known/permissions");
+        using var response = await client.GetAsync("/.well-known/permissions", ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
         response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
-        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(ct);
         problem!.Title.ShouldBe("Permission manifest unavailable");
         problem.Status.ShouldBe(503);
     }
@@ -127,7 +132,7 @@ public sealed class PermissionManifestEndpointTests : IClassFixture<NatsManagerW
         await using var app = factory.WithRestrictedPermissionManifest("service-secret");
         using var client = app.CreateClient();
 
-        using var response = await client.GetAsync("/.well-known/permissions");
+        using var response = await client.GetAsync("/.well-known/permissions", TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
@@ -139,7 +144,7 @@ public sealed class PermissionManifestEndpointTests : IClassFixture<NatsManagerW
         using var client = app.CreateClient();
         client.DefaultRequestHeaders.Add("X-Permission-Manifest-Key", "wrong-secret");
 
-        using var response = await client.GetAsync("/.well-known/permissions");
+        using var response = await client.GetAsync("/.well-known/permissions", TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
@@ -151,7 +156,7 @@ public sealed class PermissionManifestEndpointTests : IClassFixture<NatsManagerW
         using var client = app.CreateClient();
         client.DefaultRequestHeaders.Add("X-Permission-Manifest-Key", "service-secret");
 
-        using var response = await client.GetAsync("/.well-known/permissions");
+        using var response = await client.GetAsync("/.well-known/permissions", TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         response.Headers.GetValues("X-Permission-Manifest-Source").Single().ShouldBe("current");

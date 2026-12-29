@@ -45,19 +45,20 @@ public sealed partial class EnvironmentHealthPoller(
         {
             try
             {
+                var expectedUpdatedAt = environment.UpdatedAt;
                 var result = await healthChecker.CheckHealthAsync(environment, cancellationToken);
 
                 var newStatus = result.Reachable
                     ? Domain.Modules.Common.ConnectionStatus.Available
                     : Domain.Modules.Common.ConnectionStatus.Unavailable;
 
-                if (environment.ConnectionStatus != newStatus)
-                {
-                    environment.UpdateConnectionStatus(newStatus);
-                    await environmentRepository.UpdateAsync(environment, cancellationToken);
-                    var statusName = newStatus.ToString();
-                    LogStatusChanged(environment.Name, statusName);
-                }
+                var changed = environment.ConnectionStatus != newStatus;
+                if (!changed && !result.Reachable)
+                    continue;
+
+                environment.UpdateConnectionStatus(newStatus);
+                if (await environmentRepository.TryUpdateHealthAsync(environment, expectedUpdatedAt, cancellationToken) && changed)
+                    LogStatusChanged(environment.Name, newStatus);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -80,7 +81,7 @@ public sealed partial class EnvironmentHealthPoller(
     private partial void LogPollerError(Exception exception);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Environment '{Name}' status changed to {Status}")]
-    private partial void LogStatusChanged(string name, string status);
+    private partial void LogStatusChanged(string name, Domain.Modules.Common.ConnectionStatus status);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to poll environment '{Name}'")]
     private partial void LogEnvironmentPollFailed(string name, Exception exception);

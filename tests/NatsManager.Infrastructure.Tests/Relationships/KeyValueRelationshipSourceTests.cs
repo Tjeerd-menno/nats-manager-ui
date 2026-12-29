@@ -32,7 +32,7 @@ public sealed class KeyValueRelationshipSourceTests
         node.DisplayName.ShouldBe("hello");
     }
 
-    private sealed class FakeKvStoreAdapter : IKvStoreAdapter
+    internal sealed class FakeKvStoreAdapter : IKvStoreAdapter
     {
         public IReadOnlyList<KvBucketInfo> Buckets { get; init; } = [];
         public IReadOnlyDictionary<string, IReadOnlyList<KvEntry>> KeysByBucket { get; init; } =

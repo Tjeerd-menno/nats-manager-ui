@@ -1,0 +1,107 @@
+using System.IO.Compression;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Net.Http.Headers;
+
+namespace NatsManager.Web.Configuration;
+
+internal static class FrontendCompression
+{
+    internal static IApplicationBuilder UseFrontendCompression(this IApplicationBuilder app, bool spaFallback = false)
+    {
+        var environment = app.ApplicationServices.GetRequiredService<IWebHostEnvironment>();
+        return app.Use((HttpContext context, RequestDelegate next) =>
+        {
+            var request = context.Request;
+            if (spaFallback && (request.Path.StartsWithSegments("/api") || request.Path.StartsWithSegments("/hubs")))
+            {
+                return Results.NotFound().ExecuteAsync(context);
+            }
+
+            var path = spaFallback ? "index.html" : request.Path.Value!.TrimStart('/');
+            var extension = Path.GetExtension(path).ToUpperInvariant();
+            if (extension is ".GZ" or ".BR")
+            {
+                return Results.NotFound().ExecuteAsync(context);
+            }
+
+            var contentType = extension switch
+            {
+                ".HTML" => "text/html; charset=utf-8",
+                ".JS" => "text/javascript",
+                ".CSS" => "text/css",
+                _ => null
+            };
+            if (contentType is null || !(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)))
+            {
+                return next(context);
+            }
+
+            var files = environment.WebRootFileProvider;
+            var original = files.GetFileInfo(path);
+            if (!original.Exists || original.IsDirectory)
+            {
+                return next(context);
+            }
+
+            return ServeFileAsync(context, files, original, path, contentType);
+        });
+    }
+
+    private static Task ServeFileAsync(HttpContext context, IFileProvider files, IFileInfo original,
+        string path, string contentType)
+    {
+        context.Response.Headers.AppendCommaSeparatedValues(HeaderNames.Vary, HeaderNames.AcceptEncoding);
+        var encoding = SelectEncoding(context.Request.GetTypedHeaders().AcceptEncoding);
+        if (encoding is null)
+        {
+            return Results.StatusCode(StatusCodes.Status406NotAcceptable).ExecuteAsync(context);
+        }
+
+        var file = original;
+        if (encoding != "identity")
+        {
+            context.Response.Headers.ContentEncoding = encoding;
+            path += encoding == "br" ? ".br" : ".gz";
+            file = files.GetFileInfo(path);
+            if (!file.Exists || file.IsDirectory)
+            {
+                return CompressAsync(context, original, contentType, encoding);
+            }
+        }
+
+        var tag = new EntityTagHeaderValue($"\"{encoding}-{file.LastModified.UtcTicks:x}-{file.Length:x}\"");
+        return TypedResults.VirtualFile(path, contentType, lastModified: file.LastModified, entityTag: tag,
+            enableRangeProcessing: true).ExecuteAsync(context);
+    }
+
+    private static Task CompressAsync(HttpContext context, IFileInfo original, string contentType, string encoding)
+    {
+        // Runtime output can vary byte-for-byte. Use a weak validator and stream the full representation.
+        var tag = new EntityTagHeaderValue($"\"runtime-{encoding}-{original.LastModified.UtcTicks:x}-{original.Length:x}\"", isWeak: true);
+        return TypedResults.Stream(async output =>
+        {
+            await using var input = original.CreateReadStream();
+            await using Stream compressed = encoding == "br"
+                ? new BrotliStream(output, CompressionLevel.Fastest, leaveOpen: true)
+                : new GZipStream(output, CompressionLevel.Optimal, leaveOpen: true);
+            await input.CopyToAsync(compressed, context.RequestAborted);
+        }, contentType, lastModified: original.LastModified, entityTag: tag).ExecuteAsync(context);
+    }
+
+    private static string? SelectEncoding(IList<StringWithQualityHeaderValue> accepted)
+    {
+        double? Quality(string name)
+        {
+            var match = accepted.FirstOrDefault(value => value.Value.Equals(name, StringComparison.OrdinalIgnoreCase));
+            return match is null ? null : match.Quality ?? 1;
+        }
+
+        var wildcard = Quality("*");
+        var br = Quality("br") ?? wildcard ?? 0;
+        var gzip = Quality("gzip") ?? wildcard ?? 0;
+        var identity = Quality("identity");
+        if (br > 0 && br >= gzip && br >= (identity ?? 0)) return "br";
+        if (gzip > 0 && gzip >= (identity ?? 0)) return "gzip";
+        return identity == 0 || (identity is null && wildcard == 0) ? null : "identity";
+    }
+}

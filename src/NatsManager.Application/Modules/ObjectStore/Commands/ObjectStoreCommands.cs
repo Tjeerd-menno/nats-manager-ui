@@ -25,6 +25,8 @@ public sealed class CreateObjectBucketCommandValidator : AbstractValidator<Creat
     public CreateObjectBucketCommandValidator()
     {
         RuleFor(x => x.BucketName).NotEmpty().MaximumLength(255);
+        RuleFor(x => x.MaxChunkSize).Null()
+            .WithMessage("MaxChunkSize is not supported when creating an object store bucket.");
     }
 }
 

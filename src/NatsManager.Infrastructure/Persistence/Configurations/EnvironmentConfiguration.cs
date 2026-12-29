@@ -15,9 +15,10 @@ internal sealed class EnvironmentConfiguration : IEntityTypeConfiguration<Enviro
         builder.HasIndex(e => e.Name).IsUnique();
 
         builder.Property(e => e.Description).HasMaxLength(500);
-        builder.Property(e => e.ServerUrl).HasMaxLength(2048).IsRequired();
-        builder.Property(e => e.CredentialType).HasConversion<string>().HasMaxLength(50);
-        builder.Property(e => e.CredentialReference).HasMaxLength(500);
+        // Compare all connection settings together so concurrent edits cannot pair credentials with another server.
+        builder.Property(e => e.ServerUrl).HasMaxLength(2048).IsRequired().IsConcurrencyToken();
+        builder.Property(e => e.CredentialType).HasConversion<string>().HasMaxLength(50).IsConcurrencyToken();
+        builder.Property(e => e.CredentialReference).HasMaxLength(500).IsConcurrencyToken();
         builder.Property(e => e.ConnectionStatus).HasConversion<string>().HasMaxLength(50);
         builder.Property(e => e.MonitoringUrl).HasMaxLength(500);
         builder.Property(e => e.MonitoringPollingIntervalSeconds);

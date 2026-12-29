@@ -105,6 +105,26 @@ it('message appears in table', () => {
   expect(screen.getByText('orders.created')).toBeInTheDocument();
 });
 
+it('masks sensitive fields before slicing the live preview, including escaped quotes', async () => {
+  const payload = JSON.stringify({ id: 17, password: 'prefix"visible-tail'.repeat(12), text: 'a'.repeat(90) });
+  const msg: NatsLiveMessage = {
+    subject: 'orders.preview',
+    receivedAt: new Date().toISOString(),
+    payloadBase64: toBase64(payload),
+    payloadSize: payload.length,
+    headers: {},
+    isBinary: false,
+  };
+  mockUseLiveMessages.mockReturnValue({ ...defaultState, messages: [msg] });
+
+  const { container } = renderWithProviders(<LiveMessageViewer environmentId="env-1" />);
+  expect(screen.getByText(/REDACTED/)).toHaveTextContent(/"id":17.*REDACTED.*…/);
+  expect(container).not.toHaveTextContent(/prefix|visible-tail/);
+  await userEvent.setup().click(screen.getByText('orders.preview'));
+  expect(screen.getAllByText(/REDACTED/)).toHaveLength(2);
+  expect(container).not.toHaveTextContent(/prefix|visible-tail/);
+});
+
 it('renders UTF-8 payload preview decoded from Base64', () => {
   const msg: NatsLiveMessage = {
     subject: 'orders.utf8',

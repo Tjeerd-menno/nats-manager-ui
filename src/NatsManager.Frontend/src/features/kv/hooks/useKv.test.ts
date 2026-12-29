@@ -1,7 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createQueryWrapper } from '../../../test-utils';
 import { renderHook, waitFor } from '@testing-library/react';
-import { createElement } from 'react';
-import type { ReactNode } from 'react';
 import { apiClient } from '../../../api/client';
 import { queryKeys } from '../../../api/queryKeys';
 import { useDeleteKvKey, usePutKvKey } from './useKv';
@@ -15,12 +13,6 @@ vi.mock('../../../api/client', () => ({
 
 const mockApiClient = vi.mocked(apiClient);
 
-function createWrapper(queryClient: QueryClient) {
-  return function Wrapper({ children }: { children: ReactNode }) {
-    return createElement(QueryClientProvider, { client: queryClient }, children);
-  };
-}
-
 describe('usePutKvKey', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -28,17 +20,10 @@ describe('usePutKvKey', () => {
   });
 
   it('invalidates bucket summaries after writing a key', async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false },
-        mutations: { retry: false },
-      },
-    });
+    const { queryClient, wrapper } = createQueryWrapper();
     const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries');
 
-    const { result } = renderHook(() => usePutKvKey('env-1', 'qa-bucket'), {
-      wrapper: createWrapper(queryClient),
-    });
+    const { result } = renderHook(() => usePutKvKey('env-1', 'qa-bucket'), { wrapper });
 
     result.current.mutate({ key: 'hello', value: 'world' });
 
@@ -55,17 +40,10 @@ describe('useDeleteKvKey', () => {
   });
 
   it('invalidates per-key and key-history queries after deleting a key', async () => {
-    const queryClient = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false },
-        mutations: { retry: false },
-      },
-    });
+    const { queryClient, wrapper } = createQueryWrapper();
     const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries');
 
-    const { result } = renderHook(() => useDeleteKvKey('env-1', 'qa-bucket'), {
-      wrapper: createWrapper(queryClient),
-    });
+    const { result } = renderHook(() => useDeleteKvKey('env-1', 'qa-bucket'), { wrapper });
 
     result.current.mutate('my-key');
 

@@ -56,10 +56,3 @@ public enum AuditSource
     UserInitiated,
     SystemGenerated
 }
-
-public enum KeyOperation
-{
-    Put,
-    Delete,
-    Purge
-}

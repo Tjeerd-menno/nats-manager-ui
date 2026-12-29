@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NatsManager.Application.Modules.CoreNats.Models;
 using NatsManager.Application.Modules.CoreNats.Ports;
 using NatsManager.Application.Modules.Relationships.Models;
+using NatsManager.Application.Modules.Relationships.Queries;
 using NatsManager.Application.Modules.Services.Models;
 using NatsManager.Application.Modules.Services.Ports;
 using NatsManager.Infrastructure.Relationships;
@@ -53,6 +54,41 @@ public sealed class CoreNatsRelationshipSourceTests
         map.OmittedCounts.FilteredEdges.ShouldBe(0);
     }
 
+    [Fact]
+    public async Task ProjectAsync_ForSubject_ShouldNotCountUnrelatedClientsAsOmittedPublishers()
+    {
+        var projection = new RelationshipProjectionService(
+            [new CoreNatsRelationshipSource(new FakeCoreNatsAdapter([]))],
+            NullLogger<RelationshipProjectionService>.Instance);
+        var focal = new FocalResource(EnvironmentId, ResourceType.Subject, "orders.create", "orders.create", null);
+
+        var map = await projection.ProjectAsync(focal, MapFilter.Default, TestContext.Current.CancellationToken);
+
+        map.Edges.ShouldBeEmpty();
+        map.OmittedCounts.FilteredEdges.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenSubjectListingFails_ShouldStillReturnTheSubjectAndItsService()
+    {
+        var core = new FakeCoreNatsAdapter(null);
+        var services = new FakeServiceAdapter();
+        var handler = new GetRelationshipMapQueryHandler(
+            new FocalResourceResolver(null!, null!, null!, services, core),
+            new RelationshipProjectionService(
+                [new ServicesRelationshipSource(services), new CoreNatsRelationshipSource(core)],
+                NullLogger<RelationshipProjectionService>.Instance));
+
+        var result = await handler.HandleAsync(
+            new GetRelationshipMapQuery(EnvironmentId, ResourceType.Subject, "orders.create", MapFilter.Default),
+            TestContext.Current.CancellationToken);
+
+        var map = result.Map.ShouldNotBeNull();
+        map.Edges.ShouldHaveSingleItem().TargetNodeId.ShouldBe(SubjectNodeId);
+        map.Nodes.Single(node => node.IsFocal).Status.ShouldBe(ResourceHealthStatus.Unknown);
+        map.OmittedCounts.FilteredEdges.ShouldBe(0);
+    }
+
     private sealed class FakeServiceAdapter : IServiceDiscoveryAdapter
     {
         private static readonly ServiceInfo Service =
@@ -68,16 +104,19 @@ public sealed class CoreNatsRelationshipSourceTests
             throw new NotSupportedException();
     }
 
-    private sealed class FakeCoreNatsAdapter(IReadOnlyList<NatsSubjectInfo> subjects) : ICoreNatsAdapter
+    private sealed class FakeCoreNatsAdapter(IReadOnlyList<NatsSubjectInfo>? subjects) : ICoreNatsAdapter
     {
         public Task<NatsServerInfo?> GetServerInfoAsync(Guid environmentId, CancellationToken cancellationToken = default) =>
             Task.FromResult<NatsServerInfo?>(null);
 
         public Task<ListSubjectsResult> ListSubjectsAsync(Guid environmentId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new ListSubjectsResult(subjects, IsMonitoringAvailable: subjects.Count > 0));
+            subjects is null
+                ? throw new TimeoutException()
+                : Task.FromResult(new ListSubjectsResult(subjects, IsMonitoringAvailable: subjects.Count > 0));
 
         public Task<IReadOnlyList<NatsClientInfo>> ListClientsAsync(Guid environmentId, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<NatsClientInfo>>([]);
+            Task.FromResult<IReadOnlyList<NatsClientInfo>>(
+                [new NatsClientInfo(1, "other-client", null, "127.0.0.1", 4222, 1, 0, 10, 0, TimeSpan.Zero)]);
 
         public Task PublishAsync(Guid environmentId, string subject, byte[] data, IReadOnlyDictionary<string, string>? headers = null,
             string? replyTo = null, CancellationToken cancellationToken = default) =>

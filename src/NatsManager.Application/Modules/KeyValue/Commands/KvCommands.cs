@@ -95,7 +95,9 @@ public sealed class PutKvKeyCommandValidator : AbstractValidator<PutKvKeyCommand
         RuleFor(x => x.EnvironmentId).NotEmpty();
         RuleFor(x => x.BucketName).NotEmpty();
         RuleFor(x => x.Key).NotEmpty();
-        RuleFor(x => x.Value).NotNull();
+        RuleFor(x => x.Value).NotNull()
+            .Must(value => System.Buffers.Text.Base64.IsValid(value))
+            .WithMessage("Value must be valid Base64.");
     }
 }
 

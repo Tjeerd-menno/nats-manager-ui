@@ -20,7 +20,7 @@ public sealed class NatsConnectionFactoryTests(NatsFixture fixture) : NatsIntegr
     {
         await using var connectionFactory = CreateSut();
 
-        var connection = await connectionFactory.GetConnectionAsync(EnvironmentId);
+        var connection = await connectionFactory.GetConnectionAsync(EnvironmentId, TestContext.Current.CancellationToken);
 
         connection.ShouldNotBeNull();
     }
@@ -28,10 +28,11 @@ public sealed class NatsConnectionFactoryTests(NatsFixture fixture) : NatsIntegr
     [Fact]
     public async Task GetConnectionAsync_CalledTwice_ShouldReturnSameConnection()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connectionFactory = CreateSut();
 
-        var first = await connectionFactory.GetConnectionAsync(EnvironmentId);
-        var second = await connectionFactory.GetConnectionAsync(EnvironmentId);
+        var first = await connectionFactory.GetConnectionAsync(EnvironmentId, ct);
+        var second = await connectionFactory.GetConnectionAsync(EnvironmentId, ct);
 
         second.ShouldBeSameAs(first);
     }
@@ -41,7 +42,7 @@ public sealed class NatsConnectionFactoryTests(NatsFixture fixture) : NatsIntegr
     {
         await using var connectionFactory = CreateSut();
 
-        var status = await connectionFactory.TestConnectionAsync(NatsUrl);
+        var status = await connectionFactory.TestConnectionAsync(NatsUrl, TestContext.Current.CancellationToken);
 
         status.ShouldBe(ConnectionStatus.Available);
     }
@@ -52,7 +53,7 @@ public sealed class NatsConnectionFactoryTests(NatsFixture fixture) : NatsIntegr
         await using var connectionFactory = CreateSut();
 
         var connections = await Task.WhenAll(Enumerable.Range(0, 10)
-            .Select(_ => connectionFactory.GetConnectionAsync(EnvironmentId)));
+            .Select(_ => connectionFactory.GetConnectionAsync(EnvironmentId, TestContext.Current.CancellationToken)));
 
         connections.All(connection => ReferenceEquals(connection, connections[0])).ShouldBeTrue();
     }
@@ -60,11 +61,12 @@ public sealed class NatsConnectionFactoryTests(NatsFixture fixture) : NatsIntegr
     [Fact]
     public async Task RemoveConnectionAsync_ShouldDisposeCachedConnectionAndCreateNewOneOnNextRequest()
     {
+        var ct = TestContext.Current.CancellationToken;
         await using var connectionFactory = CreateSut();
 
-        var first = await connectionFactory.GetConnectionAsync(EnvironmentId);
-        await connectionFactory.RemoveConnectionAsync(EnvironmentId);
-        var second = await connectionFactory.GetConnectionAsync(EnvironmentId);
+        var first = await connectionFactory.GetConnectionAsync(EnvironmentId, ct);
+        await connectionFactory.RemoveConnectionAsync(EnvironmentId, ct);
+        var second = await connectionFactory.GetConnectionAsync(EnvironmentId, ct);
 
         second.ShouldNotBeSameAs(first);
     }

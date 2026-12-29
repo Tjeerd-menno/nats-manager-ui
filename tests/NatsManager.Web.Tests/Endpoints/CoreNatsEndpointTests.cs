@@ -28,7 +28,9 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
         _factory.CoreNatsAdapter.GetServerInfoAsync(envId, Arg.Any<CancellationToken>())
             .Returns((NatsServerInfo?)null);
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/core-nats/status");
+        var response = await _client.GetAsync(
+            $"/api/environments/{envId}/core-nats/status",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
@@ -36,17 +38,18 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
     [Fact]
     public async Task GetSubjects_WhenMonitoringAvailable_Returns200WithSubjectList()
     {
+        var ct = TestContext.Current.CancellationToken;
         var envId = Guid.NewGuid();
         var subjects = new List<NatsSubjectInfo> { new("orders.>", 3) };
         _factory.CoreNatsAdapter.ListSubjectsAsync(envId, Arg.Any<CancellationToken>())
             .Returns(new ListSubjectsResult(subjects, IsMonitoringAvailable: true));
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/core-nats/subjects");
+        var response = await _client.GetAsync($"/api/environments/{envId}/core-nats/subjects", ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         response.Headers.TryGetValues("X-Subjects-Source", out var headerValues).ShouldBeTrue();
         headerValues!.First().ShouldBe("monitoring");
-        var body = await response.Content.ReadFromJsonAsync<List<NatsSubjectInfo>>();
+        var body = await response.Content.ReadFromJsonAsync<List<NatsSubjectInfo>>(ct);
         body.ShouldNotBeNull();
         body!.Count.ShouldBe(1);
     }
@@ -54,16 +57,17 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
     [Fact]
     public async Task GetSubjects_WhenMonitoringUnavailable_Returns200WithEmptyListAndUnavailableHeader()
     {
+        var ct = TestContext.Current.CancellationToken;
         var envId = Guid.NewGuid();
         _factory.CoreNatsAdapter.ListSubjectsAsync(envId, Arg.Any<CancellationToken>())
             .Returns(new ListSubjectsResult([], IsMonitoringAvailable: false));
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/core-nats/subjects");
+        var response = await _client.GetAsync($"/api/environments/{envId}/core-nats/subjects", ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         response.Headers.TryGetValues("X-Subjects-Source", out var headerValues).ShouldBeTrue();
         headerValues!.First().ShouldBe("unavailable");
-        var body = await response.Content.ReadFromJsonAsync<List<NatsSubjectInfo>>();
+        var body = await response.Content.ReadFromJsonAsync<List<NatsSubjectInfo>>(ct);
         body.ShouldNotBeNull();
         body!.Count.ShouldBe(0);
     }
@@ -83,7 +87,9 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
 
         var payload = new { Subject = "test.subject", Payload = "hello" };
 
-        var response = await _client.PostAsJsonAsync($"/api/environments/{envId}/core-nats/publish", payload);
+        var response = await _client.PostAsJsonAsync(
+            $"/api/environments/{envId}/core-nats/publish", payload,
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -91,6 +97,7 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
     [Fact]
     public async Task GetClients_ShouldReturn200WithClientList()
     {
+        var ct = TestContext.Current.CancellationToken;
         var envId = Guid.NewGuid();
         _factory.CoreNatsAdapter.ListClientsAsync(envId, Arg.Any<CancellationToken>())
             .Returns(new List<NatsClientInfo>
@@ -98,10 +105,10 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
                 new(1, "client-one", "ACC", "127.0.0.1", 4222, 10, 20, 100, 200, TimeSpan.FromSeconds(30)),
             });
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/core-nats/clients");
+        var response = await _client.GetAsync($"/api/environments/{envId}/core-nats/clients", ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<List<NatsClientInfo>>();
+        var body = await response.Content.ReadFromJsonAsync<List<NatsClientInfo>>(ct);
         body.ShouldNotBeNull();
         body!.Single().Name.ShouldBe("client-one");
     }
@@ -114,7 +121,9 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
         _factory.CoreNatsAdapter.ListSubjectsAsync(envId, Arg.Any<CancellationToken>())
             .Returns(new ListSubjectsResult([], IsMonitoringAvailable: true));
 
-        var response = await client.GetAsync($"/api/environments/{envId}/core-nats/subjects");
+        var response = await client.GetAsync(
+            $"/api/environments/{envId}/core-nats/subjects",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -126,7 +135,9 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
         var otherEnvId = Guid.NewGuid();
         var client = _factory.CreateAuthenticatedClientWithScopedRole(Role.PredefinedNames.ReadOnly, otherEnvId);
 
-        var response = await client.GetAsync($"/api/environments/{envId}/core-nats/subjects");
+        var response = await client.GetAsync(
+            $"/api/environments/{envId}/core-nats/subjects",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
@@ -139,7 +150,9 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
         _factory.CoreNatsAdapter.ListClientsAsync(envId, Arg.Any<CancellationToken>())
             .Returns(new List<NatsClientInfo>());
 
-        var response = await client.GetAsync($"/api/environments/{envId}/core-nats/clients");
+        var response = await client.GetAsync(
+            $"/api/environments/{envId}/core-nats/clients",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -151,7 +164,9 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
         var otherEnvId = Guid.NewGuid();
         var client = _factory.CreateAuthenticatedClientWithScopedRole(Role.PredefinedNames.ReadOnly, otherEnvId);
 
-        var response = await client.GetAsync($"/api/environments/{envId}/core-nats/stream?subject=test.%3E");
+        var response = await client.GetAsync(
+            $"/api/environments/{envId}/core-nats/stream?subject=test.%3E",
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
@@ -166,7 +181,9 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
 
         var payload = new { Subject = "test.subject", Payload = "hello" };
 
-        var response = await client.PostAsJsonAsync($"/api/environments/{env.Id}/core-nats/publish", payload);
+        var response = await client.PostAsJsonAsync(
+            $"/api/environments/{env.Id}/core-nats/publish", payload,
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
@@ -193,7 +210,9 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
             ReplyTo = "test.reply",
         };
 
-        var response = await _client.PostAsJsonAsync($"/api/environments/{envId}/core-nats/publish", payload);
+        var response = await _client.PostAsJsonAsync(
+            $"/api/environments/{envId}/core-nats/publish", payload,
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
@@ -210,7 +229,9 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
             PayloadFormat = "Json",
         };
 
-        var response = await _client.PostAsJsonAsync($"/api/environments/{envId}/core-nats/publish", payload);
+        var response = await _client.PostAsJsonAsync(
+            $"/api/environments/{envId}/core-nats/publish", payload,
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
@@ -227,7 +248,9 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
             PayloadFormat = "HexBytes",
         };
 
-        var response = await _client.PostAsJsonAsync($"/api/environments/{envId}/core-nats/publish", payload);
+        var response = await _client.PostAsJsonAsync(
+            $"/api/environments/{envId}/core-nats/publish", payload,
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
@@ -244,7 +267,9 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
             Headers = new Dictionary<string, string> { ["   "] = "value" },
         };
 
-        var response = await _client.PostAsJsonAsync($"/api/environments/{envId}/core-nats/publish", payload);
+        var response = await _client.PostAsJsonAsync(
+            $"/api/environments/{envId}/core-nats/publish", payload,
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
@@ -254,11 +279,12 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
     {
         var envId = Guid.NewGuid();
         _factory.CoreNatsAdapter.SubscribeAsync(envId, "test.>", Arg.Any<CancellationToken>())
-            .Returns(EmptyMessages());
+            .Returns(AsyncEnumerable.Empty<NatsLiveMessage>());
 
         var response = await _client.GetAsync(
             $"/api/environments/{envId}/core-nats/stream?subject=test.%3E",
-            HttpCompletionOption.ResponseHeadersRead);
+            HttpCompletionOption.ResponseHeadersRead,
+            TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         response.Content.Headers.ContentType?.MediaType.ShouldBe("text/event-stream");
@@ -308,13 +334,6 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
         }
     }
 
-    private static async IAsyncEnumerable<NatsLiveMessage> EmptyMessages(
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken _ = default)
-    {
-        await Task.CompletedTask;
-        yield break;
-    }
-
     private static async IAsyncEnumerable<NatsLiveMessage> NeverMessages(
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
@@ -325,13 +344,14 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
     [Fact]
     public async Task StreamEndpoint_WithEmptySubject_Returns400()
     {
+        var ct = TestContext.Current.CancellationToken;
         var envId = Guid.NewGuid();
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/core-nats/stream");
+        var response = await _client.GetAsync($"/api/environments/{envId}/core-nats/stream", ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
         json.RootElement.GetProperty("errors").GetProperty("subject").EnumerateArray().Single().GetString()
             .ShouldBe("Subject pattern must not be empty.");
     }
@@ -339,13 +359,14 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
     [Fact]
     public async Task StreamEndpoint_WithSubjectContainingSpaces_Returns400()
     {
+        var ct = TestContext.Current.CancellationToken;
         var envId = Guid.NewGuid();
 
-        var response = await _client.GetAsync($"/api/environments/{envId}/core-nats/stream?subject=orders+with+spaces");
+        var response = await _client.GetAsync($"/api/environments/{envId}/core-nats/stream?subject=orders+with+spaces", ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
         json.RootElement.GetProperty("errors").GetProperty("subject").EnumerateArray().Single().GetString()
             .ShouldBe("Subject pattern must not contain spaces.");
     }

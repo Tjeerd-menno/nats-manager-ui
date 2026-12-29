@@ -5,9 +5,9 @@ import type { ClusterWarning } from '../types';
 
 describe('ClusterWarningList', () => {
   it('does not render when there are no warnings', () => {
-    renderWithProviders(<ClusterWarningList warnings={[]} />);
+    renderWithProviders(<section aria-label="Warnings"><ClusterWarningList warnings={[]} /></section>);
 
-    expect(screen.queryByText('Informational warning.')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Warnings' })).toBeEmptyDOMElement();
   });
 
   it('renders warning codes, severities, messages, and threshold details', () => {

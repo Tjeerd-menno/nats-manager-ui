@@ -4,7 +4,7 @@ using NatsManager.Application.Modules.Relationships.Ports;
 
 namespace NatsManager.Infrastructure.Relationships.Sources;
 
-/// <summary>Core NATS relationship source: server→subject, client→subject.</summary>
+/// <summary>Core NATS relationship source: routes between servers and subjects.</summary>
 public sealed class CoreNatsRelationshipSource(ICoreNatsAdapter coreNatsAdapter) : IRelationshipSource
 {
     public RelationshipSourceModule SourceModule => RelationshipSourceModule.CoreNats;
@@ -16,8 +16,6 @@ public sealed class CoreNatsRelationshipSource(ICoreNatsAdapter coreNatsAdapter)
 
         if (focal.ResourceType == ResourceType.Subject)
         {
-            // Subject → clients that have subscriptions (inferred)
-            var clients = await coreNatsAdapter.ListClientsAsync(focal.EnvironmentId, ct);
             var subjectNodeId = ResourceNode.BuildNodeId(focal.EnvironmentId, ResourceType.Subject, focal.ResourceId);
             var serverInfo = await coreNatsAdapter.GetServerInfoAsync(focal.EnvironmentId, ct);
             if (serverInfo != null)
@@ -48,36 +46,6 @@ public sealed class CoreNatsRelationshipSource(ICoreNatsAdapter coreNatsAdapter)
                     Status: ResourceHealthStatus.Healthy,
                     Evidence: [evidence]));
             }
-
-            // Connected clients → subject (inferred)
-            foreach (var client in clients.Take(10))
-            {
-                var clientNodeId = ResourceNode.BuildNodeId(focal.EnvironmentId, ResourceType.Client, client.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                var clientEvidence = new RelationshipEvidence(
-                    SourceModule: RelationshipSourceModule.CoreNats,
-                    EvidenceType: "ClientConnected",
-                    ObservedAt: DateTimeOffset.UtcNow,
-                    Freshness: RelationshipFreshness.Live,
-                    Summary: $"Client {client.Name} may interact with subject {focal.ResourceId}",
-                    SafeFields: new Dictionary<string, string>
-                    {
-                        ["client"] = client.Name ?? client.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        ["subject"] = focal.ResourceId
-                    });
-
-                edges.Add(new RelationshipEdge(
-                    EdgeId: RelationshipEdge.BuildEdgeId(clientNodeId, subjectNodeId, RelationshipType.PublishesTo, RelationshipSourceModule.CoreNats),
-                    EnvironmentId: focal.EnvironmentId,
-                    SourceNodeId: clientNodeId,
-                    TargetNodeId: subjectNodeId,
-                    RelationshipType: RelationshipType.PublishesTo,
-                    Direction: RelationshipDirection.Inbound,
-                    ObservationKind: ObservationKind.Inferred,
-                    Confidence: RelationshipConfidence.Low,
-                    Freshness: RelationshipFreshness.Live,
-                    Status: ResourceHealthStatus.Unknown,
-                    Evidence: [clientEvidence]));
-            }
         }
         else if (focal.ResourceType == ResourceType.Server)
         {
@@ -99,18 +67,9 @@ public sealed class CoreNatsRelationshipSource(ICoreNatsAdapter coreNatsAdapter)
                         ["subscriptions"] = sub.Subscriptions.ToString(System.Globalization.CultureInfo.InvariantCulture)
                     });
 
-                edges.Add(new RelationshipEdge(
-                    EdgeId: RelationshipEdge.BuildEdgeId(serverNodeId, subjectNodeId, RelationshipType.RoutedThrough, RelationshipSourceModule.CoreNats),
-                    EnvironmentId: focal.EnvironmentId,
-                    SourceNodeId: serverNodeId,
-                    TargetNodeId: subjectNodeId,
-                    RelationshipType: RelationshipType.RoutedThrough,
-                    Direction: RelationshipDirection.Outbound,
-                    ObservationKind: ObservationKind.Observed,
-                    Confidence: RelationshipConfidence.High,
-                    Freshness: RelationshipFreshness.Live,
-                    Status: ResourceHealthStatus.Healthy,
-                    Evidence: [evidence]));
+                edges.Add(RelationshipEdge.ObservedHealthy(
+                    focal.EnvironmentId, serverNodeId, subjectNodeId,
+                    RelationshipType.RoutedThrough, RelationshipDirection.Outbound, evidence));
             }
         }
 

@@ -13,7 +13,7 @@ internal sealed class UserRoleAssignmentConfiguration : IEntityTypeConfiguration
 
         builder.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Role>().WithMany().HasForeignKey(a => a.RoleId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne<Domain.Modules.Environments.Environment>().WithMany().HasForeignKey(a => a.EnvironmentId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne<Domain.Modules.Environments.Environment>().WithMany().HasForeignKey(a => a.EnvironmentId).OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(a => new { a.UserId, a.RoleId, a.EnvironmentId }).IsUnique();
     }

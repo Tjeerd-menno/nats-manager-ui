@@ -318,26 +318,15 @@ public sealed class PublishMessageCommandValidatorTests
         result.Errors.ShouldContain(e => e.ErrorMessage.Contains("hex"));
     }
 
-    [Fact]
-    public void Should_Fail_WhenHeaderKeyIsEmpty()
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Should_Fail_WhenHeaderKeyIsBlank(string key)
     {
         var command = new PublishMessageCommand
         {
             Subject = "test.subject",
-            Headers = new Dictionary<string, string> { [""] = "value" },
-        };
-        var result = _validator.Validate(command);
-        result.IsValid.ShouldBeFalse();
-        result.Errors.ShouldContain(e => e.ErrorMessage.Contains("Header key"));
-    }
-
-    [Fact]
-    public void Should_Fail_WhenHeaderKeyIsWhitespace()
-    {
-        var command = new PublishMessageCommand
-        {
-            Subject = "test.subject",
-            Headers = new Dictionary<string, string> { ["   "] = "value" },
+            Headers = new Dictionary<string, string> { [key] = "value" },
         };
         var result = _validator.Validate(command);
         result.IsValid.ShouldBeFalse();

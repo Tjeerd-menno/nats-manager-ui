@@ -73,11 +73,14 @@ public sealed class LoginCommandTests
         var user = User.Create("admin", "Admin", "hashed");
         user.Deactivate();
         _userRepo.GetByUsernameAsync("admin", Arg.Any<CancellationToken>()).Returns(user);
+        _hasher.Verify("pass", "hashed").Returns(true);
 
         var outputPort = new TestOutputPort<LoginResult>();
         await _handler.ExecuteAsync(new LoginCommand("admin", "pass"), outputPort, CancellationToken.None);
 
         outputPort.IsUnauthorized.ShouldBeTrue();
+        _hasher.DidNotReceiveWithAnyArgs().Verify(default!, default!);
+        user.LastLoginAt.ShouldBeNull();
     }
 
     [Fact]
@@ -409,54 +412,15 @@ public sealed class CreateUserCommandValidatorTests
         result.Errors.ShouldContain(e => e.PropertyName == nameof(CreateUserCommand.Username));
     }
 
-    [Fact]
-    public void Validate_WithPasswordShorterThan12Chars_ShouldFail()
+    [Theory]
+    [InlineData("Short@1A")]
+    [InlineData("nouppercase@123")]
+    [InlineData("NOLOWERCASE@123")]
+    [InlineData("NoDigitHere@@Abc")]
+    [InlineData("NoSpecialChar1Abc")]
+    public void Validate_WithInvalidPassword_ShouldFail(string password)
     {
-        var command = new CreateUserCommand { Username = "user", DisplayName = "User", Password = "Short@1A" };
-
-        var result = _validator.Validate(command);
-
-        result.IsValid.ShouldBeFalse();
-        result.Errors.ShouldContain(e => e.PropertyName == nameof(CreateUserCommand.Password));
-    }
-
-    [Fact]
-    public void Validate_WithPasswordMissingUppercase_ShouldFail()
-    {
-        var command = new CreateUserCommand { Username = "user", DisplayName = "User", Password = "nouppercase@123" };
-
-        var result = _validator.Validate(command);
-
-        result.IsValid.ShouldBeFalse();
-        result.Errors.ShouldContain(e => e.PropertyName == nameof(CreateUserCommand.Password));
-    }
-
-    [Fact]
-    public void Validate_WithPasswordMissingLowercase_ShouldFail()
-    {
-        var command = new CreateUserCommand { Username = "user", DisplayName = "User", Password = "NOLOWERCASE@123" };
-
-        var result = _validator.Validate(command);
-
-        result.IsValid.ShouldBeFalse();
-        result.Errors.ShouldContain(e => e.PropertyName == nameof(CreateUserCommand.Password));
-    }
-
-    [Fact]
-    public void Validate_WithPasswordMissingDigit_ShouldFail()
-    {
-        var command = new CreateUserCommand { Username = "user", DisplayName = "User", Password = "NoDigitHere@@Abc" };
-
-        var result = _validator.Validate(command);
-
-        result.IsValid.ShouldBeFalse();
-        result.Errors.ShouldContain(e => e.PropertyName == nameof(CreateUserCommand.Password));
-    }
-
-    [Fact]
-    public void Validate_WithPasswordMissingSpecialChar_ShouldFail()
-    {
-        var command = new CreateUserCommand { Username = "user", DisplayName = "User", Password = "NoSpecialChar1Abc" };
+        var command = new CreateUserCommand { Username = "user", DisplayName = "User", Password = password };
 
         var result = _validator.Validate(command);
 

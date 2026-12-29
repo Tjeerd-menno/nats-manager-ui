@@ -97,14 +97,9 @@ public sealed class AppHostFixture : IAsyncLifetime
                 args: [],
                 configureBuilder: (appOptions, _) => appOptions!.DisableDashboard = true);
 
-        // Override the NATS resource to use session lifetime (not persistent)
-        // so each test run gets a fresh NATS server
-        var natsResource = appHost.Resources.Single(r => r.Name == "nats");
-        var lifetimeAnnotation = natsResource.Annotations.OfType<ContainerLifetimeAnnotation>().FirstOrDefault();
-        if (lifetimeAnnotation is not null)
-        {
-            natsResource.Annotations.Remove(lifetimeAnnotation);
-        }
+        // Isolate each run from streams left in the persistent AppHost container.
+        var nats = appHost.Resources.OfType<ContainerResource>().Single(r => r.Name == "nats");
+        appHost.CreateResourceBuilder(nats).WithLifetime(ContainerLifetime.Session);
 
         // Inject ephemeral SQLite path into the backend project resource
         var backendResource = appHost.Resources.Single(r => r.Name == "backend");

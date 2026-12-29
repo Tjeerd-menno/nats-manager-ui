@@ -26,7 +26,6 @@ builder.AddNatsManagerServices();
 
 var app = builder.Build();
 
-// Initialize database
 using (var scope = app.Services.CreateScope())
 {
     var initializer = scope.ServiceProvider.GetRequiredService<DatabaseInitializer>();
@@ -44,15 +43,19 @@ app.UseNatsManagerPipeline();
 app.MapDefaultEndpoints();
 app.MapApiEndpoints();
 
-app.MapFallback(async (HttpContext context, IWebHostEnvironment environment) =>
-{
-    if (context.Request.Path.StartsWithSegments("/api")
-        || context.Request.Path.StartsWithSegments("/hubs"))
-    {
-        context.Response.StatusCode = StatusCodes.Status404NotFound;
-        return;
-    }
+var spa = ((IApplicationBuilder)app).New().UseFrontendCompression(spaFallback: true);
+spa.Run(context => ServeSpaAsync(context, app.Environment));
+var serveSpa = spa.Build();
 
+app.MapFallback(serveSpa);
+// The default fallback excludes paths ending in a file extension.
+app.MapFallback("/kv/buckets/{bucket}/keys/{key}", serveSpa);
+app.MapFallback("/objectstore/buckets/{bucket}/objects/{objectName}", serveSpa);
+
+app.Run();
+
+static async Task ServeSpaAsync(HttpContext context, IWebHostEnvironment environment)
+{
     var indexFile = environment.WebRootFileProvider.GetFileInfo("index.html");
     if (!indexFile.Exists)
     {
@@ -64,9 +67,7 @@ app.MapFallback(async (HttpContext context, IWebHostEnvironment environment) =>
     context.Response.ContentLength = indexFile.Length;
     await using var stream = indexFile.CreateReadStream();
     await stream.CopyToAsync(context.Response.Body, context.RequestAborted);
-});
-
-app.Run();
+}
 
 public partial class Program
 {

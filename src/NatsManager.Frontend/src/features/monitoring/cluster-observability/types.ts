@@ -68,27 +68,3 @@ export interface ClusterObservation {
   topology: TopologyRelationship[];
   warnings: ClusterWarning[];
 }
-
-export interface ClusterTopologyNode {
-  id: string;
-  type: string;
-  label: string;
-  status: string;
-  serverId: string | null;
-  metadata: Record<string, unknown>;
-}
-
-export interface ClusterTopologyOmittedCounts {
-  filteredNodes: number;
-  filteredEdges: number;
-  unsafeRelationships: number;
-}
-
-export interface ClusterTopologyGraph {
-  environmentId: string;
-  observedAt: string;
-  freshness: ObservationFreshness;
-  nodes: ClusterTopologyNode[];
-  edges: TopologyRelationship[];
-  omittedCounts: ClusterTopologyOmittedCounts;
-}

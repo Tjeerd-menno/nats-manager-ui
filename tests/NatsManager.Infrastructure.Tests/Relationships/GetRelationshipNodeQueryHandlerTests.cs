@@ -17,9 +17,9 @@ public sealed class GetRelationshipNodeQueryHandlerTests
         var environmentId = Guid.NewGuid();
         var otherEnvironmentId = Guid.NewGuid();
 
-        var result = await handler.HandleAsync(new GetRelationshipNodeQuery(
-            environmentId,
-            ResourceNode.BuildNodeId(otherEnvironmentId, ResourceType.Stream, "orders")));
+        var result = await handler.HandleAsync(
+            new GetRelationshipNodeQuery(environmentId, ResourceNode.BuildNodeId(otherEnvironmentId, ResourceType.Stream, "orders")),
+            TestContext.Current.CancellationToken);
 
         result.IsNotFound.ShouldBeTrue();
         result.NotFoundReason.ShouldBe("Node was not found in this environment.");
@@ -33,7 +33,9 @@ public sealed class GetRelationshipNodeQueryHandlerTests
         var environmentId = Guid.NewGuid();
         var handler = CreateHandler(new FakeFocalResourceResolver(), []);
 
-        var result = await handler.HandleAsync(new GetRelationshipNodeQuery(environmentId, $"{environmentId}:stream"));
+        var result = await handler.HandleAsync(
+            new GetRelationshipNodeQuery(environmentId, $"{environmentId}:stream"),
+            TestContext.Current.CancellationToken);
 
         result.IsInvalid.ShouldBeTrue();
         result.ValidationError.ShouldBe("Invalid node id.");
@@ -46,25 +48,30 @@ public sealed class GetRelationshipNodeQueryHandlerTests
         var environmentId = Guid.NewGuid();
         var handler = CreateHandler(new FakeFocalResourceResolver(), []);
 
-        var result = await handler.HandleAsync(new GetRelationshipNodeQuery(environmentId, $"{environmentId}:Bogus:orders"));
+        var result = await handler.HandleAsync(
+            new GetRelationshipNodeQuery(environmentId, $"{environmentId}:Bogus:orders"),
+            TestContext.Current.CancellationToken);
 
         result.IsInvalid.ShouldBeTrue();
         result.ValidationError.ShouldBe("Unknown resource type in node id: 'Bogus'.");
         result.RejectionReason.ShouldBe(RelationshipNodeRejectionReason.UnknownNodeType);
     }
 
-    [Fact]
-    public async Task HandleAsync_WhenResourceIsNotFound_ShouldReturnNodeNotFoundReason()
+    [Theory]
+    [InlineData("stream", ResourceType.Stream)]
+    [InlineData("oBject", ResourceType.ObjectStoreObject)]
+    [InlineData("ENDPOINT", ResourceType.ServiceEndpoint)]
+    public async Task HandleAsync_WhenResourceIsNotFound_ShouldReturnNodeNotFoundReason(string typeName, ResourceType expected)
     {
         var environmentId = Guid.NewGuid();
         var handler = CreateHandler(new FakeFocalResourceResolver(), []);
 
-        var result = await handler.HandleAsync(new GetRelationshipNodeQuery(
-            environmentId,
-            ResourceNode.BuildNodeId(environmentId, ResourceType.Stream, "orders")));
+        var result = await handler.HandleAsync(
+            new GetRelationshipNodeQuery(environmentId, $"{environmentId}:{typeName}:orders"),
+            TestContext.Current.CancellationToken);
 
         result.IsNotFound.ShouldBeTrue();
-        result.NotFoundReason.ShouldBe($"Resource 'Stream:orders' not found in environment {environmentId}.");
+        result.NotFoundReason.ShouldBe($"Resource '{expected}:orders' not found in environment {environmentId}.");
         result.RejectionReason.ShouldBe(RelationshipNodeRejectionReason.NodeNotFound);
     }
 
@@ -90,7 +97,9 @@ public sealed class GetRelationshipNodeQueryHandlerTests
             ]);
         var handler = CreateHandler(resolver, [source]);
 
-        var result = await handler.HandleAsync(new GetRelationshipNodeQuery(environmentId, nodeId));
+        var result = await handler.HandleAsync(
+            new GetRelationshipNodeQuery(environmentId, nodeId),
+            TestContext.Current.CancellationToken);
 
         result.Node.ShouldNotBeNull();
         result.Node.NodeId.ShouldBe(nodeId);

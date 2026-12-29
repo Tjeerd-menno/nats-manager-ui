@@ -37,18 +37,9 @@ public sealed class ServicesRelationshipSource(IServiceDiscoveryAdapter serviceD
                         ["subject"] = endpoint.Subject
                     });
 
-                edges.Add(new RelationshipEdge(
-                    EdgeId: RelationshipEdge.BuildEdgeId(serviceNodeId, subjectNodeId, RelationshipType.UsesSubject, RelationshipSourceModule.Services),
-                    EnvironmentId: focal.EnvironmentId,
-                    SourceNodeId: serviceNodeId,
-                    TargetNodeId: subjectNodeId,
-                    RelationshipType: RelationshipType.UsesSubject,
-                    Direction: RelationshipDirection.Outbound,
-                    ObservationKind: ObservationKind.Observed,
-                    Confidence: RelationshipConfidence.High,
-                    Freshness: RelationshipFreshness.Live,
-                    Status: ResourceHealthStatus.Healthy,
-                    Evidence: [evidence]));
+                edges.Add(RelationshipEdge.ObservedHealthy(
+                    focal.EnvironmentId, serviceNodeId, subjectNodeId,
+                    RelationshipType.UsesSubject, RelationshipDirection.Outbound, evidence));
             }
         }
         else if (focal.ResourceType == ResourceType.Subject)
@@ -71,18 +62,9 @@ public sealed class ServicesRelationshipSource(IServiceDiscoveryAdapter serviceD
                         Summary: $"Service {svc.Name} listens on subject {focal.ResourceId}",
                         SafeFields: new Dictionary<string, string> { ["service"] = svc.Name, ["subject"] = focal.ResourceId });
 
-                    edges.Add(new RelationshipEdge(
-                        EdgeId: RelationshipEdge.BuildEdgeId(serviceNodeId, subjectNodeId, RelationshipType.UsesSubject, RelationshipSourceModule.Services),
-                        EnvironmentId: focal.EnvironmentId,
-                        SourceNodeId: serviceNodeId,
-                        TargetNodeId: subjectNodeId,
-                        RelationshipType: RelationshipType.UsesSubject,
-                        Direction: RelationshipDirection.Inbound,
-                        ObservationKind: ObservationKind.Observed,
-                        Confidence: RelationshipConfidence.High,
-                        Freshness: RelationshipFreshness.Live,
-                        Status: ResourceHealthStatus.Healthy,
-                        Evidence: [evidence]));
+                    edges.Add(RelationshipEdge.ObservedHealthy(
+                        focal.EnvironmentId, serviceNodeId, subjectNodeId,
+                        RelationshipType.UsesSubject, RelationshipDirection.Inbound, evidence));
                 }
             }
         }

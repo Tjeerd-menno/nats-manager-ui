@@ -47,7 +47,7 @@ public sealed partial class NatsMonitoringHttpAdapter(
                 }
 
                 response.EnsureSuccessStatusCode();
-                return await response.ReadJsonOrFailureAsync<NatsJszResponse>(cancellationToken);
+                return await response.ReadJsonResultAsync<NatsJszResponse>(cancellationToken);
             });
 
         var healthzTask = client.GetJsonWithHandlingAsync<NatsHealthzResponse>(
@@ -60,7 +60,7 @@ public sealed partial class NatsMonitoringHttpAdapter(
                     return MonitoringHttpResult<NatsHealthzResponse>.Success(new NatsHealthzResponse("degraded"));
                 }
 
-                return await response.ReadJsonOrFailureAsync<NatsHealthzResponse>(cancellationToken);
+                return await response.ReadJsonResultAsync<NatsHealthzResponse>(cancellationToken);
             });
 
         await Task.WhenAll(jszTask, healthzTask);
