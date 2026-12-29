@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Options;
+using NATS.Client.Core;
+using NatsManager.Application.Modules.CoreNats.Models;
 using NatsManager.Infrastructure.Configuration;
 using NatsManager.Infrastructure.Nats;
 using NatsManager.Integration.Tests.Infrastructure;
@@ -7,10 +9,13 @@ namespace NatsManager.Integration.Tests.Nats;
 
 public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationTestBase(fixture)
 {
-    private CoreNatsAdapter CreateAdapter()
+    private CoreNatsAdapter CreateAdapter(IHttpClientFactory? monitoring = null)
     {
-        var options = Options.Create(new CoreNatsMonitoringOptions());
-        var factory = new DefaultHttpClientFactory();
+        var options = Options.Create(new CoreNatsMonitoringOptions
+        {
+            BaseUrl = monitoring is null ? null : "https://monitor.example.test/nats/"
+        });
+        var factory = monitoring ?? new DefaultHttpClientFactory();
         return new CoreNatsAdapter(ConnectionFactory, factory, options, NullLogger<CoreNatsAdapter>());
     }
 
@@ -56,11 +61,12 @@ public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationT
         var subject = $"test.subscribe.{Guid.NewGuid():N}";
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(10));
+        var connection = (NatsConnection)await ConnectionFactory.GetConnectionAsync(EnvironmentId, cts.Token);
         await using var enumerator = adapter.SubscribeAsync(EnvironmentId, subject, cts.Token)
             .GetAsyncEnumerator(cts.Token);
 
         var next = enumerator.MoveNextAsync().AsTask();
-        await Task.Delay(250, cts.Token);
+        await connection.PingAsync(cts.Token);
         await adapter.PublishAsync(EnvironmentId, subject, "hello"u8.ToArray(), cancellationToken: cts.Token);
 
         var yielded = await next.WaitAsync(cts.Token);
@@ -69,6 +75,20 @@ public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationT
         enumerator.Current.Subject.ShouldBe(subject);
         enumerator.Current.PayloadBase64.ShouldBe(Convert.ToBase64String("hello"u8.ToArray()));
         enumerator.Current.IsBinary.ShouldBeFalse();
+        enumerator.Current.Headers.ShouldBeEmpty();
+        enumerator.Current.ReplyTo.ShouldBeNull();
+
+        byte[] binary = [0xff, 0x00, 0x80];
+        var headers = new Dictionary<string, string> { ["X-Order"] = "42" };
+        await adapter.PublishAsync(EnvironmentId, subject, binary, headers, $"{subject}.reply", cts.Token);
+
+        (await enumerator.MoveNextAsync().AsTask().WaitAsync(cts.Token)).ShouldBeTrue();
+        var message = enumerator.Current;
+        message.IsBinary.ShouldBeTrue();
+        message.PayloadSize.ShouldBe(binary.Length);
+        message.PayloadBase64.ShouldBe(Convert.ToBase64String(binary));
+        message.Headers["x-order"].ShouldBe("42");
+        message.ReplyTo.ShouldBe($"{subject}.reply");
     }
 
     [Fact]
@@ -85,6 +105,75 @@ public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationT
 
         await Should.ThrowAsync<OperationCanceledException>(async () =>
             await next.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task ListClientsAsync_ShouldSortConnectionsAndMapLegacyCounters()
+    {
+        using var monitoring = new MonitoringResponse("""
+            {"connections":[
+              {"cid":42,"name":"writer","account":"production","ip":"127.0.0.1","port":4242,
+               "in_msgs":3,"out_msgs":4,"in_bytes":5000000000,"out_bytes":6000000000,"uptime":"1h2m3s"},
+              {"id":7,"acc":"development"},
+              {}
+            ]}
+            """);
+
+        var clients = await CreateAdapter(monitoring).ListClientsAsync(EnvironmentId, TestContext.Current.CancellationToken);
+
+        monitoring.RequestUri.ShouldBe(new Uri("https://monitor.example.test/nats/connz"));
+        clients.ShouldBe([
+            new NatsClientInfo(0, "unnamed-client-0", null, "", 0, 0, 0, 0, 0, TimeSpan.Zero),
+            new NatsClientInfo(7, "unnamed-client-7", "development", "", 0, 0, 0, 0, 0, TimeSpan.Zero),
+            new NatsClientInfo(42, "writer", "production", "127.0.0.1", 4242, 3, 4,
+                5000000000, 6000000000, new TimeSpan(1, 2, 3))
+        ]);
+    }
+
+    [Theory]
+    [InlineData("subscriptions_list")]
+    [InlineData("subscriptions")]
+    [InlineData("subslist")]
+    public async Task ListSubjectsAsync_ShouldGroupPublicSubscriptionsByExactSubject(string field)
+    {
+        using var monitoring = new MonitoringResponse($$"""
+            {"{{field}}":[
+              {"subject":"orders.*"},{"subject":"$SYS.>"},{"subject":"_INBOX.reply"},
+              {"subject":"Orders.*"},{"subject":"orders.*"},{"subject":null},{}
+            ]}
+            """);
+
+        var result = await CreateAdapter(monitoring).ListSubjectsAsync(EnvironmentId, TestContext.Current.CancellationToken);
+
+        monitoring.RequestUri.ShouldBe(new Uri("https://monitor.example.test/nats/subsz?subs=1"));
+        result.IsMonitoringAvailable.ShouldBeTrue();
+        result.Subjects.ShouldBe([new NatsSubjectInfo("Orders.*", 1), new NatsSubjectInfo("orders.*", 2)]);
+    }
+
+    [Theory]
+    [InlineData("{}", true)]
+    [InlineData("not JSON", false)]
+    public async Task ListSubjectsAsync_ShouldDistinguishEmptyFromUnavailableMonitoring(string response, bool available)
+    {
+        using var monitoring = new MonitoringResponse(response);
+
+        var result = await CreateAdapter(monitoring).ListSubjectsAsync(EnvironmentId, TestContext.Current.CancellationToken);
+
+        result.IsMonitoringAvailable.ShouldBe(available);
+        result.Subjects.ShouldBeEmpty();
+    }
+
+    private sealed class MonitoringResponse(string json) : HttpMessageHandler, IHttpClientFactory
+    {
+        public Uri? RequestUri { get; private set; }
+
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestUri = request.RequestUri;
+            return Task.FromResult(new HttpResponseMessage { Content = new StringContent(json) });
+        }
     }
 
     [Fact]
