@@ -1,3 +1,4 @@
+import { Notifications } from '@mantine/notifications';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../../test-utils';
@@ -16,6 +17,22 @@ vi.mock('react-router-dom', async () => {
 describe('OpenRelationshipMapButton', () => {
   beforeEach(() => {
     navigate.mockReset();
+  });
+
+  it('reports a rejected navigation without exposing internal error details', async () => {
+    const user = userEvent.setup();
+    navigate.mockRejectedValueOnce(new Error('Internal router error'));
+    renderWithProviders(
+      <>
+        <Notifications />
+        <OpenRelationshipMapButton environmentId="env-1" resourceType="Stream" resourceId="orders" />
+      </>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'View Relationships' }));
+
+    expect(await screen.findByText('Could not open this page. Please try again.')).toBeVisible();
+    expect(screen.queryByText('Internal router error')).not.toBeInTheDocument();
   });
 
   it('navigates to the environment-scoped relationship map for the selected resource', async () => {

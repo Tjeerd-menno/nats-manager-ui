@@ -58,11 +58,8 @@ public sealed partial class NatsHealthChecker(
             try
             {
                 var js = new NatsJSContext(connection);
-                await foreach (var _ in js.ListStreamsAsync(cancellationToken: cts.Token))
-                {
-                    // Just need to verify JetStream is available by trying to list
-                    break;
-                }
+                // A successful list request also proves availability when the account has no streams.
+                _ = await js.ListStreamsAsync(cancellationToken: cts.Token).FirstOrDefaultAsync(cts.Token);
                 jetStreamAvailable = true;
             }
             catch

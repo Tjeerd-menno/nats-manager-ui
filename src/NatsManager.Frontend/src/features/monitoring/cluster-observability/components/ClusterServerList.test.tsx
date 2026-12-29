@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../../../test-utils';
@@ -55,6 +56,25 @@ describe('ClusterServerList', () => {
     expect(screen.getByText('6.7/s')).toBeInTheDocument();
     expect(screen.getByText('45s ago')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /View relationships for/ })).toBeInTheDocument();
+  });
+
+  it('opens the chosen server in its own environment and escapes its identifier', async () => {
+    const user = userEvent.setup();
+    mockUseClusterServers.mockReturnValue({
+      servers: [serverObservation({ serverId: 'nats+a&b', status: 'Warning', memoryBytes: 2_097_152 })],
+      isLoading: false, isError: false, error: null,
+    });
+    function Location() {
+      const { pathname, search } = useLocation();
+      return <output>{pathname}{search}</output>;
+    }
+    renderWithProviders(<><ClusterServerList envId="env-1" /><Location /></>);
+
+    expect(screen.getByText('2.0 MB')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'View relationships for nats+a&b' }));
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '/environments/env-1/relationships?resourceType=Server&resourceId=nats%2Ba%26b',
+    );
   });
 
   it('passes search text to the server query and shows filtered empty state', async () => {

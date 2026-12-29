@@ -6,7 +6,7 @@ import { Table, Badge, Text, TextInput, Stack, Box } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
 import type { ServerStatus } from '../types';
 import { useClusterServers } from '../hooks/useClusterServers';
-import { useNavigate } from 'react-router-dom';
+import { useAppNavigate } from '../../../../shared/useAppNavigate';
 
 function statusColor(s: ServerStatus): string {
   switch (s) {
@@ -47,7 +47,7 @@ interface ClusterServerListProps {
 }
 
 export function ClusterServerList({ envId }: ClusterServerListProps) {
-  const navigate = useNavigate();
+  const navigate = useAppNavigate();
   const [search, setSearch] = useState('');
   const { servers, isLoading } = useClusterServers(envId, { search });
 

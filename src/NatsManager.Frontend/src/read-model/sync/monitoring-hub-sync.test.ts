@@ -1,10 +1,62 @@
 import { monitoringEnvironmentStateCollection, monitoringSnapshotsCollection } from '../collections';
 import type { MonitoringSnapshot } from '../../features/monitoring/types';
-import { writeMonitoringSnapshot } from './monitoring-hub-sync';
+import {
+  toMonitoringSnapshot, toMonitoringSnapshotRecord, writeMonitoringHistory,
+  writeMonitoringSnapshot, writeMonitoringState,
+} from './monitoring-hub-sync';
 
 describe('monitoring read-model sync', () => {
   beforeEach(() => {
     clearMonitoringCollections();
+  });
+
+  it('round-trips JetStream metrics and distinguishes disabled JetStream from missing counters', () => {
+    const snapshot = createSnapshot({
+      jetStream: { streamCount: 2, consumerCount: 5, totalMessages: 11, totalBytes: 123 },
+    });
+    const record = toMonitoringSnapshotRecord(snapshot, 'Connected');
+    expect(toMonitoringSnapshot(record)).toEqual(snapshot);
+
+    const missing = toMonitoringSnapshotRecord(createSnapshot(), 'Disconnected');
+    expect(toMonitoringSnapshot(missing).jetStream).toBeNull();
+    expect(toMonitoringSnapshot({
+      ...missing, jetStreamEnabled: true, serverVersion: null, uptimeSeconds: null,
+      memoryBytes: null, healthStatus: 'Unknown',
+    })).toMatchObject({
+      jetStream: { streamCount: 0, consumerCount: 0, totalMessages: 0, totalBytes: 0 },
+      server: { version: '', uptimeSeconds: 0, memoryBytes: 0 },
+      healthStatus: 'Unavailable',
+    });
+  });
+
+  it('retains the last good sample on disconnect and clears stale state on recovery', () => {
+    const sample = createSnapshot();
+    writeMonitoringHistory('env-1', [sample]);
+    writeMonitoringState('env-1', 'Disconnected', 'Connection lost', false);
+    expect(monitoringEnvironmentStateCollection.get('env-1')).toMatchObject({
+      connectionStatus: 'Disconnected', healthStatus: 'Ok', errorMessage: 'Connection lost',
+      latestSnapshotId: `env-1:${sample.timestamp}`, lastReceivedAtUtc: sample.timestamp,
+      staleSinceUtc: expect.any(String),
+    });
+
+    const next = createSnapshot({ timestamp: '2026-01-01T00:01:00.000Z' });
+    writeMonitoringSnapshot(next);
+    expect(monitoringEnvironmentStateCollection.get('env-1')).toMatchObject({
+      connectionStatus: 'Connected', latestSnapshotId: `env-1:${next.timestamp}`,
+      staleSinceUtc: null, errorMessage: null,
+    });
+  });
+
+  it('distinguishes empty history from an unconfigured environment', () => {
+    writeMonitoringHistory('env-1', []);
+    writeMonitoringState('env-2', 'Disconnected', 'Not configured', true);
+    expect(monitoringEnvironmentStateCollection.get('env-1')).toMatchObject({
+      connectionStatus: 'Connected', healthStatus: 'Unknown', isNotConfigured: false,
+      latestSnapshotId: null, lastReceivedAtUtc: null, staleSinceUtc: null,
+    });
+    expect(monitoringEnvironmentStateCollection.get('env-2')).toMatchObject({
+      healthStatus: 'Unavailable', isNotConfigured: true, latestSnapshotId: null,
+    });
   });
 
   it('upserts duplicate snapshots', () => {

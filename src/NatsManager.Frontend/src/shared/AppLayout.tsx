@@ -4,7 +4,8 @@ import { useDisclosure } from '@mantine/hooks';
 import { ModalsProvider } from '@mantine/modals';
 import { Notifications } from '@mantine/notifications';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { Link, Outlet, useNavigate, useLocation, useMatch } from 'react-router-dom';
+import { Link, Outlet, useLocation, useMatch } from 'react-router-dom';
+import { useAppNavigate } from './useAppNavigate';
 import {
   IconLayoutDashboard,
   IconServer,
@@ -54,7 +55,7 @@ export default function AuthenticatedLayout() {
 }
 
 export function AppLayout() {
-  const navigate = useNavigate();
+  const navigate = useAppNavigate();
   const location = useLocation();
   const { user, logout, hasRole } = useAuth();
   const { selectedEnvironmentId, selectEnvironment } = useEnvironmentContext();

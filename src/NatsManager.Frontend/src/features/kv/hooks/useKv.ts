@@ -84,37 +84,36 @@ export function useDeleteKvBucket(environmentId: string | null) {
   });
 }
 
-export function usePutKvKey(environmentId: string | null, bucketName: string | undefined) {
+function useInvalidateKvKey(environmentId: string | null, bucketName: string | undefined) {
   const queryClient = useQueryClient();
+  return (key: string) => Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.kvKeys(environmentId, bucketName) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.kvBucket(environmentId, bucketName) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.kvBuckets(environmentId) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.kvKey(environmentId, bucketName, key) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.kvKeyHistory(environmentId, bucketName, key) }),
+  ]);
+}
+
+export function usePutKvKey(environmentId: string | null, bucketName: string | undefined) {
+  const invalidate = useInvalidateKvKey(environmentId, bucketName);
   return useMutation({
     mutationFn: async ({ key, ...data }: PutKvKeyRequest & { key: string }) => {
       const response = await apiClient.put(apiEndpoints.kvKey(environmentId, bucketName, key), data);
       return response.data as { revision: number };
     },
-    onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.kvKeys(environmentId, bucketName) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.kvBucket(environmentId, bucketName) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.kvBuckets(environmentId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.kvKey(environmentId, bucketName, variables.key) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.kvKeyHistory(environmentId, bucketName, variables.key) });
-    },
+    onSuccess: (_data, variables) => invalidate(variables.key),
   });
 }
 
 export function useDeleteKvKey(environmentId: string | null, bucketName: string | undefined) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateKvKey(environmentId, bucketName);
   return useMutation({
     mutationFn: async (key: string) => {
       await apiClient.delete(apiEndpoints.kvKey(environmentId, bucketName, key), {
         headers: { 'X-Confirm': 'true' },
       });
     },
-    onSuccess: (_data, key) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.kvKeys(environmentId, bucketName) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.kvBucket(environmentId, bucketName) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.kvBuckets(environmentId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.kvKey(environmentId, bucketName, key) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.kvKeyHistory(environmentId, bucketName, key) });
-    },
+    onSuccess: (_data, key) => invalidate(key),
   });
 }

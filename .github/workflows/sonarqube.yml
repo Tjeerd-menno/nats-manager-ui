@@ -64,13 +64,13 @@ jobs:
           dotnet restore NatsManager.slnx
           npm ci --ignore-scripts --prefix src/NatsManager.Frontend
 
-      - name: Test coverage summary
+      - name: Test CI scripts
         env:
           COVERAGE_FILE: coverage/python/.coverage
         run: |
           mkdir -p coverage/python
           python3 -m pip install --only-binary :all: coverage==7.18.1
-          python3 -m coverage run --branch .github/scripts/test_coverage_summary.py
+          python3 -m coverage run --branch -m unittest discover -s .github/scripts
           python3 -m coverage xml -o coverage/python/coverage.xml
 
       - name: Run frontend tests with coverage
