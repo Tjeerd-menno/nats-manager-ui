@@ -107,6 +107,38 @@ public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationT
             await next.WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("http://localhost:18222/nats/")]
+    public async Task Monitoring_UsesHttpsUnlessExplicitlyConfigured(string? baseUrl)
+    {
+        using var monitoring = new MonitoringResponse("""{"subscriptions":[],"connections":[]}""");
+        var options = Options.Create(new CoreNatsMonitoringOptions { BaseUrl = baseUrl, DefaultPort = 18223 });
+        var adapter = new CoreNatsAdapter(ConnectionFactory, monitoring, options, NullLogger<CoreNatsAdapter>());
+        var expected = baseUrl ?? $"https://{new Uri(NatsUrl).Host}:18223/";
+        var ct = TestContext.Current.CancellationToken;
+
+        var result = await adapter.ListSubjectsAsync(EnvironmentId, ct);
+        result.IsMonitoringAvailable.ShouldBeTrue();
+        monitoring.RequestUri.ShouldBe(new Uri(expected + "subsz?subs=1"));
+        await adapter.ListClientsAsync(EnvironmentId, ct);
+        monitoring.RequestUri.ShouldBe(new Uri(expected + "connz"));
+    }
+
+    [Fact]
+    public async Task Monitoring_WhenHttpsFails_DoesNotRetryOverHttp()
+    {
+        using var monitoring = new MonitoringResponse(null);
+        var adapter = new CoreNatsAdapter(ConnectionFactory, monitoring,
+            Options.Create(new CoreNatsMonitoringOptions()), NullLogger<CoreNatsAdapter>());
+
+        var result = await adapter.ListSubjectsAsync(EnvironmentId, TestContext.Current.CancellationToken);
+
+        result.IsMonitoringAvailable.ShouldBeFalse();
+        monitoring.RequestCount.ShouldBe(1);
+        monitoring.RequestUri!.Scheme.ShouldBe(Uri.UriSchemeHttps);
+    }
+
     [Fact]
     public async Task ListClientsAsync_ShouldSortConnectionsAndMapLegacyCounters()
     {
@@ -163,15 +195,19 @@ public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationT
         result.Subjects.ShouldBeEmpty();
     }
 
-    private sealed class MonitoringResponse(string json) : HttpMessageHandler, IHttpClientFactory
+    private sealed class MonitoringResponse(string? json) : HttpMessageHandler, IHttpClientFactory
     {
+        public int RequestCount { get; private set; }
         public Uri? RequestUri { get; private set; }
 
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            RequestCount++;
             RequestUri = request.RequestUri;
+            if (json is null)
+                throw new HttpRequestException("Monitoring unavailable.");
             return Task.FromResult(new HttpResponseMessage { Content = new StringContent(json) });
         }
     }

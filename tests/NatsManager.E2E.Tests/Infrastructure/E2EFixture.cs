@@ -111,11 +111,7 @@ public sealed class AppHostFixture : IAsyncLifetime
             context.EnvironmentVariables["Encryption__Key"] = EncryptionKey;
             context.EnvironmentVariables["ASPNETCORE_ENVIRONMENT"] = "Testing";
 
-            // Antiforgery stays ON: this suite is the only place the double-submit
-            // token flow is exercised against a real browser, and both the harness
-            // (E2ETestBase.InitializeAntiforgeryAsync) and the SPA's axios client are
-            // already wired for it.
-            //
+            // Keep antiforgery enabled to exercise the header flow in both the API harness and the browser.
             // Rate limiting is the one protection this suite cannot run with: the login
             // policy permits 5 attempts per minute per client IP, and every test here
             // authenticates at least once from the same address. It is covered instead by

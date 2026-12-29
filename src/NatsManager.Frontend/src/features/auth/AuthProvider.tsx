@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { apiClient } from '../../api/client';
+import { apiClient, getAntiforgeryToken } from '../../api/client';
 import { clearEnvironmentSelections } from '../environments/EnvironmentContext';
 import { preloadAppLayout } from './loadAppLayout';
 import { AuthContext } from './AuthContext';
@@ -103,16 +103,12 @@ export function AuthProvider({
       form.method = 'post';
       form.action = `/api/auth/oidc/logout?returnUrl=${encodeURIComponent(returnUrl)}`;
 
-      const cookieValue = globalThis.document.cookie
-        .split('; ')
-        .find((row) => row.startsWith('XSRF-TOKEN='))
-        ?.split('=', 2)[1];
-
-      if (cookieValue) {
+      const requestToken = getAntiforgeryToken();
+      if (requestToken) {
         const token = globalThis.document.createElement('input');
         token.type = 'hidden';
         token.name = '__RequestVerificationToken';
-        token.value = decodeURIComponent(cookieValue);
+        token.value = requestToken;
         form.appendChild(token);
       }
 

@@ -79,7 +79,7 @@ public abstract class E2ETestBase : IAsyncLifetime
         };
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri(Fixture.BackendUrl) };
 
-        await LoginAsync(httpClient, handler.CookieContainer);
+        await LoginAsync(httpClient);
 
         await CopyBackendCookiesToBrowserAsync(handler.CookieContainer);
 
@@ -98,7 +98,7 @@ public abstract class E2ETestBase : IAsyncLifetime
         };
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri(Fixture.BackendUrl) };
 
-        await LoginAsync(httpClient, handler.CookieContainer);
+        await LoginAsync(httpClient);
 
         return (httpClient, handler);
     }
@@ -179,7 +179,7 @@ public abstract class E2ETestBase : IAsyncLifetime
     /// antiforgery header. Login is retried a few times to absorb cold-start failures while the
     /// Aspire backend finishes warming up; a non-transient failure still throws.
     /// </summary>
-    private static async Task LoginAsync(HttpClient httpClient, CookieContainer cookieContainer)
+    private static async Task LoginAsync(HttpClient httpClient)
     {
         const int maxAttempts = 3;
         var credentials = $$"""{"username":"{{AppHostFixture.BootstrapAdminUsername}}","password":"{{AppHostFixture.BootstrapAdminPassword}}"}""";
@@ -205,25 +205,22 @@ public abstract class E2ETestBase : IAsyncLifetime
 
         loginResponse!.EnsureSuccessStatusCode();
 
-        await InitializeAntiforgeryAsync(httpClient, cookieContainer);
+        await InitializeAntiforgeryAsync(httpClient);
     }
 
-    private static async Task InitializeAntiforgeryAsync(HttpClient httpClient, CookieContainer cookieContainer)
+    private static async Task InitializeAntiforgeryAsync(HttpClient httpClient)
     {
-        var meResponse = await httpClient.GetAsync("/api/auth/me", TestContext.Current.CancellationToken);
+        using var meResponse = await httpClient.GetAsync("/api/auth/me", TestContext.Current.CancellationToken);
         meResponse.EnsureSuccessStatusCode();
 
-        // Antiforgery is enabled for E2E runs, so the GET above must have issued the
-        // double-submit cookie. If it did not, the protection has been switched off or
-        // regressed — fail here rather than letting every unsafe request 400 later.
-        // Use GetAllCookies() to avoid URL-matching issues with CookieContainer.
-        var xsrfCookie = cookieContainer.GetAllCookies().FirstOrDefault(c => c.Name == "XSRF-TOKEN")
-            ?? throw new InvalidOperationException(
-                "No XSRF-TOKEN cookie was issued by GET /api/auth/me. Antiforgery is expected "
-                + "to be enabled for E2E runs (see E2EFixture).");
+        var token = meResponse.Headers.GetValues("X-XSRF-TOKEN").Single();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            throw new InvalidOperationException("GET /api/auth/me returned an empty antiforgery token.");
+        }
 
         httpClient.DefaultRequestHeaders.Remove("X-XSRF-TOKEN");
-        httpClient.DefaultRequestHeaders.Add("X-XSRF-TOKEN", xsrfCookie.Value);
+        httpClient.DefaultRequestHeaders.Add("X-XSRF-TOKEN", token);
 
         httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
     }

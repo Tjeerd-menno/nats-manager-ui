@@ -13,10 +13,11 @@ namespace NatsManager.Web.Configuration;
 public sealed class WebSecurityOptions
 {
     public const string SectionName = "Security";
+    public const string AntiforgeryHeader = "X-XSRF-TOKEN";
 
     /// <summary>
     /// When enabled (the default), unsafe <c>/api</c> requests must carry a valid
-    /// <c>X-XSRF-TOKEN</c> header and GET requests are issued an <c>XSRF-TOKEN</c> cookie.
+    /// request token from the <c>X-XSRF-TOKEN</c> response header of <c>GET /api/auth/me</c>.
     /// </summary>
     public bool EnableAntiforgery { get; init; } = true;
 
