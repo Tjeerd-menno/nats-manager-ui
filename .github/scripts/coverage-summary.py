@@ -15,23 +15,27 @@ print("| Report | Lines hit | Line coverage |")
 print("| --- | ---: | ---: |")
 
 lcov = Path("src/NatsManager.Frontend/coverage/lcov.info").read_text(encoding="utf-8").splitlines()
+# Never probe arbitrary paths supplied by a report.
+frontend = Path("src/NatsManager.Frontend/src")
+frontend_sources = {p for p in frontend.rglob("*") if not p.is_symlink() and p.is_file()}
 for line in lcov:
-    if line.startswith("SF:") and not Path(line[3:]).is_file():
+    if line.startswith("SF:") and Path(line[3:]) not in frontend_sources:
         raise SystemExit(f"Unresolved LCOV source: {line[3:]}")
 report("Frontend", sum(int(s[3:]) for s in lcov if s.startswith("LH:")),
        sum(int(s[3:]) for s in lcov if s.startswith("LF:")))
 
 # Count each production line once, even when several suites exercise it.
 root = Path.cwd() / "src"
+backend_sources = {p for p in root.rglob("*.cs")
+                   if "Migrations" not in p.parts and not p.is_symlink() and p.is_file()}
 lines = {}
 for path in sorted(Path("coverage").glob("*.xml")):
     hits = 0
     for module in ET.parse(path).iter("module"):
         if not module.get("name", "").startswith("NatsManager."):
             continue
-        sources = {f.attrib["id"]: Path(f.attrib["path"]).resolve() for f in module.iter("source_file")}
-        sources = {i: p for i, p in sources.items()
-                   if p.is_relative_to(root) and "Migrations" not in p.parts and p.is_file()}
+        sources = {f.attrib["id"]: Path.cwd() / f.attrib["path"] for f in module.iter("source_file")}
+        sources = {i: p for i, p in sources.items() if p in backend_sources}
         for block in module.iter("range"):
             source = sources.get(block.attrib["source_id"])
             if source is None:

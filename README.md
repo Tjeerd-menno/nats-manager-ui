@@ -275,7 +275,8 @@ triggered from the Actions tab.
 
 **Code coverage.** The [SonarQube workflow](.github/workflows/sonarqube.yml) collects frontend
 LCOV and .NET XML reports from Domain, Application, Infrastructure, Web and Integration.
-Its job summary shows line hits before SonarCloud applies its own new-code rules. A PR
+It also runs the report validator's regression tests and uploads Python coverage.
+The job summary shows application line hits before SonarCloud applies its new-code rules. A PR
 without executable changes can have a summary but no new-code percentage. Playwright
 preload checks run separately without coverage.
 

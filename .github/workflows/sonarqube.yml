@@ -64,6 +64,15 @@ jobs:
           dotnet restore NatsManager.slnx
           npm ci --ignore-scripts --prefix src/NatsManager.Frontend
 
+      - name: Test coverage summary
+        env:
+          COVERAGE_FILE: coverage/python/.coverage
+        run: |
+          mkdir -p coverage/python
+          python3 -m pip install coverage==7.18.1
+          python3 -m coverage run --branch .github/scripts/test_coverage_summary.py
+          python3 -m coverage xml -o coverage/python/coverage.xml
+
       - name: Run frontend tests with coverage
         working-directory: src/NatsManager.Frontend
         run: npm run test:coverage
@@ -84,6 +93,7 @@ jobs:
             /d:sonar.qualitygate.wait=true \
             /d:sonar.projectBaseDir="$GITHUB_WORKSPACE" \
             /d:sonar.cs.vscoveragexml.reportsPaths="coverage/*.xml" \
+            /d:sonar.python.coverage.reportPaths="coverage/python/coverage.xml" \
             /d:sonar.javascript.lcov.reportPaths="src/NatsManager.Frontend/coverage/lcov.info" \
             /d:sonar.exclusions="coverage/**,src/NatsManager.Frontend/coverage/**" \
             /d:sonar.coverage.exclusions="src/NatsManager.Infrastructure/Persistence/Migrations/**,src/NatsManager.Frontend/*.*,src/NatsManager.Frontend/src/main.tsx,src/NatsManager.Frontend/src/test-setup.ts"
