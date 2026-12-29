@@ -40,7 +40,9 @@ public static class AuthEndpoints
             .AllowAnonymous();
     }
 
-    private static async Task<IResult> Login(LoginCommand command, IUseCase<LoginCommand, LoginResult> useCase, HttpContext httpContext, CancellationToken cancellationToken)
+    private static async Task<IResult> Login(
+        LoginCommand command, IUseCase<LoginCommand, LoginResult> useCase, HttpContext httpContext,
+        IAntiforgery antiforgery, IOptions<WebSecurityOptions> security, CancellationToken cancellationToken)
     {
         var presenter = new Presenter<LoginResult>();
         await useCase.ExecuteAsync(command, presenter, cancellationToken);
@@ -48,6 +50,11 @@ public static class AuthEndpoints
         {
             httpContext.Session.SetString("UserId", presenter.Value!.Id.ToString());
             httpContext.Session.SetString("Username", presenter.Value.Username);
+            // Seed the shared cookie before login notifies other tabs to fetch their own /me tokens.
+            if (security.Value.EnableAntiforgery)
+            {
+                antiforgery.SetCookieTokenAndHeader(httpContext);
+            }
             return Results.Ok(presenter.Value);
         }
         return presenter.ToResult();
@@ -86,7 +93,6 @@ public static class AuthEndpoints
     private static IResult GetCurrentUser(
         HttpContext httpContext, IAntiforgery antiforgery, IOptions<WebSecurityOptions> security)
     {
-        // Only the identity bootstrap issues the pair. Concurrent configuration reads must not replace its cookie.
         if (security.Value.EnableAntiforgery)
         {
             var tokens = antiforgery.GetAndStoreTokens(httpContext);

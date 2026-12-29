@@ -18,7 +18,8 @@ class CoverageSummaryTests(unittest.TestCase):
         app = Path("src/NatsManager.Frontend/src/app.ts")
         app.parent.mkdir()
         app.touch()
-        self.lcov.write_text("SF:src/NatsManager.Frontend/src/app.ts\nLH:2\nLF:3\nend_of_record\n")
+        self.source = f"SF:{app.as_posix()}\n"
+        self.lcov.write_text(self.source + "DA:1,2\nDA:2,1\nDA:3,0\nLF:3\nLH:2\nend_of_record\n")
         Path("coverage").mkdir()
         Path("src/App.cs").touch()
         self.xml = Path("coverage/Domain.xml")
@@ -48,6 +49,37 @@ class CoverageSummaryTests(unittest.TestCase):
         )
         self.xml.write_text(f"<results>{self.xml.read_text()}{extra}</results>")
         self.assertIn("| .NET | 2 / 3 | 66.7% |", self.summary())
+
+    def test_rejects_lcov_totals_without_matching_line_records(self):
+        for record in (
+            "LF:8\nLH:7\nend_of_record\n",
+            "DA:1,1\nLF:1\nLH:1\nend_of_record\n",
+            self.source + "LF:8\nLH:7\nend_of_record\n",
+            self.source + "DA:1,0\nLF:1\nLH:1\nend_of_record\n",
+            self.source + "DA:1,1\nLF:2\nLH:1\nend_of_record\n",
+            self.source + "DA:0,1\nLF:1\nLH:1\nend_of_record\n",
+            self.source + "DA:1,-1\nLF:1\nLH:1\nend_of_record\n",
+            self.source + "DA:1,1\nLF:1\nLH:1\n",
+            self.source + self.source + "DA:1,1\nLF:1\nLH:1\nend_of_record\n",
+            self.source + "DA:1,1\nDA:1,1\nLF:2\nLH:2\nend_of_record\n",
+            self.source + "DA:1,1\nLF:1\nLH:1\nLH:1\nend_of_record\n",
+            self.source + "DA:1,1\nLF:invalid\nLH:1\nend_of_record\n",
+        ):
+            with self.subTest(record=record), self.assertRaisesRegex(SystemExit, "LCOV"):
+                self.lcov.write_text(record)
+                self.summary()
+
+    def test_merges_lcov_lines_per_source_including_unhit_and_empty_files(self):
+        app = Path("src/NatsManager.Frontend/src")
+        (app / "unused.ts").touch()
+        (app / "types.ts").touch()
+        self.lcov.write_text(
+            self.lcov.read_text()
+            + "TN:\n" + self.source + "DA:1,1,checksum\nDA:3,4\nLF:2\nLH:2\nend_of_record\n"
+            + "SF:src/NatsManager.Frontend/src/unused.ts\nDA:1,0\nLF:1\nLH:0\nend_of_record\n"
+            + "SF:src/NatsManager.Frontend/src/types.ts\nLF:0\nLH:0\nend_of_record\n"
+        )
+        self.assertIn("| Frontend | 3 / 4 | 75.0% |", self.summary())
 
     def test_rejects_unmapped_lcov_source(self):
         self.lcov.write_text("SF:src/NatsManager.Frontend/src/unknown.ts\nLH:1\nLF:1\n")

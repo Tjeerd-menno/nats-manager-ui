@@ -1,5 +1,7 @@
 import type { PaginatedQueryParams } from './types';
 
+const kvKeysRoot = (environmentId: string | null, bucketName?: string) => ['kv', 'keys', environmentId, bucketName ?? null] as const;
+
 export const queryKeys = {
   environments: () => ['environments'] as const,
   environmentList: (params?: PaginatedQueryParams) => ['environments', 'list', params ?? null] as const,
@@ -14,7 +16,8 @@ export const queryKeys = {
   streamMessages: (environmentId: string | null, streamName?: string, startSequence?: number, count?: number) => ['jetstream', 'messages', environmentId, streamName ?? null, startSequence ?? null, count ?? null] as const,
   kvBuckets: (environmentId: string | null) => ['kv', 'buckets', environmentId] as const,
   kvBucket: (environmentId: string | null, bucketName?: string) => ['kv', 'bucket', environmentId, bucketName ?? null] as const,
-  kvKeys: (environmentId: string | null, bucketName?: string, search?: string) => ['kv', 'keys', environmentId, bucketName ?? null, search ?? null] as const,
+  kvKeysRoot,
+  kvKeys: (environmentId: string | null, bucketName?: string, search?: string) => [...kvKeysRoot(environmentId, bucketName), search ?? null] as const,
   kvKey: (environmentId: string | null, bucketName?: string, key?: string) => ['kv', 'key', environmentId, bucketName ?? null, key ?? null] as const,
   kvKeyHistory: (environmentId: string | null, bucketName?: string, key?: string) => ['kv', 'key-history', environmentId, bucketName ?? null, key ?? null] as const,
   objectBuckets: (environmentId: string | null) => ['objectstore', 'buckets', environmentId] as const,

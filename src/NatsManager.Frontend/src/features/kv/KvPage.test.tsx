@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import { apiClient } from '../../api/client';
@@ -63,6 +63,36 @@ it('searches within the selected bucket and opens a key with its operation histo
   }
 });
 
+it('shows a newly created matching key without clearing the active search', async () => {
+  const user = userEvent.setup();
+  const items = entries.slice(0, 1);
+  vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
+    if (url === keys) {
+      const params = config?.params;
+      const search = params && typeof params === 'object' && 'search' in params ? String(params.search) : '';
+      return { data: { items: items.filter(item => item.key.includes(search)) } };
+    }
+    return { data: bucket };
+  });
+  vi.spyOn(apiClient, 'put').mockImplementation(async url => {
+    expect(url).toBe(`${keys}/app.port`);
+    items.push({ key: 'app.port', revision: 6, operation: 'Put', size: 4, createdAt: '2026-01-04T00:00:00Z' });
+    return { data: { revision: 6 } };
+  });
+
+  openKv('/kv/buckets/config');
+  const search = await screen.findByPlaceholderText('Search keys...');
+  await user.type(search, 'app.');
+  expect(await screen.findByText('app.name')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Add Key' }));
+  await user.type(screen.getByRole('textbox', { name: /Key/ }), 'app.port');
+  await user.type(screen.getByLabelText('Value'), '8080');
+  await user.click(screen.getByRole('button', { name: 'Create' }));
+
+  expect(await screen.findByText('app.port')).toBeVisible();
+  expect(search).toHaveValue('app.');
+});
+
 it('shows a non-expiring empty bucket and allows cancelling key creation', async () => {
   const user = userEvent.setup();
   vi.spyOn(apiClient, 'get').mockImplementation(async url => ({
@@ -82,4 +112,44 @@ it('does not offer edits or deletion for a missing key', async () => {
   openKv('/kv/buckets/config/keys/gone');
   expect(await screen.findByText('Key not found')).toBeVisible();
   expect(screen.queryByRole('button', { name: /edit|delete/i })).not.toBeInTheDocument();
+});
+
+it.each(['Create', 'Update'])('keeps a reopened %s draft when the previous save finishes refreshing', async action => {
+  const user = userEvent.setup();
+  const creating = action === 'Create';
+  const openButton = { name: creating ? 'Add Key' : 'Edit' };
+  const entry = { ...entries[0], value: btoa('original') };
+  let releaseRefresh!: () => void;
+  const refresh = new Promise<void>(resolve => { releaseRefresh = resolve; });
+  const put = vi.spyOn(apiClient, 'put').mockResolvedValue({ data: { revision: 6 } });
+  const refreshing = vi.fn();
+  vi.spyOn(apiClient, 'get').mockImplementation(async url => {
+    if (url === `${buckets}/config`) return { data: bucket };
+    if (url.endsWith('/history')) return { data: { items: [] } };
+    if (put.mock.calls.length === 0) return { data: creating ? { items: [] } : entry };
+    refreshing();
+    await refresh;
+    const updated = { ...entry, revision: 6, value: btoa('saved') };
+    return { data: creating ? { items: [updated] } : updated };
+  });
+
+  openKv(creating ? '/kv/buckets/config' : '/kv/buckets/config/keys/app.name');
+  await user.click(await screen.findByRole('button', openButton));
+  if (creating) await user.type(screen.getByRole('textbox', { name: /Key/ }), 'app.name');
+  await user.clear(screen.getByLabelText('Value'));
+  await user.type(screen.getByLabelText('Value'), 'saved');
+  await user.click(screen.getByRole('button', { name: action }));
+  await waitFor(() => expect(refreshing).toHaveBeenCalled());
+
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  await user.click(screen.getByRole('button', openButton));
+  if (creating) await user.type(screen.getByRole('textbox', { name: /Key/ }), 'next');
+  await user.clear(screen.getByLabelText('Value'));
+  await user.type(screen.getByLabelText('Value'), 'new draft');
+
+  releaseRefresh();
+  expect(await screen.findByText(creating ? 'app.name' : 'saved')).toBeVisible();
+  expect(screen.getByLabelText('Value')).toHaveValue('new draft');
+  expect(screen.getByRole('textbox', { name: /Key/ })).toHaveValue(creating ? 'next' : 'app.name');
+  if (!creating) expect(screen.getByText(/This will update revision 5/)).toBeVisible();
 });

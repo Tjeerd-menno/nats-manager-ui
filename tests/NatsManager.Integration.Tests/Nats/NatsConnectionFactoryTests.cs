@@ -72,8 +72,11 @@ public sealed class NatsConnectionFactoryTests(NatsFixture fixture) : NatsIntegr
     }
 }
 
-file sealed class StaticEnvironmentConnectionResolver(EnvironmentConnectionInfo connectionInfo) : IEnvironmentConnectionResolver
+internal sealed class StaticEnvironmentConnectionResolver(EnvironmentConnectionInfo connectionInfo) : IEnvironmentConnectionResolver
 {
+    public Task<string?> ResolveMonitoringUrlAsync(Guid environmentId, CancellationToken cancellationToken = default)
+        => Task.FromResult<string?>(null);
+
     public Task<EnvironmentConnectionInfo> ResolveAsync(Guid environmentId, CancellationToken cancellationToken = default)
         => Task.FromResult(connectionInfo);
 }

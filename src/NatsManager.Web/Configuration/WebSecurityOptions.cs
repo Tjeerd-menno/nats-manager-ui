@@ -15,6 +15,9 @@ public sealed class WebSecurityOptions
     public const string SectionName = "Security";
     public const string AntiforgeryHeader = "X-XSRF-TOKEN";
 
+    /// <summary>IP addresses of immediate TLS proxies trusted to set X-Forwarded-Proto.</summary>
+    public string[] KnownProxies { get; init; } = [];
+
     /// <summary>
     /// When enabled (the default), unsafe <c>/api</c> requests must carry a valid
     /// request token from the <c>X-XSRF-TOKEN</c> response header of <c>GET /api/auth/me</c>.

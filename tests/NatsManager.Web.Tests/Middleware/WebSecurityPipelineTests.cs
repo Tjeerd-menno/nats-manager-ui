@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,34 +24,67 @@ namespace NatsManager.Web.Tests.Middleware;
 public sealed class WebSecurityPipelineTests(NatsManagerWebAppFactory factory)
     : IClassFixture<NatsManagerWebAppFactory>
 {
-    [Fact]
-    public async Task SpaNavigation_AuthorizesOnlyItsOwnStyleNonce()
+    [Theory]
+    [InlineData("/", null, null)]
+    [InlineData("/index.html", "gzip;q=0, br", "br")]
+    [InlineData("/dashboard", "br", "br")]
+    [InlineData("/kv/buckets/orders/keys/app.name", "gzip", "gzip")]
+    public async Task SpaNavigation_AuthorizesOnlyItsOwnStyleNonce(string path, string? acceptEncoding, string? encoding)
     {
-        using var app = WithStaticFiles(("index.html", "<html></html>"u8.ToArray()));
-        using var client = app.CreateClient();
+        var template = "<html lang=\"en\"><body>app</body></html>"u8.ToArray();
+        using var app = WithStaticFiles(("index.html", template),
+            ("index.html.gz", Compress(template, "gzip")), ("index.html.br", Compress(template, "br")));
+        using var client = app.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        if (acceptEncoding is not null) client.DefaultRequestHeaders.Add("Accept-Encoding", acceptEncoding);
         var ct = TestContext.Current.CancellationToken;
 
-        using var first = await client.GetAsync("/index.html", ct);
-        using var second = await client.GetAsync("/dashboard", ct);
-        var firstNonce = AssertStylePolicy(first);
-        var secondNonce = AssertStylePolicy(second);
+        using var first = await client.GetAsync(path, ct);
+        var firstNonce = await AssertStylePolicyAsync(first, encoding, ct);
+        client.DefaultRequestHeaders.IfModifiedSince = DateTimeOffset.UnixEpoch;
+        using var second = await client.GetAsync(path, ct);
+        var secondNonce = await AssertStylePolicyAsync(second, encoding, ct);
         firstNonce.ShouldNotBe(secondNonce);
         second.Headers.GetValues("Content-Security-Policy").Single().ShouldNotContain(firstNonce);
     }
 
-    private static string AssertStylePolicy(HttpResponseMessage response)
+    private static async Task<string> AssertStylePolicyAsync(HttpResponseMessage response, string? encoding, CancellationToken ct)
     {
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Content.Headers.ContentType?.MediaType.ShouldBe("text/html");
+        response.Headers.Vary.ShouldContain("Accept-Encoding");
+        response.Content.Headers.ContentEncoding.SingleOrDefault().ShouldBe(encoding);
+        var html = await DecodeAsync(await response.Content.ReadAsByteArrayAsync(ct), encoding, ct);
+        html.ShouldStartWith("<html nonce=\"");
+        var nonce = html.Split('"')[1];
+        Convert.FromBase64String(nonce).Length.ShouldBeGreaterThanOrEqualTo(16);
+        html.ShouldBe($"<html nonce=\"{nonce}\" lang=\"en\"><body>app</body></html>");
+
         var policy = response.Headers.GetValues("Content-Security-Policy").Single();
         policy.ShouldNotContain("unsafe-inline");
         policy.ShouldContain("script-src 'self';");
-        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
-        var timing = response.Headers.GetValues("Server-Timing").Single();
-        timing.ShouldStartWith("styleNonce;desc=\"");
-        var nonce = timing.Split('"')[1];
-        Convert.FromBase64String(nonce).Length.ShouldBeGreaterThanOrEqualTo(16);
         policy.ShouldContain($"style-src 'self' 'nonce-{nonce}';");
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        response.Headers.ETag.ShouldBeNull();
+        response.Content.Headers.LastModified.ShouldBeNull();
+        response.Headers.Contains("Server-Timing").ShouldBeFalse();
         return nonce;
+    }
+
+    [Fact]
+    public async Task SpaNavigation_HeadNegotiatesCompressionWithoutSendingDocument()
+    {
+        using var app = WithStaticFiles(("index.html", "<html lang=\"en\"></html>"u8.ToArray()));
+        using var client = app.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Head, "/index.html");
+        request.Headers.Add("Accept-Encoding", "br");
+
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Content.Headers.ContentType?.MediaType.ShouldBe("text/html");
+        response.Content.Headers.ContentEncoding.ShouldContain("br");
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        (await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken)).ShouldBeEmpty();
     }
 
     [Fact]
@@ -181,9 +215,7 @@ public sealed class WebSecurityPipelineTests(NatsManagerWebAppFactory factory)
     [Theory]
     [InlineData("/assets/main.js", "gzip, br;q=0.4", "gzip", "text/javascript")]
     [InlineData("/assets/main.css", "gzip, br", "br", "text/css")]
-    [InlineData("/index.html", "gzip;q=0, br", "br", "text/html")]
-    [InlineData("/dashboard", "br", "br", "text/html")]
-    [InlineData("/kv/buckets/orders/keys/app.name", "gzip", "gzip", "text/html")]
+    [InlineData("/assets/example.html", "gzip;q=0, br", "br", "text/html")]
     [InlineData("/assets/main.css", "br;q=0, gzip;q=0", null, "text/css")]
     [InlineData("/assets/main.css", "br;q=0, *", "gzip", "text/css")]
     [InlineData("/assets/main.css", "gzip;q=0.4, identity", null, "text/css")]
@@ -194,7 +226,7 @@ public sealed class WebSecurityPipelineTests(NatsManagerWebAppFactory factory)
         var original = Encoding.UTF8.GetBytes(new string('x', 4096));
         var gzip = Compress(original, "gzip");
         var brotli = Compress(original, "br");
-        var name = path.StartsWith("/assets/", StringComparison.Ordinal) ? path.TrimStart('/') : "index.html";
+        var name = path.TrimStart('/');
         using var app = WithStaticFiles((name, original), (name + ".gz", gzip), (name + ".br", brotli));
         using var client = app.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
         if (acceptEncoding is not null) client.DefaultRequestHeaders.Add("Accept-Encoding", acceptEncoding);
@@ -335,13 +367,20 @@ public sealed class WebSecurityPipelineTests(NatsManagerWebAppFactory factory)
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         response.Content.Headers.ContentEncoding.ShouldContain(encoding);
         response.Headers.Vary.ShouldContain("Accept-Encoding");
-        using var body = new MemoryStream(await response.Content.ReadAsByteArrayAsync(ct));
+        var body = await response.Content.ReadAsByteArrayAsync(ct);
+        (await DecodeAsync(body, encoding, ct)).ShouldBe(payload);
+        return body.Length;
+    }
+
+    private static async Task<string> DecodeAsync(byte[] bytes, string? encoding, CancellationToken ct)
+    {
+        if (encoding is null) return Encoding.UTF8.GetString(bytes);
+        using var body = new MemoryStream(bytes);
         await using Stream decoded = encoding == "br"
             ? new BrotliStream(body, CompressionMode.Decompress)
             : new GZipStream(body, CompressionMode.Decompress);
         using var reader = new StreamReader(decoded);
-        (await reader.ReadToEndAsync(ct)).ShouldBe(payload);
-        return body.Length;
+        return await reader.ReadToEndAsync(ct);
     }
 
     [Theory]
@@ -477,6 +516,71 @@ public sealed class WebSecurityPipelineTests(NatsManagerWebAppFactory factory)
         using var denied = await client.GetAsync("/api/auth/me", ct);
         denied.Headers.Contains("Access-Control-Allow-Origin").ShouldBeFalse();
         denied.Headers.Contains("Access-Control-Expose-Headers").ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ForwardedHttps_TrustedProxySupportsAntiforgeryBeforeRedirection(bool redirect)
+    {
+        using var app = WithProxy(redirect);
+        var ct = TestContext.Current.CancellationToken;
+        var me = await app.Server.SendAsync(context => SetForwardedRequest(context, "192.0.2.10"), ct);
+
+        me.Response.StatusCode.ShouldBe(StatusCodes.Status200OK);
+        var cookie = me.Response.Headers.SetCookie.Single(c => c!.StartsWith(".AspNetCore.Antiforgery.", StringComparison.Ordinal))!;
+        cookie.ShouldContain("secure", Case.Insensitive);
+        cookie.ShouldContain("httponly", Case.Insensitive);
+        var token = me.Response.Headers["X-XSRF-TOKEN"].ToString();
+        token.ShouldNotBeNullOrWhiteSpace();
+
+        var logout = await app.Server.SendAsync(context =>
+        {
+            SetForwardedRequest(context, "192.0.2.10");
+            context.Request.Method = HttpMethods.Post;
+            context.Request.Path = "/api/auth/logout";
+            context.Request.Headers.Cookie = cookie.Split(';')[0];
+            context.Request.Headers["X-XSRF-TOKEN"] = token;
+        }, ct);
+        logout.Response.StatusCode.ShouldBe(StatusCodes.Status200OK);
+    }
+
+    [Theory]
+    [InlineData("192.0.2.11")]
+    [InlineData("127.0.0.1")]
+    [InlineData(null)]
+    public async Task ForwardedHttps_UntrustedCallerCannotBypassRedirect(string? remoteIp)
+    {
+        using var app = WithProxy(redirect: true);
+        var me = await app.Server.SendAsync(context => SetForwardedRequest(context, remoteIp), TestContext.Current.CancellationToken);
+
+        me.Response.StatusCode.ShouldBe(StatusCodes.Status307TemporaryRedirect);
+        me.Response.Headers.Location.ToString().ShouldBe("https://api.example.test/api/auth/me");
+        me.Response.Headers.ContainsKey("X-XSRF-TOKEN").ShouldBeFalse();
+    }
+
+    private WebApplicationFactory<Program> WithProxy(bool redirect) =>
+        factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Cors:AllowedOrigins:0", "https://ui.example.test");
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Security:EnableAntiforgery"] = "true",
+                ["Security:EnableHttpsRedirection"] = redirect.ToString(),
+                ["Security:KnownProxies:0"] = "192.0.2.10",
+                ["HTTPS_PORT"] = "443"
+            }));
+        });
+
+    private static void SetForwardedRequest(HttpContext context, string? remoteIp)
+    {
+        context.Connection.RemoteIpAddress = remoteIp is null ? null : IPAddress.Parse(remoteIp);
+        context.Request.Scheme = "http";
+        context.Request.Host = new HostString("api.example.test");
+        context.Request.Method = HttpMethods.Get;
+        context.Request.Path = "/api/auth/me";
+        context.Request.Headers.Origin = "https://ui.example.test";
+        context.Request.Headers["X-Forwarded-Proto"] = "https";
     }
 
     [Fact]

@@ -57,8 +57,7 @@ jobs:
       - name: Restore .NET dependencies
         run: dotnet restore NatsManager.slnx
 
-      # The E2E suite drives the Vite dev server through the Aspire AppHost, so the
-      # frontend dependencies must be installed even though nothing is bundled here.
+      # The E2E suite uses Vite's dev server and builds a production bundle for the CSP test.
       - name: Install frontend dependencies
         working-directory: src/NatsManager.Frontend
         run: npm ci --ignore-scripts

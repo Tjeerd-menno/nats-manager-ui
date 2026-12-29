@@ -1,6 +1,7 @@
 """Report the scanner's inputs, even on PRs with no coverable code changes."""
 
 from pathlib import Path
+import re
 import xml.etree.ElementTree as ET
 
 
@@ -18,11 +19,44 @@ lcov = Path("src/NatsManager.Frontend/coverage/lcov.info").read_text(encoding="u
 # Never probe arbitrary paths supplied by a report.
 frontend = Path("src/NatsManager.Frontend/src")
 frontend_sources = {p for p in frontend.rglob("*") if not p.is_symlink() and p.is_file()}
+frontend_lines = {}
+source = None
+record = {}
+totals = {}
 for line in lcov:
-    if line.startswith("SF:") and Path(line[3:]) not in frontend_sources:
-        raise SystemExit(f"Unresolved LCOV source: {line[3:]}")
-report("Frontend", sum(int(s[3:]) for s in lcov if s.startswith("LH:")),
-       sum(int(s[3:]) for s in lcov if s.startswith("LF:")))
+    tag, _, value = line.partition(":")
+    if tag == "SF":
+        if source is not None:
+            raise SystemExit(f"Unterminated LCOV record for {source}")
+        source = Path(value)
+        if source not in frontend_sources:
+            raise SystemExit(f"Unresolved LCOV source: {value}")
+    elif tag in ("DA", "LF", "LH", "end_of_record") and source is None:
+        raise SystemExit(f"LCOV {tag} without a source")
+    elif tag == "DA":
+        match = re.fullmatch(r"([1-9][0-9]*),([0-9]+)(?:,[^,]+)?", value)
+        if not match:
+            raise SystemExit(f"Invalid LCOV line data for {source}")
+        number, count = map(int, match.groups())
+        if number in record:
+            raise SystemExit(f"Duplicate LCOV line {number} for {source}")
+        record[number] = count > 0
+    elif tag in ("LF", "LH"):
+        if tag in totals or not value.isdecimal():
+            raise SystemExit(f"Invalid LCOV {tag} for {source}")
+        totals[tag] = int(value)
+    elif line == "end_of_record":
+        if totals != {"LF": len(record), "LH": sum(record.values())}:
+            raise SystemExit(f"LCOV totals do not match line data for {source}")
+        for number, covered in record.items():
+            key = (source, number)
+            frontend_lines[key] = covered or frontend_lines.get(key, False)
+        source = None
+        record.clear()
+        totals.clear()
+if source is not None:
+    raise SystemExit(f"Unterminated LCOV record for {source}")
+report("Frontend", sum(frontend_lines.values()), len(frontend_lines))
 
 # Count each production line once, even when several suites exercise it.
 root = Path.cwd() / "src"

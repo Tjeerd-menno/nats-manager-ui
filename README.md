@@ -156,12 +156,8 @@ docker run -d --name nats-dev \
   nats:latest -js -m 8222
 ```
 
-For this local container, set `CoreNats__Monitoring__BaseUrl=http://localhost:8222`
-on the backend. Aspire supplies its own URL automatically. Without an explicit URL,
-Core NATS subject and client discovery uses HTTPS on the NATS host and port 8222
-(or `CoreNats__Monitoring__DefaultPort`). It never retries over HTTP. Keep the
-[monitoring port](https://docs.nats.io/learn/monitoring/monitoring-endpoints)
-private. This global override applies to every environment.
+For this local container, set **Monitoring URL** to `http://localhost:8222` when
+registering the environment. Keep the [monitoring port](https://docs.nats.io/learn/monitoring/monitoring-endpoints) private.
 </details>
 
 ### First steps
@@ -173,6 +169,19 @@ private. This global override applies to every environment.
 5. Go to **Environments** and register a NATS server using the endpoint provided by Aspire for the NATS resource, together with the `nats-username` and `nats-password` values you configured. If you started NATS with the standalone Docker command above, use `nats://localhost:4222` because that command explicitly maps port `4222` and does not enable authentication by default.
 6. Test the connection — a green "Available" status indicates success.
 7. Explore JetStream, KV, Object Store, Services, and Core NATS for that environment.
+
+### Core NATS subject and client discovery
+
+An administrator can set **Monitoring URL** on each environment. Use the HTTP
+or HTTPS base URL reachable from the backend, without credentials, a query
+string or a fragment. A path prefix is allowed. Set each environment's own
+URL when connecting to multiple HTTP-only monitors.
+
+When this field is blank, discovery uses `CoreNats__Monitoring__BaseUrl` if
+configured. This fallback is shared across environments. Aspire supplies it
+for its local NATS server. With neither setting, discovery uses HTTPS on the
+NATS host and port 8222 (or `CoreNats__Monitoring__DefaultPort`). Discovery
+does not follow redirects or switch to another endpoint on failure.
 
 ### Using PostgreSQL
 
@@ -203,6 +212,13 @@ header into the matching request header for POST, PUT, PATCH and DELETE requests
 The browser app does this automatically. Clients that previously read the
 `XSRF-TOKEN` cookie must switch to the response header. Serve the app over HTTPS
 and preserve this header through any reverse proxy.
+
+If a proxy terminates TLS and forwards HTTP to the app, set
+`Security__KnownProxies__0=192.0.2.10` to the proxy's actual IP address as seen by
+the app. Use `__1`, `__2` and so on for additional proxy addresses. Configure each
+proxy to overwrite `X-Forwarded-Proto` with the original request scheme. The app
+trusts only the immediate proxy for this header and ignores it by default.
+This setting does not change the client IP used for rate limiting.
 
 Antiforgery validation, rate limiting and HTTPS redirection are all **on by default** — a
 deployment that configures nothing runs fully protected, and none of them is keyed off the

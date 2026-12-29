@@ -94,7 +94,12 @@ public static class WebApplicationBuilderExtensions
             .Bind(configuration.GetSection(CoreNatsMonitoringOptions.SectionName))
             .Validate(CoreNatsMonitoringOptions.IsValid, "CoreNats monitoring options are invalid. DefaultPort must be 1-65535, HttpTimeout must be between 0 and 60 seconds, and BaseUrl (when set) must be an absolute URL.")
             .ValidateOnStart();
-        services.AddHttpClient();
+        services.AddHttpClient(nameof(CoreNatsAdapter))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false
+            });
 
         services.AddOptions<BootstrapAdminOptions>()
             .Bind(configuration.GetSection(BootstrapAdminOptions.SectionName))

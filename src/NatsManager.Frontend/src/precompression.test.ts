@@ -16,9 +16,16 @@ beforeAll(async () => {
   production = await buildFrontend()
 }, 30_000)
 
-it('ships byte-identical gzip and Brotli variants for the production HTML, scripts and styles', () => {
+it('leaves the SPA entry document uncompressed for per-response CSP nonces', () => {
   const { files } = production
-  for (const extension of ['.html', '.js', '.css']) {
+  expect(files.get('index.html')!.toString()).toContain('<html lang="en">')
+  expect(files.has('index.html.gz')).toBe(false)
+  expect(files.has('index.html.br')).toBe(false)
+})
+
+it('ships byte-identical gzip and Brotli variants for production scripts and styles', () => {
+  const { files } = production
+  for (const extension of ['.js', '.css']) {
     const originals = [...files.keys()].filter(name => name.endsWith(extension))
     expect(originals.length).toBeGreaterThan(0)
     for (const name of originals) {
