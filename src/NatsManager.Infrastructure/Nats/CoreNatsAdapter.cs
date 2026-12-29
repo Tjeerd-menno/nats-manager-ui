@@ -15,7 +15,8 @@ public sealed partial class CoreNatsAdapter(
     INatsConnectionFactory connectionFactory,
     IHttpClientFactory httpClientFactory,
     IOptions<CoreNatsMonitoringOptions> monitoringOptions,
-    ILogger<CoreNatsAdapter> logger) : ICoreNatsAdapter
+    ILogger<CoreNatsAdapter> logger,
+    IEnvironmentConnectionResolver connectionResolver) : ICoreNatsAdapter
 {
     private readonly CoreNatsMonitoringOptions _monitoring = monitoringOptions.Value;
 
@@ -84,11 +85,12 @@ public sealed partial class CoreNatsAdapter(
         {
             var connection = (NatsConnection)await connectionFactory.GetConnectionAsync(environmentId, cancellationToken);
 
-            var httpClient = httpClientFactory.CreateClient();
+            var baseUrl = await GetMonitoringBaseUrlAsync(environmentId, connection, cancellationToken);
+            using var httpClient = httpClientFactory.CreateClient(nameof(CoreNatsAdapter));
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(_monitoring.HttpTimeout);
 
-            var url = $"{BuildMonitoringBaseUrl(connection)}/subsz?subs=1";
+            var url = $"{baseUrl}/subsz?subs=1";
             var json = await httpClient.GetStringAsync(url, cts.Token);
 
             using var doc = JsonDocument.Parse(json);
@@ -137,11 +139,12 @@ public sealed partial class CoreNatsAdapter(
         try
         {
             var connection = (NatsConnection)await connectionFactory.GetConnectionAsync(environmentId, cancellationToken);
-            var httpClient = httpClientFactory.CreateClient();
+            var baseUrl = await GetMonitoringBaseUrlAsync(environmentId, connection, cancellationToken);
+            using var httpClient = httpClientFactory.CreateClient(nameof(CoreNatsAdapter));
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             cts.CancelAfter(_monitoring.HttpTimeout);
 
-            var json = await httpClient.GetStringAsync($"{BuildMonitoringBaseUrl(connection)}/connz", cts.Token);
+            var json = await httpClient.GetStringAsync($"{baseUrl}/connz", cts.Token);
             using var doc = JsonDocument.Parse(json);
             return !doc.RootElement.TryGetProperty("connections", out var connections)
                 || connections.ValueKind != JsonValueKind.Array
@@ -159,10 +162,22 @@ public sealed partial class CoreNatsAdapter(
         }
     }
 
-    private string BuildMonitoringBaseUrl(NatsConnection connection) =>
-        !string.IsNullOrWhiteSpace(_monitoring.BaseUrl)
+    private async Task<string> GetMonitoringBaseUrlAsync(Guid environmentId, NatsConnection connection, CancellationToken ct)
+    {
+        var url = await connectionResolver.ResolveMonitoringUrlAsync(environmentId, ct);
+        if (!string.IsNullOrWhiteSpace(url))
+        {
+            var endpoint = new Uri(url, UriKind.Absolute);
+            if (endpoint.Scheme is not ("http" or "https") || endpoint.UserInfo.Length != 0
+                || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0)
+                throw new InvalidOperationException("Invalid environment monitoring base URL.");
+            return endpoint.AbsoluteUri.TrimEnd('/');
+        }
+
+        return !string.IsNullOrWhiteSpace(_monitoring.BaseUrl)
             ? _monitoring.BaseUrl.TrimEnd('/')
             : new UriBuilder(Uri.UriSchemeHttps, ExtractHost(connection), _monitoring.DefaultPort).Uri.GetLeftPart(UriPartial.Authority);
+    }
 
     private static NatsClientInfo ParseClientInfo(JsonElement client)
     {

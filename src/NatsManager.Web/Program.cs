@@ -63,10 +63,7 @@ static async Task ServeSpaAsync(HttpContext context, IWebHostEnvironment environ
         return;
     }
 
-    context.Response.ContentType = "text/html; charset=utf-8";
-    context.Response.ContentLength = indexFile.Length;
-    await using var stream = indexFile.CreateReadStream();
-    await stream.CopyToAsync(context.Response.Body, context.RequestAborted);
+    await FrontendCompression.ServeDocumentAsync(context, indexFile, "identity");
 }
 
 public partial class Program

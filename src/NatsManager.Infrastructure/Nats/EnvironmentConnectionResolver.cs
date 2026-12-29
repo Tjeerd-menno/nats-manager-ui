@@ -10,6 +10,17 @@ public sealed class EnvironmentConnectionResolver(
     IServiceScopeFactory scopeFactory,
     ICredentialEncryptionService encryptionService) : IEnvironmentConnectionResolver
 {
+    public async Task<string?> ResolveMonitoringUrlAsync(Guid environmentId, CancellationToken cancellationToken = default)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        // Missing or disabled environments must never fall back to a shared monitor.
+        return await context.Environments
+            .Where(e => e.Id == environmentId && e.IsEnabled)
+            .Select(e => e.MonitoringUrl)
+            .SingleAsync(cancellationToken);
+    }
+
     public async Task<EnvironmentConnectionInfo> ResolveAsync(Guid environmentId, CancellationToken cancellationToken = default)
     {
         using var scope = scopeFactory.CreateScope();

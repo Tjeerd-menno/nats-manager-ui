@@ -52,6 +52,8 @@ public sealed class AppHostFixture : IAsyncLifetime
     private string? _originalEncryptionKeyParameter;
     private string? _originalOpenIdentityStackEnabled;
 
+    public string ProductionWebRoot { get; } = Path.Combine(AppContext.BaseDirectory, "production-ui");
+    public string FrontendDirectory { get; private set; } = string.Empty;
     public string FrontendUrl { get; private set; } = string.Empty;
     public string BackendUrl { get; private set; } = string.Empty;
 
@@ -101,6 +103,9 @@ public sealed class AppHostFixture : IAsyncLifetime
         var nats = appHost.Resources.OfType<ContainerResource>().Single(r => r.Name == "nats");
         appHost.CreateResourceBuilder(nats).WithLifetime(ContainerLifetime.Session);
 
+        FrontendDirectory = Path.Combine(appHost.AppHostDirectory, "..", "NatsManager.Frontend");
+        Directory.CreateDirectory(ProductionWebRoot);
+
         // Inject ephemeral SQLite path into the backend project resource
         var backendResource = appHost.Resources.Single(r => r.Name == "backend");
         backendResource.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
@@ -109,6 +114,7 @@ public sealed class AppHostFixture : IAsyncLifetime
             context.EnvironmentVariables["BootstrapAdmin__Username"] = BootstrapAdminUsername;
             context.EnvironmentVariables["BootstrapAdmin__Password"] = BootstrapAdminPassword;
             context.EnvironmentVariables["Encryption__Key"] = EncryptionKey;
+            context.EnvironmentVariables["ASPNETCORE_WEBROOT"] = ProductionWebRoot;
             context.EnvironmentVariables["ASPNETCORE_ENVIRONMENT"] = "Testing";
 
             // Keep antiforgery enabled to exercise the header flow in both the API harness and the browser.

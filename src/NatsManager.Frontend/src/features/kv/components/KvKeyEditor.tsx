@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Modal, TextInput, Textarea, Stack, Button, Group, Alert } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { IconAlertCircle } from '@tabler/icons-react';
@@ -6,8 +5,7 @@ import { usePutKvKey } from '../hooks/useKv';
 import { useEnvironmentContext } from '../../environments/EnvironmentContext';
 import { validateNonEmpty } from '../../../shared/validation';
 
-interface KvKeyEditorProps {
-  opened: boolean;
+interface KvKeyFormProps {
   onClose: () => void;
   bucketName: string;
   editKey?: string;
@@ -16,7 +14,15 @@ interface KvKeyEditorProps {
   latin1?: boolean;
 }
 
-export function KvKeyEditor({ opened, onClose, bucketName, editKey, editValue, editRevision, latin1 }: Readonly<KvKeyEditorProps>) {
+export function KvKeyEditor({ opened, ...props }: Readonly<KvKeyFormProps & { opened: boolean }>) {
+  return (
+    <Modal opened={opened} onClose={props.onClose} title={props.editKey ? `Edit Key: ${props.editKey}` : 'Create Key'}>
+      {opened && <KvKeyForm {...props} />}
+    </Modal>
+  );
+}
+
+function KvKeyForm({ onClose, bucketName, editKey, editValue, editRevision, latin1 }: Readonly<KvKeyFormProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
   const putKey = usePutKvKey(selectedEnvironmentId, bucketName);
   const isEdit = !!editKey;
@@ -32,20 +38,6 @@ export function KvKeyEditor({ opened, onClose, bucketName, editKey, editValue, e
     },
   });
 
-  // Mantine's `form` object is a new reference on every render; its mutators are
-  // stable, so depend on those rather than suppressing the exhaustive-deps rule.
-  const { setValues } = form;
-
-  // Reset form values when modal opens
-  useEffect(() => {
-    if (opened) {
-      setValues({
-        key: editKey ?? '',
-        value: editValue ?? '',
-      });
-    }
-  }, [opened, editKey, editValue, setValues]);
-
   const handleSubmit = form.onSubmit((values) => {
     let binary = values.value;
     if (!latin1) {
@@ -60,46 +52,39 @@ export function KvKeyEditor({ opened, onClose, bucketName, editKey, editValue, e
         value: btoa(binary),
         expectedRevision: isEdit ? editRevision : undefined,
       },
-      {
-        onSuccess: () => {
-          form.reset();
-          onClose();
-        },
-      },
+      { onSuccess: onClose },
     );
   });
 
   return (
-    <Modal opened={opened} onClose={onClose} title={isEdit ? `Edit Key: ${editKey}` : 'Create Key'}>
-      <form onSubmit={handleSubmit}>
-        <Stack>
-          {isEdit && editRevision !== undefined && (
-            <Alert icon={<IconAlertCircle size={16} />} color="yellow" variant="light">
-              This will update revision {editRevision}. If the key has been modified since, the update will fail.
-            </Alert>
-          )}
-          <TextInput
-            label="Key"
-            required
-            disabled={isEdit}
-            {...form.getInputProps('key')}
-          />
-          <Textarea
-            label="Value"
-            description={latin1 ? 'This value will be saved as Latin-1.' : undefined}
-            autosize
-            minRows={4}
-            maxRows={12}
-            {...form.getInputProps('value')}
-          />
-          <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>Cancel</Button>
-            <Button type="submit" loading={putKey.isPending}>
-              {isEdit ? 'Update' : 'Create'}
-            </Button>
-          </Group>
-        </Stack>
-      </form>
-    </Modal>
+    <form onSubmit={handleSubmit}>
+      <Stack>
+        {isEdit && editRevision !== undefined && (
+          <Alert icon={<IconAlertCircle size={16} />} color="yellow" variant="light">
+            This will update revision {editRevision}. If the key has been modified since, the update will fail.
+          </Alert>
+        )}
+        <TextInput
+          label="Key"
+          required
+          disabled={isEdit}
+          {...form.getInputProps('key')}
+        />
+        <Textarea
+          label="Value"
+          description={latin1 ? 'This value will be saved as Latin-1.' : undefined}
+          autosize
+          minRows={4}
+          maxRows={12}
+          {...form.getInputProps('value')}
+        />
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Cancel</Button>
+          <Button type="submit" loading={putKey.isPending}>
+            {isEdit ? 'Update' : 'Create'}
+          </Button>
+        </Group>
+      </Stack>
+    </form>
   );
 }

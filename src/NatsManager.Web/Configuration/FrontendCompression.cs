@@ -1,6 +1,8 @@
 using System.IO.Compression;
+using System.Text;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Net.Http.Headers;
+using NatsManager.Web.Middleware;
 
 namespace NatsManager.Web.Configuration;
 
@@ -57,6 +59,12 @@ internal static class FrontendCompression
             return Results.StatusCode(StatusCodes.Status406NotAcceptable).ExecuteAsync(context);
         }
 
+        // The document and its policy share a fresh nonce, so static validators and sidecars cannot be reused.
+        if (path.Equals("index.html", StringComparison.OrdinalIgnoreCase))
+        {
+            return ServeDocumentAsync(context, original, encoding);
+        }
+
         var file = original;
         if (encoding != "identity")
         {
@@ -74,6 +82,34 @@ internal static class FrontendCompression
             enableRangeProcessing: true).ExecuteAsync(context);
     }
 
+    internal static async Task ServeDocumentAsync(HttpContext context, IFileInfo original, string encoding)
+    {
+        var response = context.Response;
+        response.ContentType = "text/html; charset=utf-8";
+        var nonce = SecurityHeadersMiddleware.SetDocumentStyleNonce(response);
+        if (encoding != "identity") response.Headers.ContentEncoding = encoding;
+        if (HttpMethods.IsHead(context.Request.Method)) return;
+
+        using var reader = new StreamReader(original.CreateReadStream());
+        var html = await reader.ReadToEndAsync(context.RequestAborted);
+        var root = html.IndexOf("<html", StringComparison.OrdinalIgnoreCase);
+        if (root >= 0) html = html.Insert(root + "<html".Length, $" nonce=\"{nonce}\"");
+
+        if (encoding == "identity")
+        {
+            await response.WriteAsync(html, context.RequestAborted);
+            return;
+        }
+
+        await using var compressed = OpenCompressionStream(response.Body, encoding);
+        await compressed.WriteAsync(Encoding.UTF8.GetBytes(html), context.RequestAborted);
+    }
+
+    private static Stream OpenCompressionStream(Stream output, string encoding) =>
+        encoding == "br"
+            ? new BrotliStream(output, CompressionLevel.Fastest, leaveOpen: true)
+            : new GZipStream(output, CompressionLevel.Optimal, leaveOpen: true);
+
     private static Task CompressAsync(HttpContext context, IFileInfo original, string contentType, string encoding)
     {
         // Runtime output can vary byte-for-byte. Use a weak validator and stream the full representation.
@@ -81,9 +117,7 @@ internal static class FrontendCompression
         return TypedResults.Stream(async output =>
         {
             await using var input = original.CreateReadStream();
-            await using Stream compressed = encoding == "br"
-                ? new BrotliStream(output, CompressionLevel.Fastest, leaveOpen: true)
-                : new GZipStream(output, CompressionLevel.Optimal, leaveOpen: true);
+            await using var compressed = OpenCompressionStream(output, encoding);
             await input.CopyToAsync(compressed, context.RequestAborted);
         }, contentType, lastModified: original.LastModified, entityTag: tag).ExecuteAsync(context);
     }

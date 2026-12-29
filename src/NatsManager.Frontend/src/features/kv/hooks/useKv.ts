@@ -87,7 +87,7 @@ export function useDeleteKvBucket(environmentId: string | null) {
 function useInvalidateKvKey(environmentId: string | null, bucketName: string | undefined) {
   const queryClient = useQueryClient();
   return (key: string) => Promise.all([
-    queryClient.invalidateQueries({ queryKey: queryKeys.kvKeys(environmentId, bucketName) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.kvKeysRoot(environmentId, bucketName) }),
     queryClient.invalidateQueries({ queryKey: queryKeys.kvBucket(environmentId, bucketName) }),
     queryClient.invalidateQueries({ queryKey: queryKeys.kvBuckets(environmentId) }),
     queryClient.invalidateQueries({ queryKey: queryKeys.kvKey(environmentId, bucketName, key) }),

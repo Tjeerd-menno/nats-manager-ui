@@ -6,7 +6,6 @@ import { useMemo, useState } from 'react';
 import { useKvKey, useKvKeyHistory, useDeleteKvKey } from '../hooks/useKv';
 import { useEnvironmentContext } from '../../environments/EnvironmentContext';
 import { LoadingState } from '../../../shared/LoadingState';
-import type { KvEntry } from '../types';
 import { KvKeyEditor } from './KvKeyEditor';
 import { OpenRelationshipMapButton } from '../../relationships/components/OpenRelationshipMapButton';
 import { formatDateTime } from '../../../shared/formatting';
@@ -43,7 +42,7 @@ function tryDecodeBase64(value: string | null) {
 
 export function KvKeyDetail({ bucketName, keyName }: Readonly<KvKeyDetailProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
-  const [editing, setEditing] = useState<KvEntry | null>(null);
+  const [editing, setEditing] = useState<{ text: string; latin1: boolean; revision: number } | null>(null);
 
   const { data: entry, isLoading } = useKvKey(selectedEnvironmentId, bucketName, keyName);
   const { data: historyData, isLoading: historyLoading } = useKvKeyHistory(selectedEnvironmentId, bucketName, keyName);
@@ -85,17 +84,27 @@ export function KvKeyDetail({ bucketName, keyName }: Readonly<KvKeyDetailProps>)
               resourceType="KvKey"
             />
           )}
-          <Button leftSection={<IconPencil size={16} />} variant="light" disabled={decodedValue === null} onClick={() => setEditing(entry)}>
+          <Button
+            leftSection={<IconPencil size={16} />}
+            variant="light"
+            disabled={decodedValue === null}
+            onClick={() => setEditing(decodedValue && { ...decodedValue, revision: entry.revision })}
+          >
             {decodedValue?.latin1 ? 'Edit as Latin-1' : 'Edit'}
           </Button>
           <Button leftSection={<IconTrash size={16} />} color="red" variant="light" onClick={handleDelete}>Delete</Button>
         </Group>
       </Group>
 
-      {decodedValue !== null && (
-        <KvKeyEditor opened={editing === entry} onClose={() => setEditing(null)} bucketName={bucketName}
-          editKey={keyName} editValue={decodedValue.text} editRevision={entry.revision} latin1={decodedValue.latin1} />
-      )}
+      <KvKeyEditor
+        opened={editing !== null}
+        onClose={() => setEditing(null)}
+        bucketName={bucketName}
+        editKey={keyName}
+        editValue={editing?.text}
+        editRevision={editing?.revision}
+        latin1={editing?.latin1}
+      />
 
       <Card withBorder p="md">
         <Stack gap="xs">

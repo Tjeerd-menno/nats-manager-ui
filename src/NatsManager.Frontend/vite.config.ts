@@ -33,7 +33,7 @@ function precompress(): Plugin {
       order: 'post',
       handler(_, bundle) {
         for (const file of Object.values(bundle)) {
-          if (!/\.(html|js|css)$/.test(file.fileName)) continue
+          if (file.fileName === 'index.html' || !/\.(html|js|css)$/.test(file.fileName)) continue
           const bytes = file.type === 'chunk' ? file.code : file.source
           this.emitFile({ type: 'asset', fileName: file.fileName + '.gz', source: gzipSync(bytes, { level: 6 }) })
           this.emitFile({ type: 'asset', fileName: file.fileName + '.br', source: brotliCompressSync(bytes) })

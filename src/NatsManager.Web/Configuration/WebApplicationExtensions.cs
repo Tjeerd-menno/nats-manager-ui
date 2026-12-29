@@ -1,4 +1,6 @@
+using System.Net;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 using NatsManager.Web.Endpoints;
 using NatsManager.Web.Hubs;
@@ -21,6 +23,21 @@ public static class WebApplicationExtensions
         var security = app.Services.GetRequiredService<IOptions<WebSecurityOptions>>().Value;
 
         app.UseExceptionHandler();
+
+        if (security.KnownProxies.Length > 0)
+        {
+            var forwarding = new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedProto };
+            forwarding.KnownIPNetworks.Clear();
+            forwarding.KnownProxies.Clear();
+            foreach (var address in security.KnownProxies)
+            {
+                forwarding.KnownProxies.Add(IPAddress.Parse(address));
+            }
+
+            // ForwardedHeadersMiddleware skips its trust check when the peer address is missing.
+            app.UseWhen(context => context.Connection.RemoteIpAddress is not null,
+                branch => branch.UseForwardedHeaders(forwarding));
+        }
 
         if (!app.Environment.IsDevelopment() && security.EnableHttpsRedirection)
         {

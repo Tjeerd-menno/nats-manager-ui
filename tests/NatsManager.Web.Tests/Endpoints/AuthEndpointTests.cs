@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using NatsManager.Web.Tests.Middleware;
 using Shouldly;
 
 namespace NatsManager.Web.Tests.Endpoints;
@@ -13,6 +14,35 @@ public sealed class AuthEndpointTests : IClassFixture<NatsManagerWebAppFactory>
     {
         _factory = factory;
         _client = factory.CreateAnonymousClient();
+    }
+
+    [Fact]
+    public async Task Login_ShouldEstablishPrivateCookieBeforeTabsRequestTheirTokens()
+    {
+        using var app = _factory.WithSecurityOptions(antiforgery: true);
+        using var client = app.CreateClient();
+        var ct = TestContext.Current.CancellationToken;
+        var credentials = new
+        {
+            Username = NatsManagerWebAppFactory.BootstrapAdminUsername,
+            Password = NatsManagerWebAppFactory.BootstrapAdminPassword
+        };
+
+        client.DefaultRequestHeaders.Add(TestAuthHandler.AuthModeHeaderName, "anonymous");
+        using var login = await client.PostAsJsonAsync("/api/auth/login", credentials, ct);
+        login.StatusCode.ShouldBe(HttpStatusCode.OK);
+        login.Headers.Contains("X-XSRF-TOKEN").ShouldBeFalse();
+        var cookies = login.Headers.GetValues("Set-Cookie");
+        cookies.ShouldContain(c => c.StartsWith(".AspNetCore.Antiforgery.", StringComparison.Ordinal)
+            && c.Contains("httponly", StringComparison.OrdinalIgnoreCase));
+
+        client.DefaultRequestHeaders.Remove(TestAuthHandler.AuthModeHeaderName);
+        using var me = await client.GetAsync("/api/auth/me", ct);
+        me.Headers.GetValues("X-XSRF-TOKEN").Single().ShouldNotBeNullOrWhiteSpace();
+        if (me.Headers.TryGetValues("Set-Cookie", out var updatedCookies))
+        {
+            updatedCookies.ShouldNotContain(c => c.StartsWith(".AspNetCore.Antiforgery.", StringComparison.Ordinal));
+        }
     }
 
     [Fact]

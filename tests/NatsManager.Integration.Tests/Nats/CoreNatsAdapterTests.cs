@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using NATS.Client.Core;
 using NatsManager.Application.Modules.CoreNats.Models;
+using NatsManager.Application.Modules.Environments.Ports;
 using NatsManager.Infrastructure.Configuration;
 using NatsManager.Infrastructure.Nats;
 using NatsManager.Integration.Tests.Infrastructure;
@@ -9,6 +10,8 @@ namespace NatsManager.Integration.Tests.Nats;
 
 public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationTestBase(fixture)
 {
+    private StaticEnvironmentConnectionResolver Resolver => new(new EnvironmentConnectionInfo(NatsUrl, "Integration Test", true));
+
     private CoreNatsAdapter CreateAdapter(IHttpClientFactory? monitoring = null)
     {
         var options = Options.Create(new CoreNatsMonitoringOptions
@@ -16,7 +19,7 @@ public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationT
             BaseUrl = monitoring is null ? null : "https://monitor.example.test/nats/"
         });
         var factory = monitoring ?? new DefaultHttpClientFactory();
-        return new CoreNatsAdapter(ConnectionFactory, factory, options, NullLogger<CoreNatsAdapter>());
+        return new CoreNatsAdapter(ConnectionFactory, factory, options, NullLogger<CoreNatsAdapter>(), Resolver);
     }
 
     [Fact]
@@ -114,7 +117,7 @@ public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationT
     {
         using var monitoring = new MonitoringResponse("""{"subscriptions":[],"connections":[]}""");
         var options = Options.Create(new CoreNatsMonitoringOptions { BaseUrl = baseUrl, DefaultPort = 18223 });
-        var adapter = new CoreNatsAdapter(ConnectionFactory, monitoring, options, NullLogger<CoreNatsAdapter>());
+        var adapter = new CoreNatsAdapter(ConnectionFactory, monitoring, options, NullLogger<CoreNatsAdapter>(), Resolver);
         var expected = baseUrl ?? $"https://{new Uri(NatsUrl).Host}:18223/";
         var ct = TestContext.Current.CancellationToken;
 
@@ -130,7 +133,7 @@ public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationT
     {
         using var monitoring = new MonitoringResponse(null);
         var adapter = new CoreNatsAdapter(ConnectionFactory, monitoring,
-            Options.Create(new CoreNatsMonitoringOptions()), NullLogger<CoreNatsAdapter>());
+            Options.Create(new CoreNatsMonitoringOptions()), NullLogger<CoreNatsAdapter>(), Resolver);
 
         var result = await adapter.ListSubjectsAsync(EnvironmentId, TestContext.Current.CancellationToken);
 

@@ -6,8 +6,7 @@ import { theme } from './theme'
 import { AppProviders } from './AppProviders'
 import '@mantine/core/styles.css'
 
-const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
-const styleNonce = navigation?.serverTiming?.find(metric => metric.name === 'styleNonce')?.description
+const styleNonce = document.documentElement.nonce
 
 // The modal scroll lock uses get-nonce independently of MantineProvider.
 if (styleNonce) Object.assign(globalThis, { __webpack_nonce__: styleNonce })
