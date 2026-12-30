@@ -63,7 +63,7 @@ static async Task ServeSpaAsync(HttpContext context, IWebHostEnvironment environ
         return;
     }
 
-    await FrontendCompression.ServeDocumentAsync(context, indexFile, "identity");
+    await FrontendCompression.ServeDocumentAsync(context, indexFile, FrontendCompression.IdentityEncoding);
 }
 
 public partial class Program

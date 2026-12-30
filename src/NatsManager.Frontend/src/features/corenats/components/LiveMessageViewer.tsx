@@ -49,7 +49,7 @@ function decodeBase64Bytes(base64: string, maxBytes?: number): Uint8Array {
   const length = maxBytes !== undefined ? Math.min(binary.length, maxBytes) : binary.length;
   const bytes = new Uint8Array(length);
   for (let i = 0; i < length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
+    bytes[i] = binary.codePointAt(i)!;
   }
   return bytes;
 }

@@ -58,8 +58,7 @@ export function upsertRecords<T extends object>(
   const update = collection.update as (key: string | number, callback: (draft: T) => void) => unknown;
 
   const toInsert: T[] = [];
-  for (let i = 0; i < entries.length; i += 1) {
-    const entry = entries[i]!;
+  for (const entry of entries) {
     if (has.call(collection, entry.key)) {
       update.call(collection, entry.key, (draft: T) => {
         Object.assign(draft, entry.record);
@@ -99,8 +98,7 @@ export function trimCollectionByEnvironment<T extends { environmentId: string }>
 ) {
   const all = collection.toArray as T[];
   const records: T[] = [];
-  for (let i = 0; i < all.length; i += 1) {
-    const record = all[i]!;
+  for (const record of all) {
     if (record.environmentId === environmentId) {
       records.push(record);
     }

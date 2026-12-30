@@ -66,8 +66,7 @@ function useResourceNavigation<T extends SearchResult>(results: T[] = EMPTY_RESU
 
   const environmentsById = useMemo(() => {
     const map = new Map<string, (typeof environments)[number]>();
-    for (let i = 0; i < environments.length; i += 1) {
-      const env = environments[i]!;
+    for (const env of environments) {
       map.set(env.id, env);
     }
     return map;

@@ -28,7 +28,7 @@ function tryDecodeBase64(value: string | null) {
   const length = raw.length;
   const bytes = new Uint8Array(length);
   for (let i = 0; i < length; i += 1) {
-    const code = raw.charCodeAt(i);
+    const code = raw.codePointAt(i)!;
     if (code < 32 && code !== 9 && code !== 10 && code !== 13) return null;
     bytes[i] = code;
   }

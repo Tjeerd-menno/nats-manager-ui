@@ -8,6 +8,8 @@ namespace NatsManager.Web.Configuration;
 
 internal static class FrontendCompression
 {
+    internal const string IdentityEncoding = "identity";
+
     internal static IApplicationBuilder UseFrontendCompression(this IApplicationBuilder app, bool spaFallback = false)
     {
         var environment = app.ApplicationServices.GetRequiredService<IWebHostEnvironment>();
@@ -66,7 +68,7 @@ internal static class FrontendCompression
         }
 
         var file = original;
-        if (encoding != "identity")
+        if (encoding != IdentityEncoding)
         {
             context.Response.Headers.ContentEncoding = encoding;
             path += encoding == "br" ? ".br" : ".gz";
@@ -87,7 +89,7 @@ internal static class FrontendCompression
         var response = context.Response;
         response.ContentType = "text/html; charset=utf-8";
         var nonce = SecurityHeadersMiddleware.SetDocumentStyleNonce(response);
-        if (encoding != "identity") response.Headers.ContentEncoding = encoding;
+        if (encoding != IdentityEncoding) response.Headers.ContentEncoding = encoding;
         if (HttpMethods.IsHead(context.Request.Method)) return;
 
         using var reader = new StreamReader(original.CreateReadStream());
@@ -95,7 +97,7 @@ internal static class FrontendCompression
         var root = html.IndexOf("<html", StringComparison.OrdinalIgnoreCase);
         if (root >= 0) html = html.Insert(root + "<html".Length, $" nonce=\"{nonce}\"");
 
-        if (encoding == "identity")
+        if (encoding == IdentityEncoding)
         {
             await response.WriteAsync(html, context.RequestAborted);
             return;
@@ -133,9 +135,9 @@ internal static class FrontendCompression
         var wildcard = Quality("*");
         var br = Quality("br") ?? wildcard ?? 0;
         var gzip = Quality("gzip") ?? wildcard ?? 0;
-        var identity = Quality("identity");
+        var identity = Quality(IdentityEncoding);
         if (br > 0 && br >= gzip && br >= (identity ?? 0)) return "br";
-        var fallback = identity == 0 || (identity is null && wildcard == 0) ? null : "identity";
+        var fallback = identity == 0 || (identity is null && wildcard == 0) ? null : IdentityEncoding;
         return gzip > 0 && gzip >= (identity ?? 0) ? "gzip" : fallback;
     }
 }

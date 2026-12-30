@@ -1,6 +1,18 @@
 import { maskCredentials, maskCredentialsPrefix } from './maskCredentials';
 
 describe('maskCredentialsPrefix', () => {
+  it('masks escaped values and mixed-case keys at every preview boundary', () => {
+    const input = JSON.stringify({ text: '🚀', 'API-key': 'sensitive "quoted" value', Authorization: 'x'.repeat(100) });
+    const masked = '{"text":"🚀","API-key": "***REDACTED***","Authorization": "***REDACTED***"}';
+    expect(maskCredentials(input)).toBe(masked);
+    for (let limit = 0; limit <= masked.length + 1; limit += 1) {
+      expect(maskCredentialsPrefix(input, limit)).toEqual({
+        text: masked.slice(0, limit),
+        truncated: limit < masked.length,
+      });
+    }
+  });
+
   const cases: Array<{ name: string; input: string; maxLength: number }> = [
     { name: 'plain text without quotes shorter than max', input: 'hello world', maxLength: 20 },
     { name: 'plain text without quotes longer than max', input: 'hello world 123456789', maxLength: 8 },

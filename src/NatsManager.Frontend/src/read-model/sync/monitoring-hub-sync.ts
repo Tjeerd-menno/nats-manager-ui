@@ -147,8 +147,7 @@ export function writeMonitoringHistory(environmentId: string, snapshots: Monitor
   const environments = new Set<string>();
   let lastRecord: MonitoringSnapshotRecord | null = null;
 
-  for (let i = 0; i < snapshots.length; i += 1) {
-    const snapshot = snapshots[i]!;
+  for (const snapshot of snapshots) {
     const record = toMonitoringSnapshotRecord(snapshot, 'Connected', snapshot.timestamp);
     deduplicated.set(record.id, record);
     environments.add(record.environmentId);

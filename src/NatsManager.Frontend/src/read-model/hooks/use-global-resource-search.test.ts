@@ -44,6 +44,10 @@ it('applies all filters together and updates the matches when the environment ch
   } as const;
   const { result, rerender } = renderHook(useMatchingNames, { initialProps: filters as GlobalResourceSearchOptions });
   expect(result.current).toEqual(['Billing dev']);
+  rerender({ ...filters, sortBy: 'name' });
+  expect(result.current).toEqual(['Billing dev']);
+  rerender({ ...filters, sortBy: 'resourceType' });
+  expect(result.current).toEqual(['Billing dev']);
   rerender({ ...filters, environmentId: 'prod' });
   expect(result.current).toEqual(['Billing prod']);
   rerender({ ...filters, query: ' B ' });
