@@ -1,4 +1,5 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { BroadcastChannel as NodeBroadcastChannel } from 'node:worker_threads';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { apiClient } from '../../api/client';
 import { renderWithProviders } from '../../test-utils';
 import { AuthProvider } from './AuthProvider';
@@ -56,7 +57,22 @@ it('posts the session token in the OIDC logout form without reading a cookie', a
   const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(vi.fn());
   renderWithProviders(<AuthProvider><SignOut /></AuthProvider>);
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+  const signOut = await screen.findByRole('button', { name: 'Sign out' });
+
+  // Another Vitest worker signs out between finding the button and dispatching the click.
+  const worker = new NodeBroadcastChannel('nats-admin:session');
+  const witness = new NodeBroadcastChannel('nats-admin:session');
+  try {
+    await act(async () => {
+      const delivered = new Promise<void>(resolve => { witness.onmessage = () => resolve(); });
+      worker.postMessage('/login');
+      await delivered;
+    });
+  } finally {
+    worker.close();
+    witness.close();
+  }
+  fireEvent.click(signOut);
 
   expect(submit).toHaveBeenCalledOnce();
   const form = submit.mock.contexts[0] as HTMLFormElement;

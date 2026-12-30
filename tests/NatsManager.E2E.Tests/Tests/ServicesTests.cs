@@ -11,7 +11,7 @@ public sealed class ServicesTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task ServicesPage_ShowsNoEnvironmentMessage_WhenNoEnvironmentSelected()
     {
-        await LoginAsAdminAsync("/services");
+        await LoginWithoutSelectedEnvironmentAsync("/services");
 
         await Expect(Page.GetByText("Select an environment to view services"))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });

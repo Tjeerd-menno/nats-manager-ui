@@ -13,7 +13,7 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task KvPage_ShowsNoEnvironmentMessage_WhenNoEnvironmentSelected()
     {
-        await LoginAsAdminAsync("/kv/buckets");
+        await LoginWithoutSelectedEnvironmentAsync("/kv/buckets");
 
         await Expect(Page.GetByText("Select an environment to view KV buckets"))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });

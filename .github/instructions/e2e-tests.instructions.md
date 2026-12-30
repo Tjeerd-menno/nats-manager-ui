@@ -9,7 +9,7 @@ applyTo: "tests/NatsManager.E2E.Tests/**"
 - **Playwright** (.NET) for browser automation
 - **xUnit v3** with assembly-level `AppHostFixture` (starts Aspire app once for all tests)
 - Headless Chromium by default
-- Tests run sequentially (`DisableTestParallelization = true`)
+- Up to four tests share the backend and database in parallel. Each test has its own browser context.
 
 ## Test Base Class
 
@@ -17,6 +17,7 @@ Extend `E2ETestBase` which provides:
 
 - `Page` — Playwright `IPage` instance (fresh context per test)
 - `LoginAsAdminAsync(path)` — auth via API, copy cookies to browser, navigate
+- `LoginWithoutSelectedEnvironmentAsync(path)` — register two choices and verify the selector stays empty. The UI auto-selects a sole environment.
 - `LoginAndSetupEnvironmentAsync(path)` — login + register NATS environment + select it in the UI
 - `CreateAuthenticatedHttpClientAsync()` — returns `(HttpClient, Handler)` for API-level tests
 - `RegisterNatsEnvironmentAsync(client, name)` — register environment pointing to Aspire NATS container
