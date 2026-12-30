@@ -173,6 +173,47 @@ describe('GlobalSearch', () => {
     expect(navigate).toHaveBeenCalledWith(path, { state: { environmentId: 'env-2' } });
   });
 
+  it.each(['click', 'keyboard'])('keeps the bookmark destination after results reorder (%s)', async (method) => {
+    const user = userEvent.setup();
+    const dev = { environmentId: 'env-1', resourceType: 'Stream', resourceId: 'orders', displayName: 'Orders' };
+    const prod = { ...dev, environmentId: 'env-2' };
+    mockUseSearch.mockReturnValue({ data: [dev, prod], isLoading: false } as ReturnType<typeof useSearch>);
+    const { rerender } = renderSearch(<GlobalSearch />);
+    await user.type(screen.getByPlaceholderText('Search bookmarks...'), 'or');
+    const option = await screen.findByRole('option', { name: /orders.*production/i });
+
+    if (method === 'keyboard') {
+      for (const result of screen.getAllByRole('option')) result.scrollIntoView = vi.fn();
+      await user.keyboard('{ArrowDown}{ArrowDown}');
+      expect(screen.getByRole('combobox')).toHaveAttribute('aria-activedescendant', option.id);
+    }
+
+    mockUseSearch.mockReturnValue({ data: [prod, dev], isLoading: false } as ReturnType<typeof useSearch>);
+    rerender(<GlobalSearch />);
+    expect(screen.getAllByRole('option')[0]).toBe(option);
+    if (method === 'keyboard') await user.keyboard('{Enter}');
+    else await user.click(option);
+    expect(navigate).toHaveBeenCalledWith('/jetstream/streams/orders', { state: { environmentId: 'env-2' } });
+  });
+
+  it('does not open a replacement bookmark when the highlighted one disappears', async () => {
+    const user = userEvent.setup();
+    const result = { environmentId: 'env-1', resourceType: 'Stream', resourceId: 'orders', displayName: 'Orders' };
+    mockUseSearch.mockReturnValue({ data: [result], isLoading: false } as ReturnType<typeof useSearch>);
+    const { rerender } = renderSearch(<GlobalSearch />);
+    await user.type(screen.getByPlaceholderText('Search bookmarks...'), 'or');
+    const option = await screen.findByRole('option', { name: /orders.*development/i });
+    option.scrollIntoView = vi.fn();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('combobox')).toHaveAttribute('aria-activedescendant', option.id);
+
+    mockUseSearch.mockReturnValue({ data: [{ ...result, environmentId: 'env-2' }], isLoading: false } as ReturnType<typeof useSearch>);
+    rerender(<GlobalSearch />);
+    expect(await screen.findByRole('option', { name: /orders.*production/i })).toBeVisible();
+    await user.keyboard('{Enter}');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('resolves authorized off-page results and labels the selected environment without opening unavailable ones', async () => {
     const user = userEvent.setup();
     const items = Array.from({ length: 100 }, (_, i) => ({ id: `env-${i}`, name: `Dev ${i}` }));

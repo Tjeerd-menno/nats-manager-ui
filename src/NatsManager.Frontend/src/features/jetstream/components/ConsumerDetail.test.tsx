@@ -71,7 +71,11 @@ describe('ConsumerDetail', () => {
     mockUseConsumer.mockReturnValue({ data, refetch } as unknown as ReturnType<typeof useConsumer>);
     renderWithProviders(<ConsumerDetail {...props} />);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Refresh' }));
-    expect(await screen.findByText('Ack Pending 12 → 7 (-5)')).toBeVisible();
+    const reading = await screen.findByText('Ack Pending 12 → 7 (-5)');
+    expect(reading).toBeVisible();
+    const changes = reading.closest('output');
+    expect(changes).toHaveRole('status');
+    expect(changes).toHaveAttribute('aria-atomic', 'true');
     expect(screen.getByText('Ack Floor 28 → 33 (+5)')).toBeVisible();
     expect(screen.getByText('Pending 5 (unchanged)')).toBeVisible();
   });

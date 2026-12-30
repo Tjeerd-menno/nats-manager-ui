@@ -1,6 +1,6 @@
 import { matchPath, useLocation } from 'react-router-dom';
 import { IconBookmark, IconChevronRight, IconX } from '@tabler/icons-react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRowActivation } from '../../shared/useRowActivation';
 import { useAppNavigate } from '../../shared/useAppNavigate';
 import {
@@ -90,10 +90,13 @@ function useResourceNavigation<T extends SearchResult>(results: T[] = EMPTY_RESU
   return useMemo(() => results.map(result => {
     const environment = result.environmentId ? environmentsById.get(result.environmentId) : undefined;
     const path = buildNavigationUrl(result);
-    const label = environment?.name ?? 'Environment unavailable';
+    let label = environment?.name ?? 'Environment unavailable';
+    if (!path) {
+      label += result.resourceType === 'ObjectItem' ? ' · Unsupported object name' : ' · Unsupported bookmark';
+    }
     return {
       result,
-      label: path ? label : label + (result.resourceType === 'ObjectItem' ? ' · Unsupported object name' : ' · Unsupported bookmark'),
+      label,
       open: environment && path ? () => {
         navigate(path, { state: { environmentId: environment.id } });
         onOpen?.(path);
@@ -132,7 +135,7 @@ function currentBookmark(path: string, environmentId: string | null) {
       return;
     }
     const child = segments[5];
-    const name = child ? segments[3] : segments.filter(Boolean).at(-1);
+    const name = child ? segments[3] : segments.findLast(Boolean);
     const id = resourceType === 'Environment' ? name : environmentId;
     if (!name || !id) return;
     return { resourceType, resourceId: child ? name + '/' + child : name, environmentId: id };
@@ -170,6 +173,10 @@ interface SearchProps {
   readonly target?: ReturnType<typeof currentBookmark>;
 }
 
+function bookmarkKey(result: SearchResult) {
+  return JSON.stringify([result.environmentId, result.resourceType, result.resourceId]);
+}
+
 export function GlobalSearch({ onOpen, target }: SearchProps = {}) {
   const [query, setQuery] = useState('');
   const [debouncedQuery] = useDebouncedValue(query, 300);
@@ -177,9 +184,23 @@ export function GlobalSearch({ onOpen, target }: SearchProps = {}) {
   const links = useResourceNavigation(search.data, onOpen);
   const pending = search.isLoading || query !== debouncedQuery;
   const store = useCombobox({ onDropdownClose: () => store.resetSelectedOption() });
-  const hint = query.length < 2 ? 'Type at least 2 characters to search.'
-    : store.dropdownOpened ? 'Use the arrow keys to choose, then press Enter.'
-      : 'Press the down arrow to show results again.';
+  const { getSelectedOptionIndex, updateSelectedOptionIndex } = store;
+  const previousResults = useRef(search.data);
+
+  // React moves the highlighted option by key, but Mantine submits by index on Enter.
+  useLayoutEffect(() => {
+    const selected = previousResults.current?.[getSelectedOptionIndex()];
+    previousResults.current = search.data;
+    if (!selected) return;
+
+    const key = bookmarkKey(selected);
+    updateSelectedOptionIndex(search.data?.findIndex(result => bookmarkKey(result) === key) ?? -1);
+  }, [search.data, getSelectedOptionIndex, updateSelectedOptionIndex]);
+
+  const navigationHint = store.dropdownOpened
+    ? 'Use the arrow keys to choose, then press Enter.'
+    : 'Press the down arrow to show results again.';
+  const hint = query.length < 2 ? 'Type at least 2 characters to search.' : navigationHint;
 
   return (
     <Stack gap="sm">
@@ -220,7 +241,11 @@ export function GlobalSearch({ onOpen, target }: SearchProps = {}) {
               </Group>
             )}
             {!pending && links.map(({ result, label, open }, i) => (
-              <Combobox.Option key={i} value={String(i)} disabled={!open}>
+              <Combobox.Option
+                key={bookmarkKey(result)}
+                value={String(i)}
+                disabled={!open}
+              >
                 <Text size="sm" fw={500}>{result.displayName}</Text>
                 <Text size="xs">{label} · {resourceLabels.get(result.resourceType) ?? result.resourceType}</Text>
                 {result.description && result.description !== result.displayName && <Text size="xs">{result.description}</Text>}

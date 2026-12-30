@@ -75,7 +75,7 @@ function KvKeyForm({
     <form onSubmit={handleSubmit}>
       <Stack>
         <Text fw={600}>{environment} · {bucketName}{isEdit && <> / {editKey}</>}</Text>
-        {conflict ? (
+        {conflict && (
           <Alert color="orange" title="This key changed while you were editing" role="alert">
             <Stack gap="xs">
               <Text size="sm">Your draft is still below. Compare it with the latest value before updating.</Text>
@@ -99,9 +99,11 @@ function KvKeyForm({
               )}
             </Stack>
           </Alert>
-        ) : putKey.error ? (
+        )}
+        {!conflict && putKey.error && (
           <Alert color="red" role="alert">Could not save this key. Check your access and try again.</Alert>
-        ) : isEdit && revision !== undefined && (
+        )}
+        {!putKey.error && isEdit && revision !== undefined && (
           <Alert icon={<IconAlertCircle size={16} />} color="yellow" variant="light">
             This will update revision {revision}. If the key has been modified since, the update will fail.
           </Alert>

@@ -106,11 +106,12 @@ export function useResourceRelationshipMap({
     [environmentId, navigate]
   );
 
+  const selection = selectedNode?.environmentId === environmentId ? selectedNode : null;
   return {
     ...query,
-    selectedNode: selectedNode?.environmentId === environmentId
-      ? (query.data ? query.data.nodes.find(node => node.nodeId === selectedNode.nodeId) ?? null : selectedNode)
-      : null,
+    selectedNode: selection && query.data
+      ? query.data.nodes.find(node => node.nodeId === selection.nodeId) ?? null
+      : selection,
     setSelectedNode,
     recenter,
     openDetails,

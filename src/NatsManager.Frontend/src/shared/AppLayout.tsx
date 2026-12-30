@@ -30,6 +30,19 @@ import { BookmarkSearch } from '../features/search/SearchPage';
 import { queryClient } from '../api/queryClient';
 import '@mantine/notifications/styles.css';
 
+function environmentPageTitle(group: string | undefined, item: string | undefined, query: URLSearchParams) {
+  if (item === 'relationships') {
+    return [query.get('resourceId') ?? query.get('id'), 'Relationship map'].filter(Boolean).join(' · ');
+  }
+  if (item === 'monitoring') return 'Cluster observability';
+  return group ? 'Environment' : 'Environments';
+}
+
+function jetStreamPageTitle(stream?: string, consumer?: string) {
+  if (consumer) return consumer + ' in ' + stream + ' · Consumer';
+  return stream ? stream + ' · Stream' : 'JetStream';
+}
+
 function useWorkspaceTitle(selectedId: string | null) {
   const match = useMatch('/:section/:group?/:item?/:kind?/:child?');
   const { section, group, item, child } = match?.params ?? {};
@@ -39,15 +52,8 @@ function useWorkspaceTitle(selectedId: string | null) {
   let page: string;
   switch (section) {
     case 'dashboard': page = 'Dashboard'; break;
-    case 'environments':
-      if (item === 'relationships') page = [query.get('resourceId') ?? query.get('id'), 'Relationship map'].filter(Boolean).join(' · ');
-      else if (item === 'monitoring') page = 'Cluster observability';
-      else page = group ? 'Environment' : 'Environments';
-      break;
-    case 'jetstream':
-      if (child) page = child + ' in ' + item + ' · Consumer';
-      else page = item ? item + ' · Stream' : 'JetStream';
-      break;
+    case 'environments': page = environmentPageTitle(group, item, query); break;
+    case 'jetstream': page = jetStreamPageTitle(item, child); break;
     case 'kv': page = path ? path + ' · Key-Value' : 'Key-Value'; break;
     case 'objectstore': page = path ? path + ' · Object Store' : 'Object Store'; break;
     case 'services': page = [group, query.get('instance'), 'Services'].filter(Boolean).join(' · '); break;

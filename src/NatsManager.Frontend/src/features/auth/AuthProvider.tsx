@@ -63,25 +63,25 @@ export function AuthProvider({
         skipCurrentUserBootstrap ? null : apiClient.get<AuthUser | null>('/auth/me'),
       ]);
 
-      if (!isDisposed) {
-        if (configResult.status === 'fulfilled' && configResult.value.data) {
-          setAuthConfig(configResult.value.data);
-        }
+      if (isDisposed) return;
 
-        if (userResult.status === 'fulfilled' && userResult.value) {
-          setUser(userResult.value.data);
-          if (sessionStorage.getItem(OIDC_LOGIN_PENDING)) {
-            sessionStorage.removeItem(OIDC_LOGIN_PENDING);
-            if (userResult.value.data?.authProvider === 'oidc') channel.postMessage('/dashboard');
-          }
-        }
-
-        if (userResult.status === 'rejected') {
-          const error = userResult.reason;
-          if (!isAxiosError(error) || error.response?.status !== 401) setSessionCheckFailed(true);
-        }
-        setIsLoading(false);
+      if (configResult.status === 'fulfilled' && configResult.value.data) {
+        setAuthConfig(configResult.value.data);
       }
+
+      if (userResult.status === 'fulfilled' && userResult.value) {
+        setUser(userResult.value.data);
+        if (sessionStorage.getItem(OIDC_LOGIN_PENDING)) {
+          sessionStorage.removeItem(OIDC_LOGIN_PENDING);
+          if (userResult.value.data?.authProvider === 'oidc') channel.postMessage('/dashboard');
+        }
+      }
+
+      if (userResult.status === 'rejected') {
+        const error = userResult.reason;
+        if (!isAxiosError(error) || error.response?.status !== 401) setSessionCheckFailed(true);
+      }
+      setIsLoading(false);
     }
 
     if (!skipCurrentUserBootstrap) preloadAppLayout();

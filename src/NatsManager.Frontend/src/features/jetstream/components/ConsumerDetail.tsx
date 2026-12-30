@@ -77,18 +77,18 @@ export function ConsumerDetail({ streamName, consumerName, backToStream }: Reado
         }}
         refreshing={isFetching}
       />
-      <div role="status" aria-atomic="true" hidden={!previous || !!error}>
+      <output aria-atomic="true" hidden={!previous || !!error}>
         {previous && !error && (
-          <Stack gap={2}>
-            <Text size="sm" fw={600}>Changes since refresh</Text>
-            <Text size="sm">Ack Pending {change(previous.numAckPending, consumer.numAckPending)}</Text>
-            <Text size="sm">Ack Floor {change(previous.state.ackFloor, consumer.state.ackFloor)}</Text>
-            <Text size="sm">Redelivered {change(previous.numRedelivered, consumer.numRedelivered)}</Text>
-            <Text size="sm">Pending {change(previous.numPending, consumer.numPending)}</Text>
-            <Text size="sm">Last delivery sequence {change(previous.state.delivered, consumer.state.delivered)}</Text>
-          </Stack>
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <Text component="span" size="sm" fw={600}>Changes since refresh</Text>
+            <Text component="span" size="sm">Ack Pending {change(previous.numAckPending, consumer.numAckPending)}</Text>
+            <Text component="span" size="sm">Ack Floor {change(previous.state.ackFloor, consumer.state.ackFloor)}</Text>
+            <Text component="span" size="sm">Redelivered {change(previous.numRedelivered, consumer.numRedelivered)}</Text>
+            <Text component="span" size="sm">Pending {change(previous.numPending, consumer.numPending)}</Text>
+            <Text component="span" size="sm">Last delivery sequence {change(previous.state.delivered, consumer.state.delivered)}</Text>
+          </span>
         )}
-      </div>
+      </output>
       {consumer.description && <Text c="dimmed">{consumer.description}</Text>}
 
       <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }}>

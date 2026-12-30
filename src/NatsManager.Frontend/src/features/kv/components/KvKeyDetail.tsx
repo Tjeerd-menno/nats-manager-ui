@@ -52,8 +52,6 @@ export function KvKeyDetail({ bucketName, keyName }: Readonly<KvKeyDetailProps>)
   const [deleting, setDeleting] = useState(false);
   const { data: entry, isLoading, error, refetch, dataUpdatedAt, isFetching } = useKvKey(selectedEnvironmentId, bucketName, keyName);
   const historyQuery = useKvKeyHistory(selectedEnvironmentId, bucketName, keyName);
-  const revisions = historyQuery.data?.items ?? [];
-  const compact = useMediaQuery('(max-width: 62em)');
   const deleteKey = useDeleteKvKey(selectedEnvironmentId, bucketName);
   const decodedValue = useMemo(
     () => (entry ? tryDecodeBase64(entry.value) : null),
@@ -87,13 +85,11 @@ export function KvKeyDetail({ bucketName, keyName }: Readonly<KvKeyDetailProps>)
       <Group justify="space-between">
         <Title order={1} size="h3">{keyName}</Title>
         <Group>
-          {selectedEnvironmentId && (
-            <OpenRelationshipMapButton
-              environmentId={selectedEnvironmentId}
-              resourceId={`${bucketName}/${keyName}`}
-              resourceType="KvKey"
-            />
-          )}
+          <OpenRelationshipMapButton
+            environmentId={selectedEnvironmentId}
+            resourceId={`${bucketName}/${keyName}`}
+            resourceType="KvKey"
+          />
           <Button
             leftSection={<IconPencil size={16} />}
             variant="light"
@@ -134,42 +130,51 @@ export function KvKeyDetail({ bucketName, keyName }: Readonly<KvKeyDetailProps>)
         <Code block style={{ maxHeight: 300, overflow: 'auto' }}>{!decodedValue || decodedValue.latin1 ? entry.value : decodedValue.text || '(empty)'}</Code>
       </Stack>
 
-      <Stack gap="xs">
-        <Group gap="xs">
-          <Title order={2} size="h4">History</Title>
-          {historyQuery.isError && revisions.length > 0 && <Badge color="yellow">Stale</Badge>}
-        </Group>
-        {historyQuery.isError && (
-          <LoadError resource="key history" error={historyQuery.error} retry={historyQuery.refetch}
-            dataUpdatedAt={revisions.length ? historyQuery.dataUpdatedAt : undefined} />
-        )}
-        {historyQuery.isSuccess && !revisions.length && <Text role="status">No history for this key.</Text>}
-        {(historyQuery.isLoading || revisions.length > 0) && <ResourceTable minWidth={compact ? 0 : 520}>
-          <Table.Thead>
-            <Table.Tr>
-              {compact ? <Table.Th>Revision details</Table.Th> : <>
-                <Table.Th w={96}>Revision</Table.Th>
-                <Table.Th w={112}>Operation</Table.Th>
-                <Table.Th w={112}>Size</Table.Th>
-                <Table.Th>Timestamp</Table.Th>
+      <KvKeyHistory historyQuery={historyQuery} />
+    </Stack>
+  );
+}
+
+function KvKeyHistory({ historyQuery }: Readonly<{ historyQuery: ReturnType<typeof useKvKeyHistory> }>) {
+  const revisions = historyQuery.data?.items ?? [];
+  const compact = useMediaQuery('(max-width: 62em)');
+
+  return (
+    <Stack gap="xs">
+      <Group gap="xs">
+        <Title order={2} size="h4">History</Title>
+        {historyQuery.isError && revisions.length > 0 && <Badge color="yellow">Stale</Badge>}
+      </Group>
+      {historyQuery.isError && (
+        <LoadError resource="key history" error={historyQuery.error} retry={historyQuery.refetch}
+          dataUpdatedAt={revisions.length ? historyQuery.dataUpdatedAt : undefined} />
+      )}
+      {historyQuery.isSuccess && !revisions.length && <Text role="status">No history for this key.</Text>}
+      {(historyQuery.isLoading || revisions.length > 0) && <ResourceTable minWidth={compact ? 0 : 520}>
+        <Table.Thead>
+          <Table.Tr>
+            {compact ? <Table.Th>Revision details</Table.Th> : <>
+              <Table.Th w={96}>Revision</Table.Th>
+              <Table.Th w={112}>Operation</Table.Th>
+              <Table.Th w={112}>Size</Table.Th>
+              <Table.Th>Timestamp</Table.Th>
+            </>}
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {historyQuery.isLoading && <LoadingRows columns={compact ? 1 : 4} message="Loading key history…" />}
+          {revisions.map((history) => (
+            <Table.Tr key={history.revision}>
+              {compact ? <Table.Td><KvRevisionSummary entry={history} /></Table.Td> : <>
+                <Table.Td>{history.revision}</Table.Td>
+                <Table.Td>{history.operation === 'Put' ? 'Put' : <Badge variant="light" color={history.operation === 'Del' ? 'red' : 'gray'}>{history.operation}</Badge>}</Table.Td>
+                <Table.Td>{history.size} bytes</Table.Td>
+                <Table.Td>{formatDateTime(history.createdAt)}</Table.Td>
               </>}
             </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {historyQuery.isLoading && <LoadingRows columns={compact ? 1 : 4} message="Loading key history…" />}
-            {revisions.map((history) => (
-              <Table.Tr key={history.revision}>
-                {compact ? <Table.Td><KvRevisionSummary entry={history} /></Table.Td> : <>
-                  <Table.Td>{history.revision}</Table.Td>
-                  <Table.Td>{history.operation === 'Put' ? 'Put' : <Badge variant="light" color={history.operation === 'Del' ? 'red' : 'gray'}>{history.operation}</Badge>}</Table.Td>
-                  <Table.Td>{history.size} bytes</Table.Td>
-                  <Table.Td>{formatDateTime(history.createdAt)}</Table.Td>
-                </>}
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </ResourceTable>}
-      </Stack>
+          ))}
+        </Table.Tbody>
+      </ResourceTable>}
     </Stack>
   );
 }

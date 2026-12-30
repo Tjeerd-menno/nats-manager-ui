@@ -43,15 +43,20 @@ function buildFlowNodes(map: RelationshipMap): Node[] {
   const count = map.nodes.length;
   // Default handles connect bottom to top. Keep the label between the two nodes.
   const sourceId = map.edges[0]?.sourceNodeId ?? map.nodes[0]?.nodeId;
+  const radius = Math.max(200, count * 40);
+
+  function position(node: ResourceNode, index: number) {
+    if (count === 2) return { x: 0, y: node.nodeId === sourceId ? 0 : radius };
+    if (node.isFocal) return { x: 0, y: 0 };
+    const angle = (2 * Math.PI * index) / count;
+    return { x: radius * Math.cos(angle), y: radius * Math.sin(angle) };
+  }
+
   return map.nodes.map((node, index) => {
-    const angle = count > 1 ? (2 * Math.PI * index) / count : 0;
-    const radius = Math.max(200, count * 40);
     const status = node.status === 'Healthy' ? '' : ` — ${node.status}`;
     return {
       id: node.nodeId,
-      position: count === 2
-        ? { x: 0, y: node.nodeId === sourceId ? 0 : radius }
-        : node.isFocal ? { x: 0, y: 0 } : { x: radius * Math.cos(angle), y: radius * Math.sin(angle) },
+      position: position(node, index),
       data: {
         label: (
           <Box>
