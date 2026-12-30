@@ -17,10 +17,10 @@ import { syncEnvironmentStatus, syncEnvironmentStatuses } from '../../../read-mo
 export function useEnvironments(params?: PaginatedQueryParams) {
   return useQuery({
     queryKey: queryKeys.environmentList(params),
-    queryFn: async (): Promise<{ data: PaginatedResult<EnvironmentListItem>; freshness: DataFreshness }> => {
-      const response = await apiClient.get(apiEndpoints.environments(), { params });
+    queryFn: async ({ signal }): Promise<{ data: PaginatedResult<EnvironmentListItem>; freshness: DataFreshness }> => {
+      const response = await apiClient.get(apiEndpoints.environments(), { params, signal });
       const data = response.data as PaginatedResult<EnvironmentListItem>;
-      syncEnvironmentStatuses(data.items);
+      if (!signal.aborted) syncEnvironmentStatuses(data.items);
       return {
         data,
         freshness: extractDataFreshness(response.headers as Record<string, string>),
@@ -53,7 +53,11 @@ export function useRegisterEnvironment() {
       const response = await apiClient.post(apiEndpoints.environments(), data);
       return response.data as RegisterEnvironmentResult;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.environments() }),
+    onSuccess: async () => {
+      // Invalidation alone can reuse a first list request that started before registration.
+      await queryClient.cancelQueries({ queryKey: queryKeys.environmentListRoot() });
+      return queryClient.invalidateQueries({ queryKey: queryKeys.environments() });
+    },
   });
 }
 

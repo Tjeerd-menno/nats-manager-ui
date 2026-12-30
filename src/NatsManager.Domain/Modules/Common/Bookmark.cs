@@ -13,6 +13,9 @@ public sealed class Bookmark
     private Bookmark() { }
 
     public static Bookmark Create(Guid userId, Guid environmentId, ResourceType resourceType, string resourceId, string displayName)
+        => Create(TimeProvider.System, userId, environmentId, resourceType, resourceId, displayName);
+
+    internal static Bookmark Create(TimeProvider clock, Guid userId, Guid environmentId, ResourceType resourceType, string resourceId, string displayName)
     {
         if (userId == Guid.Empty)
             throw new ArgumentException("User id is required.", nameof(userId));
@@ -29,7 +32,7 @@ public sealed class Bookmark
             ResourceType = resourceType,
             ResourceId = resourceId.Trim(),
             DisplayName = displayName.Trim(),
-            CreatedAt = DateTimeOffset.UtcNow
+            CreatedAt = clock.GetUtcNow()
         };
     }
 

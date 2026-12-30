@@ -7,11 +7,13 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using NSubstitute;
 using NatsManager.Domain.Modules.Auth;
+using NatsManager.Web.BackgroundServices;
 using NatsManager.Web.Configuration;
 using NatsManager.Web.Security;
 using NatsManager.Application.Modules.Audit.Ports;
@@ -86,6 +88,13 @@ public sealed class NatsManagerWebAppFactory : WebApplicationFactory<Program>
 
             _connection.Open();
             services.AddDbContext<AppDbContext>(o => o.UseSqlite(_connection));
+
+            // Endpoint scopes share one SQLite connection. Pollers would query it concurrently.
+            var pollers = services.Where(d => d.ServiceType == typeof(IHostedService)
+                && (d.ImplementationType == typeof(EnvironmentHealthPoller)
+                    || d.ImplementationType == typeof(MonitoringPoller)
+                    || d.ImplementationType == typeof(ClusterObservationPoller))).ToList();
+            foreach (var poller in pollers) services.Remove(poller);
 
             // Replace authentication with a test scheme that always succeeds
             services.Configure<AuthenticationOptions>(o =>

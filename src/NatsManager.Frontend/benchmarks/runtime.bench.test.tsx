@@ -9,7 +9,6 @@ import {
   monitoringSnapshotsCollection,
 } from '../src/read-model/collections';
 import { indexResource } from '../src/read-model/collections/resource-index.collection';
-import { useGlobalResourceSearch } from '../src/read-model/hooks/use-global-resource-search';
 import { writeMonitoringHistory } from '../src/read-model/sync/monitoring-hub-sync';
 import type { MonitoringSnapshot } from '../src/features/monitoring/types';
 import type {
@@ -238,7 +237,7 @@ function makeClusterServers(count: number): ServerObservation[] {
   }));
 }
 
-function seedResourceIndex(count: number) {
+function seedResourceIndex(count: number, add = indexResource) {
   const envs = ['env-dev', 'env-staging', 'env-prod-eu', 'env-prod-us', 'env-qa'];
   const types = ['Stream', 'Consumer', 'KvBucket', 'KvKey', 'ObjectBucket', 'Service', 'Subject', 'Server'] as const;
   const prefixes = ['orders', 'payments', 'billing', 'inventory', 'shipping', 'metrics', 'audit', 'auth', 'events', 'logs'];
@@ -247,7 +246,7 @@ function seedResourceIndex(count: number) {
     const resourceType = types[i % types.length]!;
     const prefix = prefixes[i % prefixes.length]!;
     const name = `${prefix}-${resourceType.toLowerCase()}-${i}`;
-    indexResource({
+    add({
       id: `${envId}:${resourceType}:${name}`,
       environmentId: envId,
       resourceType,
@@ -554,8 +553,12 @@ it('B6: useSearch steady-state re-renders after server results arrive (2,000 ind
   results.push(stats);
 });
 
-it('B7: useGlobalResourceSearch across 2,000 indexed resources (10 queries)', () => {
-  seedResourceIndex(2000);
+it('B7: useGlobalResourceSearch across 2,000 indexed resources (10 queries)', async () => {
+  // Earlier benchmarks populate the module-scoped index, so load the hook and its store together.
+  vi.resetModules();
+  const index = await import('../src/read-model/collections/resource-index.collection');
+  const { useGlobalResourceSearch } = await import('../src/read-model/hooks/use-global-resource-search');
+  seedResourceIndex(2000, index.indexResource);
   const queries = ['ord', 'pay', 'stream', 'prod', 'cons', 'serv', 'buck', 'eu', 'metric', 'auth'];
   let totalMatches = 0;
 
@@ -580,9 +583,10 @@ it('B7: useGlobalResourceSearch across 2,000 indexed resources (10 queries)', ()
     },
   );
   unmount();
+  expect(index.getIndexedResources()).toHaveLength(2_000);
+  expect(totalMatches).toBe(3_500);
   recordResult(stats);
   results.push(stats);
-  expect(totalMatches).toBeGreaterThan(0);
 });
 
 it('B8: useClusterServers filtering 200 servers across 10 search keystrokes', async () => {

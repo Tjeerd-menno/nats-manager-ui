@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../api/client';
 import { apiEndpoints } from '../../../api/endpoints';
 import { queryKeys } from '../../../api/queryKeys';
+import { refreshList } from '../../../api/refreshList';
 import type { ListResponse } from '../../../api/types';
 import type { KvBucketInfo, KvEntry, KvKeyHistoryEntry, CreateKvBucketRequest, PutKvKeyRequest } from '../types';
 
@@ -68,7 +69,7 @@ export function useCreateKvBucket(environmentId: string | null) {
     mutationFn: async (data: CreateKvBucketRequest) => {
       await apiClient.post(apiEndpoints.kvBuckets(environmentId), data);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.kvBuckets(environmentId) }),
+    onSuccess: () => refreshList(queryClient, queryKeys.kvBuckets(environmentId)),
   });
 }
 
@@ -80,18 +81,18 @@ export function useDeleteKvBucket(environmentId: string | null) {
         headers: { 'X-Confirm': 'true' },
       });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.kvBuckets(environmentId) }),
+    onSuccess: () => refreshList(queryClient, queryKeys.kvBuckets(environmentId)),
   });
 }
 
 function useInvalidateKvKey(environmentId: string | null, bucketName: string | undefined) {
   const queryClient = useQueryClient();
   return (key: string) => Promise.all([
-    queryClient.invalidateQueries({ queryKey: queryKeys.kvKeysRoot(environmentId, bucketName) }),
+    refreshList(queryClient, queryKeys.kvKeysRoot(environmentId, bucketName)),
     queryClient.invalidateQueries({ queryKey: queryKeys.kvBucket(environmentId, bucketName) }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.kvBuckets(environmentId) }),
+    refreshList(queryClient, queryKeys.kvBuckets(environmentId)),
     queryClient.invalidateQueries({ queryKey: queryKeys.kvKey(environmentId, bucketName, key) }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.kvKeyHistory(environmentId, bucketName, key) }),
+    refreshList(queryClient, queryKeys.kvKeyHistory(environmentId, bucketName, key)),
   ]);
 }
 

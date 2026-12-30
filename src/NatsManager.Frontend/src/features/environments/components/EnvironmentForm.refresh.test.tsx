@@ -19,7 +19,7 @@ const orders: EnvironmentDetail = {
 };
 
 it.each([
-  { type: 'Token', field: 'Token', value: 'sample', error: 'Token is required' },
+  { type: 'Token', field: 'Token', value: 'sample'.repeat(128), error: 'Token is required' },
   { type: 'UserPassword', field: 'Password', value: 'sample', error: 'Password is required' },
   { type: 'NKey', field: 'NKey Seed or File Path', value: '/dev/test.seed', error: 'NKey seed or file path is required' },
   { type: 'CredsFile', field: 'Credentials File Path', value: '/dev/test.creds', error: 'Credentials file path is required' },
@@ -39,7 +39,8 @@ it.each([
     expect(screen.getByText('Username is required')).toBeVisible();
     await user.type(screen.getByLabelText('Username'), 'operator');
   }
-  await user.type(screen.getByLabelText(field), value);
+  await user.click(screen.getByLabelText(field));
+  await user.paste(value);
   await user.click(save);
 
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce());

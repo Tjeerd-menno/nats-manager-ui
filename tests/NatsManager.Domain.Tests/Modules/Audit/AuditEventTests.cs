@@ -12,9 +12,9 @@ public sealed class AuditEventTests
         var actorId = Guid.NewGuid();
         var envId = Guid.NewGuid();
 
+        var clock = new TestClock();
         var auditEvent = AuditEvent.Create(
-            actorId: actorId,
-            actorName: "admin",
+            clock, (actorId, "admin"),
             actionType: ActionType.Create,
             target: new AuditTarget(ResourceType.Stream, "stream-1", "My Stream", envId),
             outcome: Outcome.Success,
@@ -22,7 +22,7 @@ public sealed class AuditEventTests
             source: AuditSource.UserInitiated);
 
         auditEvent.Id.ShouldNotBe(Guid.Empty);
-        (auditEvent.Timestamp - DateTimeOffset.UtcNow).Duration().ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        auditEvent.Timestamp.ShouldBe(clock.UtcNow);
         auditEvent.ActorId.ShouldBe(actorId);
         auditEvent.ActorName.ShouldBe("admin");
         auditEvent.ActionType.ShouldBe(ActionType.Create);

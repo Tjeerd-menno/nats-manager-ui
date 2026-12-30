@@ -236,26 +236,16 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
             using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             streamCts.CancelAfter(TimeSpan.FromSeconds(15));
 
-            var streamTask = httpClient.GetAsync(
+            using (var streamResponse = await httpClient.GetAsync(
                 $"/api/environments/{envId}/core-nats/stream?subject={Uri.EscapeDataString(subject)}",
                 HttpCompletionOption.ResponseHeadersRead,
-                streamCts.Token);
-            await Task.Delay(500, streamCts.Token);
-            await httpClient.PostAsync(
-                $"/api/environments/{envId}/core-nats/publish",
-                JsonContent($$"""{"subject":"{{subject}}","payload":"wake subscriber"}"""),
-                streamCts.Token);
-
-            var streamResponse = await streamTask.WaitAsync(streamCts.Token);
-            streamResponse.EnsureSuccessStatusCode();
-
-            Assert.True(
-                await SubjectIsListedAsync(httpClient, subjectsUrl, subject, streamCts.Token),
-                $"Subject '{subject}' should be listed while its subscriber is connected.");
-
-            // Drop the only subscriber.
-            await streamCts.CancelAsync();
-            streamResponse.Dispose();
+                streamCts.Token))
+            {
+                streamResponse.EnsureSuccessStatusCode();
+                // The initial SSE frame is flushed before NATS registers the subscription.
+                await WaitForSubscriptionAsync(httpClient, subjectsUrl, subject, streamCts.Token);
+                await streamCts.CancelAsync();
+            }
 
             // The server tears the subscription down asynchronously, so poll to a deadline
             // rather than asserting once on a race.
@@ -275,14 +265,34 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
         }
     }
 
+    private static async Task WaitForSubscriptionAsync(
+        HttpClient httpClient,
+        string subjectsUrl,
+        string subject,
+        CancellationToken cancellationToken,
+        Func<Task>? onFirstMiss = null)
+    {
+        while (!await SubjectIsListedAsync(httpClient, subjectsUrl, subject, cancellationToken))
+        {
+            if (onFirstMiss is not null)
+            {
+                await onFirstMiss();
+                onFirstMiss = null;
+            }
+
+            await Task.Delay(250, cancellationToken);
+        }
+    }
+
     private static async Task<bool> SubjectIsListedAsync(
         HttpClient httpClient,
         string subjectsUrl,
         string subject,
         CancellationToken cancellationToken)
     {
-        var response = await httpClient.GetAsync(subjectsUrl, cancellationToken);
+        using var response = await httpClient.GetAsync(subjectsUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
+        Assert.Equal("monitoring", Assert.Single(response.Headers.GetValues("X-Subjects-Source")));
 
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         using var doc = JsonDocument.Parse(body);
@@ -412,11 +422,25 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task LiveViewer_ReceivesPublishedMessage()
     {
-        await LoginAndSetupEnvironmentAsync("/core-nats");
+        var envId = await LoginAndSetupEnvironmentAsync("/core-nats");
         var subject = $"test.e2e.live.{Guid.NewGuid():N}";
+        var pendingStream = new TaskCompletionSource<IRoute>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await Page.RouteAsync("**/core-nats/stream*", route => pendingStream.SetResult(route), new() { Times = 1 });
 
         await Page.GetByLabel("Subject pattern").FillAsync(subject);
         await Page.GetByRole(AriaRole.Button, new() { Name = "Subscribe" }).ClickAsync();
+
+        // Hold the real SSE request until monitoring reports a miss, forcing a slow subscription.
+        var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
+        using (httpClient) using (handler)
+        using (var ready = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken))
+        {
+            ready.CancelAfter(TimeSpan.FromSeconds(10));
+            var stream = await pendingStream.Task.WaitAsync(ready.Token);
+            await WaitForSubscriptionAsync(httpClient, $"/api/environments/{envId}/core-nats/subjects",
+                subject, ready.Token, () => stream.ContinueAsync());
+        }
+
         await Page.GetByRole(AriaRole.Button, new() { Name = "Publish Message" }).ClickAsync();
         await Page.GetByPlaceholder("e.g. orders.created").FillAsync(subject);
         await Page.GetByLabel("Payload").FillAsync("Hello live viewer");

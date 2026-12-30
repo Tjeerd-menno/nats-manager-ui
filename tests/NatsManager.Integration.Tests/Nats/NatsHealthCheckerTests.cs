@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NatsManager.Application.Modules.Environments.Ports;
 using NatsManager.Application.Modules.JetStream.Ports;
 using NatsManager.Infrastructure.Nats;
@@ -15,13 +16,36 @@ public sealed class NatsHealthCheckerTests(NatsFixture fixture) : NatsIntegratio
     {
         var checker = new NatsHealthChecker(NoOpEncryption, NullLogger<NatsHealthChecker>());
 
+        var elapsed = Stopwatch.StartNew();
         var result = await checker.CheckHealthAsync(NatsUrl, null, TestContext.Current.CancellationToken);
+        elapsed.Stop();
 
         result.Reachable.ShouldBeTrue();
         result.LatencyMs.ShouldNotBeNull();
-        result.LatencyMs!.Value.ShouldBeGreaterThan(0);
+        result.LatencyMs!.Value.ShouldBeInRange(0, (int)elapsed.ElapsedMilliseconds);
         result.ServerVersion.ShouldNotBeNullOrEmpty();
         result.JetStreamAvailable.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(900, 0)]
+    [InlineData(12_900, 12)]
+    public async Task CheckHealthAsync_ReportsWholeMilliseconds(int microseconds, int expectedMs)
+    {
+        var clock = new ConnectionClock(TimeSpan.FromMicroseconds(microseconds));
+        var checker = new NatsHealthChecker(NoOpEncryption, NullLogger<NatsHealthChecker>(), clock);
+
+        var result = await checker.CheckHealthAsync(NatsUrl, null, TestContext.Current.CancellationToken);
+
+        result.Reachable.ShouldBeTrue();
+        result.LatencyMs.ShouldBe(expectedMs);
+    }
+
+    private sealed class ConnectionClock(TimeSpan step) : TimeProvider
+    {
+        private long _timestamp;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Interlocked.Add(ref _timestamp, step.Ticks);
     }
 
     [Fact]

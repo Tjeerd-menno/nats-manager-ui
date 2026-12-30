@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { apiClient } from '../../../api/client';
 import { renderWithProviders } from '../../../test-utils';
@@ -40,6 +40,43 @@ describe('KvKeyDetail', () => {
     expect(screen.getByText('hello')).toBeInTheDocument();
     expect(screen.getByText('5 bytes')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
+  });
+
+  it('keeps the edited revision in history when the initial history response arrives late', async () => {
+    const user = userEvent.setup();
+    const url = '/environments/env-1/kv/buckets/config/keys/app.setting';
+    const previous = {
+      key: 'app.setting', value: btoa('old'), revision: 1,
+      createdAt: '2026-01-02T00:00:00Z', operation: 'Put', size: 3,
+    };
+    const updated = { ...previous, value: btoa('new'), revision: 2 };
+    let current = previous;
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    vi.mocked(apiClient.get).mockImplementation(async path => {
+      if (path === url) return { data: current };
+      const items = current === previous ? [previous] : [updated, previous];
+      if (current === previous) await pending;
+      return { data: { items } };
+    });
+    vi.mocked(apiClient.put).mockImplementation(async () => {
+      current = updated;
+      return { data: { revision: updated.revision } };
+    });
+
+    renderWithProviders(<KvKeyDetail bucketName="config" keyName="app.setting" />);
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(apiClient.get).toHaveBeenCalledWith(`${url}/history`);
+    const value = screen.getByLabelText('Value');
+    await user.clear(value);
+    await user.type(value, 'new');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+    await waitFor(() => expect(screen.getByText('Revision:').parentElement).toHaveTextContent('Revision:2'));
+    expect(apiClient.put).toHaveBeenCalledWith(url, { value: updated.value, expectedRevision: 1 });
+
+    await act(async () => { release(); await pending; });
+    expect(await screen.findByRole('cell', { name: '1' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '2' })).toBeInTheDocument();
   });
 
   it('round-trips UTF-8 text including emoji through the editor', async () => {

@@ -12,6 +12,9 @@ public sealed class UserRoleAssignment
     private UserRoleAssignment() { }
 
     public static UserRoleAssignment Create(Guid userId, Guid roleId, Guid? environmentId, Guid assignedBy)
+        => Create(TimeProvider.System, userId, roleId, environmentId, assignedBy);
+
+    internal static UserRoleAssignment Create(TimeProvider clock, Guid userId, Guid roleId, Guid? environmentId, Guid assignedBy)
     {
         Validate(userId, roleId, environmentId, assignedBy);
 
@@ -21,7 +24,7 @@ public sealed class UserRoleAssignment
             UserId = userId,
             RoleId = roleId,
             EnvironmentId = environmentId,
-            AssignedAt = DateTime.UtcNow,
+            AssignedAt = clock.GetUtcNow().UtcDateTime,
             AssignedBy = assignedBy
         };
     }

@@ -21,7 +21,8 @@ public sealed class EnvironmentHealthPollerTests
     [InlineData(true, false)]
     [InlineData(false, false)]
     [InlineData(true, true)]
-    public async Task SuccessfulCheck_OnlyRefreshesContactForUnchangedEnvironment(bool editDuringCheck, bool manual)
+    [InlineData(false, false, true)]
+    public async Task SuccessfulCheck_OnlyRefreshesContactForUnchangedEnvironment(bool editDuringCheck, bool manual, bool clockMovedBack = false)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var connection = new SqliteConnection("Data Source=:memory:");
@@ -34,23 +35,31 @@ public sealed class EnvironmentHealthPollerTests
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await db.Database.EnsureCreatedAsync(ct);
         var target = Environment.Create("first", "nats://old:4222");
-        if (!editDuringCheck)
-            target.UpdateConnectionStatus(ConnectionStatus.Available);
         db.Environments.AddRange(target, Environment.Create("second", "nats://second:4222"));
+        if (!editDuringCheck)
+        {
+            target.UpdateConnectionStatus(ConnectionStatus.Available);
+            db.Entry(target).Property(e => e.LastSuccessfulContact).CurrentValue =
+                clockMovedBack ? DateTimeOffset.MaxValue : DateTimeOffset.UnixEpoch;
+        }
         await db.SaveChangesAsync(ct);
 
+        Environment? checkedTarget = null;
         var nextCheck = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var checker = Substitute.For<INatsHealthChecker>();
         checker.CheckHealthAsync(Arg.Any<Environment>(), Arg.Any<CancellationToken>())
             .Returns(async call =>
             {
-                if (call.Arg<Environment>().Id != target.Id)
+                var environment = call.Arg<Environment>();
+                if (environment.Id != target.Id)
                     nextCheck.SetResult();
                 else if (editDuringCheck)
                 {
                     target.Update("edited", "nats://new:4222", isProduction: true);
                     await db.SaveChangesAsync(ct);
                 }
+                else
+                    checkedTarget = environment;
                 return new TestConnectionResult(true, 1, null, false);
             });
 
@@ -82,7 +91,13 @@ public sealed class EnvironmentHealthPollerTests
         }
         else
         {
-            saved.LastSuccessfulContact.ShouldNotBeNull().ShouldBeGreaterThan(target.LastSuccessfulContact!.Value);
+            saved.ConnectionStatus.ShouldBe(ConnectionStatus.Available);
+            var contact = saved.LastSuccessfulContact.ShouldNotBeNull();
+            contact.ShouldBe(checkedTarget.ShouldNotBeNull().LastSuccessfulContact.ShouldNotBeNull());
+            if (clockMovedBack)
+                contact.ShouldBeLessThan(target.LastSuccessfulContact!.Value);
+            else
+                contact.ShouldBeGreaterThan(target.LastSuccessfulContact!.Value);
         }
     }
 }

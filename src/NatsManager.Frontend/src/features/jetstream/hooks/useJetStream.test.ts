@@ -1,10 +1,47 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { apiClient } from '../../../api/client';
 import { queryKeys } from '../../../api/queryKeys';
 import { createQueryWrapper } from '../../../test-utils';
-import { usePurgeStream } from './useJetStream';
+import { usePurgeStream, useStreamMessages, useUpdateStream } from './useJetStream';
 
 afterEach(() => vi.restoreAllMocks());
+
+it.each(['purge', 'trim'])('keeps only retained messages when the initial GET arrives after a %s', async operation => {
+  const { queryClient, wrapper } = createQueryWrapper();
+  const original = [{ sequence: 1, subject: 'orders.old' }, { sequence: 2, subject: 'orders.latest' }];
+  const retained = operation === 'purge' ? [] : original.slice(1);
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const get = vi.spyOn(apiClient, 'get')
+    .mockImplementationOnce(async () => {
+      await pending;
+      return { data: original };
+    })
+    .mockResolvedValue({ data: retained });
+  vi.spyOn(apiClient, 'post').mockResolvedValue({ data: null });
+  vi.spyOn(apiClient, 'put').mockResolvedValue({ data: null });
+
+  const { result } = renderHook(() => ({
+    messages: useStreamMessages('dev', 'orders', 1, 25),
+    purge: usePurgeStream('dev'),
+    update: useUpdateStream('dev'),
+  }), { wrapper });
+  expect(get).toHaveBeenCalledTimes(1);
+
+  const write = operation === 'purge'
+    ? result.current.purge.mutateAsync('orders')
+    : result.current.update.mutateAsync({ name: 'orders', subjects: ['orders.>'], maxMessages: 1 });
+  try {
+    await waitFor(() => expect(result.current.messages.data).toEqual(retained));
+  } finally {
+    await act(async () => {
+      release();
+      await write;
+    });
+  }
+
+  expect(queryClient.getQueryData(queryKeys.streamMessages('dev', 'orders', 1, 25))).toEqual(retained);
+});
 
 it('purging invalidates all message pages and stream lists only within the affected scope', async () => {
   const { queryClient, wrapper } = createQueryWrapper();

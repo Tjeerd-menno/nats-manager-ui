@@ -12,7 +12,8 @@ public sealed class BookmarkTests
         var userId = Guid.NewGuid();
         var envId = Guid.NewGuid();
 
-        var bookmark = Bookmark.Create(userId, envId, ResourceType.Stream, "stream-1", "My Stream");
+        var clock = new TestClock();
+        var bookmark = Bookmark.Create(clock, userId, envId, ResourceType.Stream, "stream-1", "My Stream");
 
         bookmark.Id.ShouldNotBe(Guid.Empty);
         bookmark.UserId.ShouldBe(userId);
@@ -20,7 +21,7 @@ public sealed class BookmarkTests
         bookmark.ResourceType.ShouldBe(ResourceType.Stream);
         bookmark.ResourceId.ShouldBe("stream-1");
         bookmark.DisplayName.ShouldBe("My Stream");
-        (bookmark.CreatedAt - DateTimeOffset.UtcNow).Duration().ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        bookmark.CreatedAt.ShouldBe(clock.UtcNow);
     }
 
     [Theory]
@@ -94,13 +95,14 @@ public sealed class UserPreferenceTests
     {
         var userId = Guid.NewGuid();
 
-        var pref = UserPreference.Create(userId, "theme", "dark");
+        var clock = new TestClock();
+        var pref = UserPreference.Create(clock, userId, "theme", "dark");
 
         pref.Id.ShouldNotBe(Guid.Empty);
         pref.UserId.ShouldBe(userId);
         pref.Key.ShouldBe("theme");
         pref.Value.ShouldBe("dark");
-        (pref.UpdatedAt - DateTimeOffset.UtcNow).Duration().ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        pref.UpdatedAt.ShouldBe(clock.UtcNow);
     }
 
     [Theory]
@@ -127,16 +129,19 @@ public sealed class UserPreferenceTests
         pref.Value.ShouldBeEmpty();
     }
 
-    [Fact]
-    public void UpdateValue_ShouldChangeValueAndTimestamp()
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void UpdateValue_ShouldChangeValueAndTimestamp(int seconds)
     {
-        var pref = UserPreference.Create(Guid.NewGuid(), "theme", "light");
-        var originalUpdatedAt = pref.UpdatedAt;
+        var clock = new TestClock();
+        var pref = UserPreference.Create(clock, Guid.NewGuid(), "theme", "light");
+        clock.UtcNow = clock.UtcNow.AddSeconds(seconds);
 
         pref.UpdateValue("dark");
 
         pref.Value.ShouldBe("dark");
-        pref.UpdatedAt.ShouldBeGreaterThanOrEqualTo(originalUpdatedAt);
+        pref.UpdatedAt.ShouldBe(clock.UtcNow);
     }
 
     [Fact]

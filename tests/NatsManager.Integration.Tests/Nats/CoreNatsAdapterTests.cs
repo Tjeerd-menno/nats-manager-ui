@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using Microsoft.Extensions.Options;
 using NATS.Client.Core;
 using NatsManager.Application.Modules.CoreNats.Models;
@@ -95,15 +97,64 @@ public sealed class CoreNatsAdapterTests(NatsFixture fixture) : NatsIntegrationT
     }
 
     [Fact]
+    public async Task SubscribeAsync_WhenCancelledDuringConnect_StopsWaitingAndReleasesEnvironment()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var resolver = new StaticEnvironmentConnectionResolver(new EnvironmentConnectionInfo(
+            $"nats://{listener.LocalEndpoint}", "Connecting", true));
+        await using var factory = new NatsConnectionFactory(resolver, NullLogger<NatsConnectionFactory>());
+        var adapter = new CoreNatsAdapter(factory, new DefaultHttpClientFactory(),
+            Options.Create(new CoreNatsMonitoringOptions()), NullLogger<CoreNatsAdapter>(), resolver);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        // Accept TCP but withhold the NATS INFO frame to keep the handshake in flight.
+        var first = adapter.SubscribeAsync(EnvironmentId, "test.cancel.connect", cts.Token)
+            .FirstAsync(cts.Token).AsTask();
+        using var peer = await listener.AcceptTcpClientAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(10), ct);
+        first.IsCompleted.ShouldBeFalse();
+
+        var pending = first.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        await cts.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => pending);
+        await factory.RemoveConnectionAsync(EnvironmentId, ct).WaitAsync(TimeSpan.FromSeconds(5), ct);
+    }
+
+    [Fact]
+    public async Task SubscribeAsync_WithAlreadyCancelledToken_ThrowsBeforeReading()
+    {
+        var adapter = CreateAdapter();
+        await ConnectionFactory.GetConnectionAsync(EnvironmentId, TestContext.Current.CancellationToken);
+        var cancelled = new CancellationToken(canceled: true);
+        await using var enumerator = adapter.SubscribeAsync(EnvironmentId, "test.cancelled", cancelled)
+            .GetAsyncEnumerator(cancelled);
+
+        await Should.ThrowAsync<OperationCanceledException>(() =>
+            enumerator.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
     public async Task SubscribeAsync_WhenCancelled_StopsEnumeration()
     {
         var adapter = CreateAdapter();
         var subject = $"test.cancel.{Guid.NewGuid():N}";
-        using var cts = new CancellationTokenSource();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        cts.CancelAfter(TimeSpan.FromSeconds(15));
+        var connection = (NatsConnection)await ConnectionFactory.GetConnectionAsync(EnvironmentId, cts.Token);
         await using var enumerator = adapter.SubscribeAsync(EnvironmentId, subject, cts.Token)
             .GetAsyncEnumerator(cts.Token);
 
+        var first = enumerator.MoveNextAsync().AsTask();
+        await connection.PingAsync(cts.Token);
+        await adapter.PublishAsync(EnvironmentId, subject, "ready"u8.ToArray(), cancellationToken: cts.Token);
+        (await first.WaitAsync(cts.Token)).ShouldBeTrue();
+        enumerator.Current.Subject.ShouldBe(subject);
+
         var next = enumerator.MoveNextAsync().AsTask();
+        next.IsCompleted.ShouldBeFalse();
+        cts.IsCancellationRequested.ShouldBeFalse();
         await cts.CancelAsync();
 
         await Should.ThrowAsync<OperationCanceledException>(async () =>

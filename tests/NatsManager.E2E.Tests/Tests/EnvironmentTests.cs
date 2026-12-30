@@ -24,6 +24,42 @@ public sealed class EnvironmentTests(AppHostFixture fixture) : E2ETestBase(fixtu
     }
 
     [Fact]
+    public async Task RegisterEnvironment_WhenFilteredListArrivesLate_ShowsNewEnvironment()
+    {
+        var envName = $"e2e-late-{Guid.NewGuid():N}"[..20];
+        await LoginWithoutSelectedEnvironmentAsync("/environments");
+
+        // Capture the real filtered results before registration but withhold them until after the write.
+        var firstList = new TaskCompletionSource<IRoute>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await Page.RouteAsync($"**/api/environments?*search={envName}*", route => firstList.SetResult(route), new() { Times = 1 });
+        await FilterEnvironmentsAsync(envName);
+        var pending = await firstList.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var oldList = await pending.FetchAsync();
+        Assert.True(oldList.Ok);
+        Assert.DoesNotContain(envName, await oldList.TextAsync());
+
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Register Environment" }).ClickAsync();
+        await Page.GetByLabel("Name").FillAsync(envName);
+        await Page.GetByLabel("Server URL").FillAsync(Fixture.NatsUrl);
+        var created = await Page.RunAndWaitForResponseAsync(
+            () => Page.GetByRole(AriaRole.Button, new() { Name = "Register", Exact = true }).ClickAsync(),
+            r => r.Request.Method == "POST" && r.Url.EndsWith("/api/environments", StringComparison.Ordinal));
+        Assert.True(created.Ok);
+        await created.FinishedAsync();
+
+        var cell = Page.GetByRole(AriaRole.Cell, new() { Name = envName, Exact = true });
+        try
+        {
+            await Expect(cell).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        }
+        finally
+        {
+            await pending.FulfillAsync(new() { Response = oldList });
+        }
+        await Expect(cell).ToBeVisibleAsync(new() { Timeout = 10_000 });
+    }
+
+    [Fact]
     public async Task EnvironmentsPage_CanRegisterNewEnvironment()
     {
         var envName = $"e2e-env-{Guid.NewGuid():N}"[..20];

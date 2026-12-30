@@ -6,8 +6,10 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using NatsManager.Application.Modules.Environments.Ports;
 using NatsManager.Infrastructure.Persistence;
+using NatsManager.Web.BackgroundServices;
 using NatsManager.Web.Middleware;
 using Shouldly;
 using NSubstitute;
@@ -28,6 +30,21 @@ public sealed class EnvironmentEndpointTests : IClassFixture<NatsManagerWebAppFa
     {
         _factory = factory;
         _client = factory.CreateClient();
+    }
+
+    [Fact]
+    public async Task EndpointHost_WithRealEnvironmentRepository_DoesNotRunPollersAlongsideRequests()
+    {
+        await using var factory = new NatsManagerWebAppFactory();
+        await using var app = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.AddScoped<IEnvironmentRepository, EnvironmentRepository>()));
+        using var client = app.CreateClient();
+        using var response = await client.GetAsync("/api/environments", TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        app.Services.GetServices<IHostedService>()
+            .Where(worker => worker is EnvironmentHealthPoller or MonitoringPoller or ClusterObservationPoller)
+            .ShouldBeEmpty();
     }
 
     [Fact]
