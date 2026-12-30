@@ -1,8 +1,15 @@
+import { useMediaQuery } from '@mantine/hooks';
+import { LoadError } from '../../../shared/LoadError';
+import { useCanOperate } from '../../../shared/useCanOperate';
+import { DataFreshnessIndicator } from '../../../shared/DataFreshnessIndicator';
 import { ResourceTable } from '../../../shared/ResourceTable';
-import { ActionRow } from '../../../shared/ActionRow';
-import { useState } from 'react';
-import { Card, Group, Stack, Text, Title, SimpleGrid, Table, Button, Box } from '@mantine/core';
+import { useCompactTable } from '../../../shared/useCompactTable';
+import { useRowActivation } from '../../../shared/useRowActivation';
+import type { ConsumerInfo } from '../types';
+import { useRef, useState } from 'react';
+import { Anchor, Card, Group, Stack, Text, Title, SimpleGrid, Table, Button, Box } from '@mantine/core';
 import { IconPlus } from '@tabler/icons-react';
+import { isUnavailable } from '../isUnavailable';
 import { useStream } from '../hooks/useJetStream';
 import { useEnvironmentContext } from '../../environments/EnvironmentContext';
 import { ConsumerHealthBadge } from './ConsumerHealthBadge';
@@ -23,41 +30,69 @@ interface StreamDetailProps {
 
 export function StreamDetail({ streamName, onConsumerSelect, onDeleted }: Readonly<StreamDetailProps>) {
   const { selectedEnvironmentId } = useEnvironmentContext();
-  const { data, isLoading } = useStream(selectedEnvironmentId, streamName);
+  const [contentRef, compact] = useCompactTable(58);
+  const mobile = useMediaQuery('(max-width: 47.99em)', undefined, { getInitialValueInEffect: false });
+  const hasAccess = useCanOperate(selectedEnvironmentId);
+  const { data, isLoading, error, failureReason, refetch, isFetching, dataUpdatedAt } = useStream(selectedEnvironmentId, streamName);
+  const [toolbarRef, narrowToolbar] = useCompactTable(data?.config.denyPurge ? 56 : 42);
+  const editTrigger = useRef<HTMLButtonElement>(null);
   const [editFormOpened, setEditFormOpened] = useState(false);
   const [consumerFormOpened, setConsumerFormOpened] = useState(false);
 
-  if (isLoading || !data) {
+  if (!selectedEnvironmentId) return <Text>Select an environment to view this stream.</Text>;
+  if (isUnavailable(error ?? failureReason) || (!isLoading && !data)) {
+    return <LoadError resource="stream" error={error ?? failureReason} retry={refetch} backTo="/jetstream/streams" />;
+  }
+  if (!data) {
     return <LoadingState view="stream" message="Loading stream details..." />;
   }
 
-  const { info, config, consumers } = data;
+  const { info, config, consumers, observation } = data;
+  const canOperate = hasAccess && !error && !failureReason;
+  const unhealthyCount = consumers.filter(consumer => !consumer.isHealthy).length;
 
   return (
-    <Stack>
-      <Group>
-        <Title order={2}>{info.name}</Title>
-        <span>{config.retentionPolicy}</span>
-        <span>{config.storageType}</span>
-        <Box flex={1} />
-        {selectedEnvironmentId && (
+    <Stack ref={contentRef} className="stream-detail">
+      <Group ref={toolbarRef} justify="space-between">
+        <Group>
+          <Title order={1} size="h2">{info.name}</Title>
+          <span>{config.retentionPolicy}</span>
+          <span>{config.storageType}</span>
+        </Group>
+        <Group>
           <OpenRelationshipMapButton
             environmentId={selectedEnvironmentId}
             resourceId={streamName}
             resourceType="Stream"
           />
-        )}
-        <Button variant="outline" size="xs" onClick={() => setEditFormOpened(true)}>Edit</Button>
-        <StreamActions streamName={streamName} onDeleted={onDeleted} />
+          {canOperate && (
+            <StreamActions key={String(config.denyPurge)} streamName={streamName}
+              messages={info.messages} consumerCount={info.consumerCount}
+              mobile={mobile || narrowToolbar} trigger={editTrigger} onEdit={() => setEditFormOpened(true)}
+              denyPurge={config.denyPurge} onDeleted={onDeleted} />
+          )}
+        </Group>
       </Group>
+      {error && <LoadError resource="stream" error={error} retry={refetch} dataUpdatedAt={dataUpdatedAt} />}
+      <DataFreshnessIndicator
+        freshness={error ? 'stale' : observation.freshness}
+        timestamp={observation.timestamp}
+        receivedAt={dataUpdatedAt}
+        refresh={refetch}
+        refreshing={isFetching}
+      />
 
-      {editFormOpened && (
-        <StreamForm opened onClose={() => setEditFormOpened(false)} existingConfig={config} />
+      {!hasAccess && <Text size="sm">Read-only access. Editing, purging and viewing messages require operator access in this environment.</Text>}
+      {canOperate && editFormOpened && (
+        <StreamForm opened existingConfig={config} onClose={() => {
+          setEditFormOpened(false);
+          editTrigger.current?.focus();
+        }} />
       )}
 
       {info.description && <Text c="dimmed">{info.description}</Text>}
 
-      <SimpleGrid cols={{ base: 1, sm: 2, md: 4 }}>
+      <SimpleGrid cols={{ base: 2, md: 4 }} spacing={{ base: 'xs', sm: 'md' }}>
         <Card withBorder>
           <Text size="sm" c="dimmed">Messages</Text>
           <Text fw={700} size="xl">{info.messages.toLocaleString()}</Text>
@@ -66,9 +101,12 @@ export function StreamDetail({ streamName, onConsumerSelect, onDeleted }: Readon
           <Text size="sm" c="dimmed">Size</Text>
           <Text fw={700} size="xl">{formatBytes(info.bytes)}</Text>
         </Card>
-        <Card withBorder>
-          <Text size="sm" c="dimmed">Consumers</Text>
+        <Card withBorder component="a" href="#consumers">
+          <Text size="sm" c="var(--mantine-color-indigo-light-color)" td="underline">Consumers</Text>
           <Text fw={700} size="xl">{info.consumerCount}</Text>
+          {unhealthyCount > 0 && (
+            <Text size="sm" fw={600} c="var(--mantine-color-red-light-color)">{unhealthyCount} unhealthy</Text>
+          )}
         </Card>
         <Card withBorder>
           <Text size="sm" c="dimmed">Replicas</Text>
@@ -76,9 +114,13 @@ export function StreamDetail({ streamName, onConsumerSelect, onDeleted }: Readon
         </Card>
       </SimpleGrid>
 
-      <Card withBorder>
-        <Title order={4} mb="sm">Configuration</Title>
-        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+      <Card withBorder component={mobile ? 'details' : 'div'} p={mobile ? 'xs' : 'md'}>
+        {mobile ? (
+          <Box component="summary" py="xs" mih={44} style={{ cursor: 'pointer' }}>
+            <Title order={2} size="h4" display="inline">Configuration</Title>
+          </Box>
+        ) : <Title order={2} size="h4">Configuration</Title>}
+        <SimpleGrid cols={{ base: 1, sm: 2 }} mt="sm">
           <Group><Text size="sm" c="dimmed">Subjects:</Text><Text size="sm">{config.subjects.join(', ')}</Text></Group>
           <Group><Text size="sm" c="dimmed">Max Messages:</Text><Text size="sm">{config.maxMessages === -1 ? 'Unlimited' : config.maxMessages.toLocaleString()}</Text></Group>
           <Group><Text size="sm" c="dimmed">Max Bytes:</Text><Text size="sm">{config.maxBytes === -1 ? 'Unlimited' : formatBytes(config.maxBytes)}</Text></Group>
@@ -89,43 +131,72 @@ export function StreamDetail({ streamName, onConsumerSelect, onDeleted }: Readon
       </Card>
 
       <Group>
-        <Title order={3}>Consumers ({consumers.length})</Title>
-        <Button leftSection={<IconPlus size={14} />} size="xs" onClick={() => setConsumerFormOpened(true)}>
+        <Title order={2} size="h3" id="consumers" tabIndex={-1}>Consumers ({consumers.length})</Title>
+        {canOperate && <Button leftSection={<IconPlus size={14} />} size="xs" onClick={() => setConsumerFormOpened(true)}>
           Add Consumer
-        </Button>
+        </Button>}
       </Group>
-      <ConsumerForm opened={consumerFormOpened} onClose={() => setConsumerFormOpened(false)} streamName={streamName} />
-      <ResourceTable minWidth={920}>
+      {canOperate && <ConsumerForm opened={consumerFormOpened} onClose={() => setConsumerFormOpened(false)} streamName={streamName} />}
+      <ResourceTable minWidth={0}>
         <Table.Thead>
           <Table.Tr>
-            <Table.Th>Name</Table.Th>
-            <Table.Th>Deliver Policy</Table.Th>
-            <Table.Th>Ack Policy</Table.Th>
-            <Table.Th>Pending</Table.Th>
-            <Table.Th>Ack Pending</Table.Th>
-            <Table.Th>Health</Table.Th>
-            <Table.Th w={92}>Actions</Table.Th>
-            <Table.Th w={40} aria-label="Details" />
+            <Table.Th>{compact ? 'Consumer' : 'Name'}</Table.Th>
+            {!compact && <>
+              <Table.Th w={112}>Health</Table.Th>
+              <Table.Th>Pending</Table.Th>
+              <Table.Th>Ack Pending</Table.Th>
+              <Table.Th>Deliver Policy</Table.Th>
+              <Table.Th>Ack Policy</Table.Th>
+            </>}
+            {canOperate && <Table.Th w={92}>Actions</Table.Th>}
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
           {consumers.map((consumer) => (
-            <ActionRow key={consumer.name} label={`Open ${consumer.name}`} onActivate={() => onConsumerSelect(consumer.name)}>
-              <Table.Td><Text fw={500}>{consumer.name}</Text></Table.Td>
-              <Table.Td>{consumer.deliverPolicy}</Table.Td>
-              <Table.Td>{consumer.ackPolicy}</Table.Td>
-              <Table.Td>{consumer.numPending.toLocaleString()}</Table.Td>
-              <Table.Td>{consumer.numAckPending.toLocaleString()}</Table.Td>
-              <Table.Td><ConsumerHealthBadge isHealthy={consumer.isHealthy} /></Table.Td>
-              <Table.Td>
-                <ConsumerActions streamName={streamName} consumerName={consumer.name} />
-              </Table.Td>
-            </ActionRow>
+            <ConsumerRow key={consumer.name} consumer={consumer} streamName={streamName}
+              compact={compact} canOperate={canOperate} onConsumerSelect={onConsumerSelect} />
           ))}
         </Table.Tbody>
       </ResourceTable>
 
-      <MessageBrowser streamName={streamName} />
+      {canOperate && <MessageBrowser streamName={streamName} />}
     </Stack>
+  );
+}
+
+interface ConsumerRowProps extends Pick<StreamDetailProps, 'streamName' | 'onConsumerSelect'> {
+  consumer: ConsumerInfo;
+  compact: boolean;
+  canOperate: boolean;
+}
+
+function ConsumerRow({ consumer, streamName, compact, canOperate, onConsumerSelect }: Readonly<ConsumerRowProps>) {
+  const open = () => onConsumerSelect(consumer.name);
+  const activation = useRowActivation(open);
+  return (
+    <Table.Tr style={{ cursor: 'pointer' }} {...activation}>
+      <Table.Td>
+        <Anchor component="button" type="button" aria-label={`Open ${consumer.name}`} onClick={open}
+          size="sm" fw={500} underline="always" mih={compact ? 44 : undefined} ta="left">
+          {consumer.name}
+        </Anchor>
+        {compact && <Stack gap={2} mt={4} align="start">
+          <ConsumerHealthBadge isHealthy={consumer.isHealthy} />
+          <Text size="sm">{consumer.numPending.toLocaleString()} pending</Text>
+          <Text size="sm">{consumer.numAckPending.toLocaleString()} awaiting acknowledgment</Text>
+          <Text size="sm" c="dimmed">Delivery {consumer.deliverPolicy} · Ack {consumer.ackPolicy}</Text>
+        </Stack>}
+      </Table.Td>
+      {!compact && <>
+        <Table.Td><ConsumerHealthBadge isHealthy={consumer.isHealthy} /></Table.Td>
+        <Table.Td>{consumer.numPending.toLocaleString()}</Table.Td>
+        <Table.Td>{consumer.numAckPending.toLocaleString()}</Table.Td>
+        <Table.Td>{consumer.deliverPolicy}</Table.Td>
+        <Table.Td>{consumer.ackPolicy}</Table.Td>
+      </>}
+      {canOperate && <Table.Td>
+        <ConsumerActions streamName={streamName} consumerName={consumer.name} />
+      </Table.Td>}
+    </Table.Tr>
   );
 }

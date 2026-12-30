@@ -72,7 +72,7 @@ public sealed class PreloadTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [InlineData("hover")]
     [InlineData("focus")]
     [InlineData("touch")]
-    public async Task Sidebar_WarmsMonitoringWithoutLeavingDashboard(string intent)
+    public async Task Sidebar_DefersMonitoringUntilActivation(string intent)
     {
         await LoginAsAdminAsync("/dashboard");
         var dashboard = Page.GetByRole(AriaRole.Heading, new() { Name = "Dashboard" });
@@ -81,16 +81,27 @@ public sealed class PreloadTests(AppHostFixture fixture) : E2ETestBase(fixture)
         var link = Page.GetByRole(AriaRole.Link, new() { Name = "Monitoring", Exact = true });
         await Page.EvaluateAsync("document.__dashboardDocument = true");
 
-        await ExpectDownloadAsync(() => intent switch
+        await (intent switch
         {
             "hover" => link.HoverAsync(),
             "focus" => link.FocusAsync(),
             "touch" => link.DispatchEventAsync("touchstart"),
             _ => throw new ArgumentOutOfRangeException(nameof(intent))
-        }, "**/monitoring/MonitoringPage.tsx*");
+        });
 
         await Expect(dashboard).ToBeVisibleAsync();
-        await link.ClickAsync();
+        // A speculative import would already have consumed the only module request.
+        await ExpectDownloadAsync(() => intent switch
+        {
+            "hover" => Page.Mouse.DownAsync(),
+            "focus" => link.PressAsync("Enter"),
+            _ => link.DispatchEventAsync("click")
+        }, "**/monitoring/MonitoringPage.tsx*");
+        if (intent == "hover")
+        {
+            await Expect(dashboard).ToBeVisibleAsync();
+            await Page.Mouse.UpAsync();
+        }
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Monitoring" }))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });
         Assert.True(await Page.EvaluateAsync<bool>("document.__dashboardDocument === true"),

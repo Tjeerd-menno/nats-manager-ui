@@ -18,7 +18,7 @@ describe('ClusterOverviewCard', () => {
 
     renderWithProviders(<ClusterOverviewCard observation={observation} />);
 
-    expect(screen.getByText('Cluster Overview')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Cluster Overview' })).toBeInTheDocument();
     expect(screen.getByText('Healthy')).toBeInTheDocument();
     expect(screen.getByText('Live')).toBeInTheDocument();
     expect(screen.getByText(/Last observed:/)).toBeInTheDocument();

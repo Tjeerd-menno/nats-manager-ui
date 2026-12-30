@@ -1,12 +1,14 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '../../test-utils';
 import { AppProviders } from '../../AppProviders';
+import { showError } from '../../shared/notifications';
 import { AuthProvider } from './AuthProvider';
 import { useAuth } from './useAuth';
 import { apiClient } from '../../api/client';
 import { useLocation } from 'react-router-dom';
 import { browserLocation } from './browserLocation';
 
+vi.mock('../../shared/notifications', () => ({ showError: vi.fn() }));
 vi.mock('./browserLocation', () => ({ browserLocation: { replace: vi.fn(), assign: vi.fn() } }));
 
 vi.mock('../../api/client', () => ({
@@ -82,6 +84,30 @@ describe('AuthProvider', () => {
     expect(screen.getByTestId('authenticated')).toHaveTextContent('no');
   });
 
+  it('offers retry on a failed session check without opening a new login', async () => {
+    mockGet.mockRejectedValue(new Error('offline'));
+    renderWithProviders(<AppProviders />, { route: '/dashboard' });
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeVisible();
+    expect(screen.queryByLabelText(/username/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  });
+
+  it('keeps the session in place and allows retry when sign-out fails', async () => {
+    mockGet.mockResolvedValue({ data: { username: 'operator', authProvider: 'local' } });
+    vi.mocked(apiClient.post).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ data: null });
+    renderWithProviders(<RouteAwareAuthProvider />, { route: '/dashboard' });
+    await screen.findByText('operator');
+    const logout = screen.getByRole('button', { name: 'Logout' });
+    fireEvent.click(logout);
+    fireEvent.click(logout);
+    await waitFor(() => expect(showError).toHaveBeenCalledOnce());
+    expect(apiClient.post).toHaveBeenCalledOnce();
+    expect(browserLocation.replace).not.toHaveBeenCalled();
+    expect(screen.getByText('operator')).toBeVisible();
+    fireEvent.click(logout);
+    await waitFor(() => expect(browserLocation.replace).toHaveBeenCalledWith('/login'));
+  });
+
   it('ends the document and forgets the previous environment on local logout', async () => {
     mockGet.mockResolvedValue({ data: { username: 'admin', authProvider: 'local' } });
     vi.mocked(apiClient.post).mockResolvedValue({ data: null });
@@ -109,6 +135,32 @@ describe('AuthProvider', () => {
     await waitFor(() => expect(browserLocation.replace).toHaveBeenCalledWith('/dashboard'));
     await waitFor(() => expect(received).toHaveBeenCalledWith('/dashboard'));
     expect(sessionStorage.getItem('nats-admin:selectedEnvironmentId')).toBeNull();
+  });
+
+  it('returns to the original protected route after a local login without restoring a prior session', async () => {
+    mockGet.mockResolvedValue({ data: null });
+    vi.mocked(apiClient.post).mockResolvedValue({ data: { username: 'operator' } });
+    const destination = '/jetstream/streams/ORDERS?tab=messages#consumer';
+    renderWithProviders(<AppProviders />, { route: destination });
+
+    fireEvent.change(await screen.findByLabelText(/username/i), { target: { value: 'operator' } });
+    fireEvent.change(screen.getByLabelText(/password/i, { selector: 'input' }), { target: { value: 'example' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => expect(browserLocation.replace).toHaveBeenCalledWith(destination));
+    await waitFor(() => expect(received).toHaveBeenCalledWith('/dashboard'));
+  });
+
+  it.each([
+    ['/services/orders?instance=node1', '/services/orders?instance=node1'],
+    ['//invalid.example', '/dashboard'],
+    ['/dashboard/../api/auth/logout', '/dashboard'],
+    ['/login', '/dashboard'],
+  ])('only passes workspace destinations to OIDC for %s', async (path, expected) => {
+    mockGet.mockResolvedValue({ data: { oidcEnabled: true, oidcLoginPath: '/api/auth/oidc/login' } });
+    renderWithProviders(<AppProviders />, { route: '/login?returnUrl=' + encodeURIComponent(path) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in with OpenID Connect' }));
+    expect(browserLocation.assign).toHaveBeenCalledWith('/api/auth/oidc/login?returnUrl=' + encodeURIComponent(expected));
   });
 
   it('notifies other tabs after the identity provider returns an authenticated session', async () => {

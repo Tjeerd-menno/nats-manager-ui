@@ -51,7 +51,7 @@ public sealed class AccessControlTests(AppHostFixture fixture) : E2ETestBase(fix
 
         // The Admin section should be visible in the sidebar for administrators
         var sidebar = Page.Locator("nav");
-        await Expect(sidebar.GetByText("Admin", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        await Expect(sidebar.GetByText("Administration", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Expect(sidebar.GetByText("Users")).ToBeVisibleAsync(new() { Timeout = 10_000 });
     }
 

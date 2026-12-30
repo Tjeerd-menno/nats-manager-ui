@@ -1,13 +1,15 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useSearchParams, useParams } from 'react-router-dom';
-import { Stack, Title, Grid, Alert, Text, Group } from '@mantine/core';
+import { Link, useLocation, useSearchParams, useParams } from 'react-router-dom';
+import { Button, Stack, Title, Grid, Alert, Text, Group } from '@mantine/core';
 import { IconShare2, IconAlertTriangle } from '@tabler/icons-react';
+import { resourceLabels } from './labels';
 import { useResourceRelationshipMap } from './hooks/useResourceRelationshipMap';
 import { RelationshipFlow } from './RelationshipFlow';
 import { RelationshipEvidencePanel } from './RelationshipEvidencePanel';
 import { RelationshipFilters } from './RelationshipFilters';
 import { CollapsedBranchCount } from './components/CollapsedBranchCount';
 import { EmptyFilterState } from './components/EmptyFilterState';
+import { LoadError } from '../../shared/LoadError';
 import { LoadingState } from '../../shared/LoadingState';
 import { EmptyState } from '../../shared/EmptyState';
 import { StaleDataBanner } from '../../shared/StaleDataBanner';
@@ -75,8 +77,13 @@ function getMapConnectionStatus(map: RelationshipMap): 'Available' | 'Degraded' 
   return hasDegraded ? 'Degraded' : 'Available';
 }
 
+function countLabel(count: number, item: 'node' | 'edge' | 'unsafe relationship') {
+  return `${count.toLocaleString()} ${item}${count === 1 ? '' : 's'}`;
+}
+
 export default function ResourceRelationshipMapPage() {
   const { envId } = useParams<{ envId: string }>();
+  const { state } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
 
@@ -121,14 +128,14 @@ export default function ResourceRelationshipMapPage() {
     setList('resourceTypes', nextFilters.resourceTypes);
     setList('relationshipTypes', nextFilters.relationshipTypes);
     setList('healthStates', nextFilters.healthStates);
-    setSearchParams(next, { replace: true });
-  }, [resourceId, resourceType, searchParams, setSearchParams]);
+    setSearchParams(next, { replace: true, state });
+  }, [resourceId, resourceType, searchParams, setSearchParams, state]);
 
   const clearFilters = useCallback(() => {
     updateFilters(defaultFilters);
   }, [updateFilters]);
 
-  const { data, isLoading, isError, error, selectedNode, setSelectedNode, recenter, openDetails } =
+  const { data, isLoading, isError, isFetching, isPlaceholderData, error, refetch, selectedNode, setSelectedNode, recenter, openDetails } =
     useResourceRelationshipMap({
       environmentId: envId ?? null,
       resourceType,
@@ -163,8 +170,8 @@ export default function ResourceRelationshipMapPage() {
   if (!envId || !resourceType || !resourceId) {
     return (
       <Stack>
-        <Title order={2}>
-          <Group gap="xs">
+        <Title order={1} size="h2">
+          <Group component="span" gap="xs">
             <IconShare2 size={22} />
             Relationship Map
           </Group>
@@ -181,14 +188,21 @@ export default function ResourceRelationshipMapPage() {
     return <LoadingState view="relationships" message="Building relationship map…" />;
   }
 
+  const source = state?.fromResource ?? data?.focalResource.route ??
+    data?.nodes.find(node => node.isFocal && node.environmentId === envId)?.detailRoute;
+  const origin = typeof source === 'string' && /^\/[^/\\]/.test(source) ? source : null;
+  const backLink = (
+    <Button component={Link} to={origin ?? '/dashboard'} state={{ environmentId: envId }} variant="subtle" w="fit-content">
+      {origin ? 'Back to resource' : 'Back to dashboard'}
+    </Button>
+  );
+
   if (isError) {
-    const message = error instanceof Error ? error.message : 'Failed to load relationship map.';
     return (
       <Stack>
-        <Title order={2}>Relationship Map</Title>
-        <Alert color="red" icon={<IconAlertTriangle size={16} />} title="Error">
-          {message}
-        </Alert>
+        <Title order={1} size="h2">Relationship Map</Title>
+        <LoadError resource="relationship map" error={error} retry={refetch} />
+        {backLink}
       </Stack>
     );
   }
@@ -196,34 +210,38 @@ export default function ResourceRelationshipMapPage() {
   if (!data) {
     return (
       <Stack>
-        <Title order={2}>Relationship Map</Title>
+        <Title order={1} size="h2">Relationship Map</Title>
         <EmptyState message="Resource not found." icon={IconShare2} />
+        {backLink}
       </Stack>
     );
   }
 
+  const updating = isFetching || isPlaceholderData;
   const omitted = data.omittedCounts;
   const hasOmissions =
-    omitted.filteredNodes + omitted.filteredEdges + omitted.collapsedNodes + omitted.collapsedEdges > 0;
+    omitted.filteredNodes + omitted.filteredEdges + omitted.collapsedNodes + omitted.collapsedEdges + omitted.unsafeRelationships > 0;
 
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>
-          <Group gap="xs">
+        <Title order={1} size="h2">
+          <Group component="span" gap="xs">
             <IconShare2 size={22} />
             Relationship Map
           </Group>
         </Title>
-        <Group gap="xs">
-          <Text size="sm">{data.focalResource.resourceType}</Text>
-          <Text fw={600}>{data.focalResource.displayName}</Text>
-          <Text size="xs" c="dimmed">
-            {data.nodes.length} node(s) · {data.edges.length} edge(s)
-          </Text>
-        </Group>
+        {backLink}
+      </Group>
+      <Group gap="xs">
+        <Text size="sm">{resourceLabels[data.focalResource.resourceType]}</Text>
+        <Text fw={600}>{data.focalResource.displayName}</Text>
+        <Text size="xs" c="dimmed">
+          {countLabel(data.nodes.length, 'node')} · {countLabel(data.edges.length, 'edge')}
+        </Text>
       </Group>
 
+      {updating && <Text role="status">Updating map… Showing previous results.</Text>}
       <StaleDataBanner
         connectionStatus={connectionStatus}
         lastUpdated={data.generatedAt}
@@ -231,11 +249,11 @@ export default function ResourceRelationshipMapPage() {
 
       {hasOmissions && (
         <Alert color="yellow" icon={<IconAlertTriangle size={14} />} title="Some relationships omitted">
-          {omitted.filteredNodes > 0 && `${omitted.filteredNodes} node(s) filtered. `}
-          {omitted.filteredEdges > 0 && `${omitted.filteredEdges} edge(s) filtered. `}
-          {omitted.collapsedNodes > 0 && `${omitted.collapsedNodes} node(s) collapsed. `}
-          {omitted.unsafeRelationships > 0 &&
-            `${omitted.unsafeRelationships} unsafe relationship(s) excluded.`}
+          {omitted.filteredNodes > 0 && `${countLabel(omitted.filteredNodes, 'node')} filtered. `}
+          {omitted.filteredEdges > 0 && `${countLabel(omitted.filteredEdges, 'edge')} filtered. `}
+          {omitted.collapsedNodes > 0 && `${countLabel(omitted.collapsedNodes, 'node')} collapsed. `}
+          {omitted.collapsedEdges > 0 && `${countLabel(omitted.collapsedEdges, 'edge')} collapsed. `}
+          {omitted.unsafeRelationships > 0 && `${countLabel(omitted.unsafeRelationships, 'unsafe relationship')} excluded.`}
         </Alert>
       )}
 
@@ -255,6 +273,14 @@ export default function ResourceRelationshipMapPage() {
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 4 }}>
           <Stack>
+            {updating ? <Text size="sm">Refreshing evidence…</Text> : (
+              <RelationshipEvidencePanel
+                selectedNode={selectedNode}
+                selectedEdge={selectedEdgeId ? edgesById.get(selectedEdgeId) : undefined}
+                onOpenDetails={openDetails}
+                onRecenter={recenter}
+              />
+            )}
             <RelationshipFilters
               filters={filters}
               onChange={updateFilters}
@@ -265,11 +291,6 @@ export default function ResourceRelationshipMapPage() {
               maxNodes={filters.maxNodes}
               maxEdges={filters.maxEdges}
               onIncreaseLimits={(limits) => updateFilters({ ...filters, ...limits })}
-            />
-            <RelationshipEvidencePanel
-              selectedNode={selectedNode}
-              selectedEdge={selectedEdgeId ? edgesById.get(selectedEdgeId) : undefined}
-              onOpenDetails={openDetails}
             />
           </Stack>
         </Grid.Col>

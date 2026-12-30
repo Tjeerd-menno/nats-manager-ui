@@ -42,6 +42,7 @@ describe('UsersPage', () => {
     } as unknown as ReturnType<typeof useUsers>);
 
     renderWithProviders(<UsersPage />);
+    expect(screen.getByText('All environments')).toBeVisible();
     expect(screen.getByText('admin')).toBeInTheDocument();
     expect(screen.getByText('viewer')).toBeInTheDocument();
     expect(screen.getByText('Create User')).toBeInTheDocument();
@@ -59,6 +60,8 @@ describe('UsersPage', () => {
     renderWithProviders(<UsersPage />);
     expect(screen.getByText('Active')).toBeInTheDocument();
     expect(screen.getByText('Inactive')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Manage roles for viewer' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'More actions for viewer' })).not.toBeInTheDocument();
   });
 
   it('validates user creation input before submitting', async () => {
@@ -66,6 +69,7 @@ describe('UsersPage', () => {
     const createUser = vi.fn();
     vi.mocked(useCreateUser).mockReturnValue({
       mutate: createUser,
+      reset: vi.fn(),
       isPending: false,
     } as unknown as ReturnType<typeof useCreateUser>);
     mockUseUsers.mockReturnValue({
@@ -77,6 +81,7 @@ describe('UsersPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Create User' }));
     await waitFor(() => expect(document.querySelector('.mantine-Modal-content')).toBeInTheDocument());
+    expect(screen.getByRole('dialog')).toHaveTextContent('All environments share this account. Assign roles separately after creation.');
     const textInputs = screen.getAllByRole('textbox');
     const passwordInput = document.querySelector('input[type="password"]');
 
@@ -88,5 +93,12 @@ describe('UsersPage', () => {
 
     expect(await screen.findByText('Password must be at least 12 characters long')).toBeInTheDocument();
     expect(createUser).not.toHaveBeenCalled();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(screen.getByRole('button', { name: 'Create User' }));
+    expect(await screen.findByLabelText(/^Password/)).toHaveValue('');
+    expect(screen.getByLabelText(/^Username/)).toHaveValue('');
+    expect(screen.queryByText('Password must be at least 12 characters long')).toBeNull();
   });
 });

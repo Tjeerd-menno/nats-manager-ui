@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
 import { Stack, Title, Group, Tabs, Text, Alert, Center, Loader } from '@mantine/core';
-import { IconNetwork, IconServer, IconAlertTriangle } from '@tabler/icons-react';
+import { IconNetwork, IconAlertTriangle } from '@tabler/icons-react';
 import { useParams } from 'react-router-dom';
 import { useClusterOverview } from './hooks/useClusterOverview';
 import { ClusterOverviewCard } from './components/ClusterOverviewCard';
@@ -9,8 +9,19 @@ import { ClusterUnavailableState } from './components/ClusterUnavailableState';
 import { ClusterServerList } from './components/ClusterServerList';
 import { LoadingState } from '../../../shared/LoadingState';
 import { EmptyState } from '../../../shared/EmptyState';
+import { useEnvironmentLabel } from '../../../shared/useEnvironmentLabel';
 
 const ClusterTopologyGraph = lazy(() => import('./ClusterTopologyGraph'));
+
+function ClusterEnvironment({ id }: { readonly id: string }) {
+  const label = useEnvironmentLabel(id);
+  return (
+    <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+      {label}
+      {label !== id && <Text span c="dimmed" size="xs"> · {id}</Text>}
+    </Text>
+  );
+}
 
 export default function ClusterObservabilityPage() {
   const { envId } = useParams<{ envId: string }>();
@@ -20,7 +31,7 @@ export default function ClusterObservabilityPage() {
   if (!envId) {
     return (
       <Stack>
-        <Title order={2}>Cluster Observability</Title>
+        <Title order={1} size="h2">Cluster Observability</Title>
         <EmptyState message="No environment selected." icon={IconNetwork} />
       </Stack>
     );
@@ -34,7 +45,7 @@ export default function ClusterObservabilityPage() {
     const message = error instanceof Error ? error.message : 'Failed to load cluster data.';
     return (
       <Stack>
-        <Title order={2}>Cluster Observability</Title>
+        <Title order={1} size="h2">Cluster Observability</Title>
         <Alert color="red" icon={<IconAlertTriangle size={16} />} title="Error">
           {message}
         </Alert>
@@ -49,7 +60,7 @@ export default function ClusterObservabilityPage() {
   if (!data || data.status === 'Unavailable') {
     return (
       <Stack>
-        <Title order={2}>Cluster Observability</Title>
+        <Title order={1} size="h2">Cluster Observability</Title>
         <ClusterUnavailableState
           message="Cluster observability data is currently unavailable for this environment."
           onRetry={() => void refetch()}
@@ -61,8 +72,8 @@ export default function ClusterObservabilityPage() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>Cluster Observability</Title>
-        <Text size="sm" c="dimmed">Environment: {envId}</Text>
+        <Title order={1} size="h2">Cluster Observability</Title>
+        <ClusterEnvironment id={envId} />
       </Group>
 
       <ClusterOverviewCard observation={data} />
@@ -71,14 +82,10 @@ export default function ClusterObservabilityPage() {
         <ClusterWarningList warnings={data.warnings} />
       )}
 
-      <Tabs value={activeTab} onChange={setActiveTab} keepMounted={false} mt="md">
-        <Tabs.List>
-          <Tabs.Tab value="servers" leftSection={<IconServer size={14} />}>
-            Servers
-          </Tabs.Tab>
-          <Tabs.Tab value="topology" leftSection={<IconNetwork size={14} />}>
-            Topology
-          </Tabs.Tab>
+      <Tabs value={activeTab} onChange={setActiveTab} keepMounted={false}>
+        <Tabs.List aria-label="Cluster views">
+          <Tabs.Tab value="servers">Servers</Tabs.Tab>
+          <Tabs.Tab value="topology">Topology</Tabs.Tab>
         </Tabs.List>
 
         <Tabs.Panel value="servers" pt="md">

@@ -18,6 +18,31 @@ public sealed class ServicesTests(AppHostFixture fixture) : E2ETestBase(fixture)
     }
 
     [Fact]
+    public async Task TestRequest_ShowsTheLiveDestinationBeforeSending()
+    {
+        await Page.RouteAsync("**/api/environments/*/services", route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json",
+            Body = """
+                [{"name":"orders","id":"east","version":"1","description":"Orders","stats":null,
+                  "endpoints":[{"name":"ping","subject":"orders.ping","queueGroup":null}]}]
+                """,
+        }));
+        await LoginAndSetupEnvironmentAsync("/services");
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Open orders instance east" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Live service request" }).ClickAsync();
+
+        var dialog = Page.GetByRole(AriaRole.Dialog, new() { Name = "Live service request" });
+        var send = dialog.GetByRole(AriaRole.Button, new() { Name = "Send live request", Exact = true });
+        await Expect(send).ToBeDisabledAsync();
+        await dialog.GetByRole(AriaRole.Button, new() { Name = "orders.ping" }).ClickAsync();
+        var environment = await Page.GetByPlaceholder("Select environment").InputValueAsync();
+        Assert.False(string.IsNullOrWhiteSpace(environment));
+        await Expect(dialog).ToContainTextAsync($"orders.ping in {environment}");
+        await Expect(send).ToBeEnabledAsync();
+    }
+
+    [Fact]
     public async Task ServicesPage_ShowsEmptyState_WhenNoServicesRegistered()
     {
         await LoginAndSetupEnvironmentAsync("/services");

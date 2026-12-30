@@ -16,7 +16,7 @@ export function ConnectionStatusBadge({ status }: Readonly<ConnectionStatusBadge
   if (status === 'Available') return <span>{status}</span>;
 
   return (
-    <Badge color={statusColors[status]} variant="filled" size="sm">
+    <Badge color={statusColors[status]} variant="filled" size="md" autoContrast>
       {status}
     </Badge>
   );

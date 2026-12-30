@@ -1,3 +1,6 @@
+import { useId } from 'react';
+import { WriteDestination } from '../../../shared/WriteDestination';
+import { WriteError } from '../../../shared/WriteError';
 import { Modal, TextInput, Select, NumberInput, Button, Group, Stack } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useCreateConsumer } from '../hooks/useJetStream';
@@ -23,8 +26,6 @@ const deliverPolicyOptions = [
   { value: 'All', label: 'All' },
   { value: 'Last', label: 'Last' },
   { value: 'New', label: 'New' },
-  { value: 'ByStartSequence', label: 'By Start Sequence' },
-  { value: 'ByStartTime', label: 'By Start Time' },
   { value: 'LastPerSubject', label: 'Last Per Subject' },
 ];
 
@@ -35,6 +36,7 @@ const ackPolicyOptions = [
 ];
 
 export function ConsumerForm({ opened, onClose, streamName }: Readonly<ConsumerFormProps>) {
+  const destinationId = useId();
   const { selectedEnvironmentId } = useEnvironmentContext();
   const createMutation = useCreateConsumer(selectedEnvironmentId, streamName);
 
@@ -54,23 +56,28 @@ export function ConsumerForm({ opened, onClose, streamName }: Readonly<ConsumerF
     },
   });
 
-  const handleSubmit = form.onSubmit(async (values) => {
-    await createMutation.mutateAsync({
+  const close = () => {
+    if (createMutation.isPending) return;
+    if (createMutation.isError) createMutation.reset();
+    onClose();
+  };
+
+  const handleSubmit = form.onSubmit((values) => {
+    if (createMutation.isPending) return;
+    createMutation.mutate({
       name: values.name,
       description: values.description || undefined,
       deliverPolicy: values.deliverPolicy,
       ackPolicy: values.ackPolicy,
       filterSubject: values.filterSubject || undefined,
       maxDeliver: values.maxDeliver,
-    });
-    form.reset();
-    onClose();
+    }, { onSuccess: () => { form.reset(); onClose(); } });
   });
 
   return (
     <Modal
       opened={opened}
-      onClose={onClose}
+      onClose={close}
       title="Create Consumer"
       size="lg"
     >
@@ -89,11 +96,13 @@ export function ConsumerForm({ opened, onClose, streamName }: Readonly<ConsumerF
           />
           <Select
             label="Deliver Policy"
+            description="Choose all retained messages, only new ones, the last message or the last per subject."
             data={deliverPolicyOptions}
             {...form.getInputProps('deliverPolicy')}
           />
           <Select
             label="Ack Policy"
+            description="Explicit acknowledges each message separately. All also acknowledges earlier messages. None skips acknowledgments."
             data={ackPolicyOptions}
             {...form.getInputProps('ackPolicy')}
           />
@@ -106,10 +115,13 @@ export function ConsumerForm({ opened, onClose, streamName }: Readonly<ConsumerF
             description="-1 for unlimited, or at least 1"
             {...form.getInputProps('maxDeliver')}
           />
+          <WriteError error={createMutation.error} action="create consumer" />
+          <WriteDestination id={destinationId} environmentId={selectedEnvironmentId} resource={`Stream ${streamName}`} />
           <Group justify="flex-end">
-            <Button variant="subtle" onClick={onClose}>Cancel</Button>
+            <Button variant="subtle" onClick={close} disabled={createMutation.isPending}>Cancel</Button>
             <Button
               type="submit"
+              aria-describedby={destinationId}
               loading={createMutation.isPending}
             >
               Create

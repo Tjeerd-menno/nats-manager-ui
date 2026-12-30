@@ -34,6 +34,8 @@ describe('DashboardPage', () => {
 
     renderWithProviders(<DashboardPage />);
     expect(screen.getByText('Select an environment to view the dashboard.')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View environments' })).toHaveAttribute('href', '/environments');
   });
 
   it('shows loading state', () => {
@@ -52,26 +54,72 @@ describe('DashboardPage', () => {
     expect(screen.getByText('Loading dashboard…')).toBeInTheDocument();
   });
 
-  it('renders dashboard with data', () => {
+  it.each([false, true])('preserves alert scope and prioritizes alerts on phones (mobile=%s)', (mobile) => {
+    const original = window.matchMedia;
+    const match = vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+      ...original(query), matches: mobile && query === '(max-width: 47.99em)',
+    }));
     mockUseEnvironmentContext.mockReturnValue({
       selectedEnvironmentId: 'env-1',
       selectEnvironment: vi.fn(),
     });
     mockUseDashboard.mockReturnValue({
       data: {
-        environment: { status: 'Available', name: 'Production', version: '2.10.0' },
+        environment: { connectionStatus: 'Available', lastSuccessfulContact: '2026-04-04T00:00:00Z' },
         jetStream: { streamCount: 5, consumerCount: 12, unhealthyConsumers: 0, totalMessages: 10000, totalBytes: 1048576 },
         keyValue: { bucketCount: 3, totalKeys: 50 },
-        alerts: [],
+        alerts: [
+          { resourceType: 'Consumer', resourceName: 'ORDERS/billing', severity: 'warning', message: 'Pending delivery' },
+          { resourceType: 'Consumer', resourceName: 'ORDERS/billing', severity: 'warning', message: 'Pending acknowledgment' },
+        ],
       },
       isLoading: false,
+      dataUpdatedAt: 12345,
       error: null,
     } as unknown as ReturnType<typeof useDashboard>);
 
     renderWithProviders(<DashboardPage />);
+    match.mockRestore();
+    expect(screen.getByText('Pending delivery')).toBeVisible();
+    expect(screen.getByText('Pending acknowledgment')).toBeVisible();
+    const inspect = screen.getByRole('link', { name: 'Inspect billing in ORDERS' });
+    expect(inspect).toHaveAttribute('href', '/jetstream/streams/ORDERS/consumers/billing?environmentId=env-1');
+    const overview = screen.getByRole('region', { name: 'Environment overview' });
+    expect(inspect.compareDocumentPosition(overview)).toBe(mobile ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING);
+    expect(screen.getByText(/Last server contact/)).toBeVisible();
+    expect(screen.getByText(/Dashboard refreshed/)).toBeVisible();
     expect(screen.getByText('Dashboard')).toBeInTheDocument();
     expect(screen.getByText('5')).toBeInTheDocument();
     expect(screen.getByText('12 consumers')).toBeInTheDocument();
+  });
+
+  it('distinguishes warning and error alerts for the same consumer without color', () => {
+    mockUseEnvironmentContext.mockReturnValue({
+      selectedEnvironmentId: 'env-1',
+      selectEnvironment: vi.fn(),
+    });
+    const target = { resourceType: 'Consumer', resourceName: 'ORDERS/billing' };
+    mockUseDashboard.mockReturnValue({
+      data: {
+        environment: { connectionStatus: 'Available' },
+        jetStream: { streamCount: 1, consumerCount: 1, unhealthyConsumers: 1, totalMessages: 2000, totalBytes: 1024 },
+        keyValue: { bucketCount: 0, totalKeys: 0 },
+        alerts: [
+          { ...target, severity: 'warning', message: '1032 messages await first delivery (Pending).' },
+          { ...target, severity: 'warning', message: 'Consumer is unhealthy. 1018 messages await acknowledgment (Ack Pending). 1234 messages were delivered more than once (Redelivered).' },
+          { ...target, severity: 'error', message: 'Failed to load revision 1234.' },
+        ],
+      },
+    } as unknown as ReturnType<typeof useDashboard>);
+
+    renderWithProviders(<DashboardPage />);
+    expect(screen.getByText('Warning · Consumer ORDERS/billing')).toBeVisible();
+    expect(screen.getByText('Error · Consumer ORDERS/billing')).toBeVisible();
+    expect(screen.getByText(`${(1032).toLocaleString()} messages await first delivery (Pending).`)).toBeVisible();
+    expect(screen.getByText(/Consumer is unhealthy/)).toHaveTextContent(
+      `Consumer is unhealthy. ${(1018).toLocaleString()} messages await acknowledgment (Ack Pending). ${(1234).toLocaleString()} messages were delivered more than once (Redelivered).`,
+    );
+    expect(screen.getByText('Failed to load revision 1234.')).toBeVisible();
   });
 
   it('shows polled data instead of values left behind by the Monitoring page', () => {

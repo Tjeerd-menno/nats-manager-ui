@@ -51,7 +51,7 @@ export function useResourceRelationshipMap({
       relationshipTypes?.join(',') ?? '',
       healthStates?.join(',') ?? '',
     ],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const params = new URLSearchParams({
         resourceType: resourceType!,
         resourceId: resourceId!,
@@ -72,41 +72,45 @@ export function useResourceRelationshipMap({
         params.set('healthStates', healthStates.join(','));
       }
       const response = await apiClient.get<RelationshipMap>(
-        `/environments/${environmentId}/relationships/map?${params.toString()}`
+        `/environments/${environmentId}/relationships/map?${params.toString()}`, { signal },
       );
       syncRelationshipMap(response.data);
       return response.data;
     },
     enabled,
-    placeholderData: (prev) => prev,
+    placeholderData: (prev) => prev?.environmentId === environmentId &&
+      prev.focalResource.resourceType === resourceType && prev.focalResource.resourceId === resourceId ? prev : undefined,
     staleTime: 30_000,
   });
 
   const recenter = useCallback(
     (node: ResourceNode) => {
+      if (node.environmentId !== environmentId) return;
       setSelectedNode(null);
       const params = new URLSearchParams(location.search);
       params.set('resourceType', node.resourceType);
       params.set('resourceId', node.resourceId);
       params.delete('type');
       params.delete('id');
-      navigate(`/environments/${environmentId}/relationships?${params.toString()}`);
+      navigate(`/environments/${environmentId}/relationships?${params.toString()}`, { state: location.state });
     },
-    [environmentId, location.search, navigate]
+    [environmentId, location.search, location.state, navigate]
   );
 
   const openDetails = useCallback(
     (node: ResourceNode) => {
-      if (node.detailRoute) {
-        navigate(node.detailRoute);
+      if (node.detailRoute && node.environmentId === environmentId) {
+        navigate(node.detailRoute, { state: { environmentId: node.environmentId } });
       }
     },
-    [navigate]
+    [environmentId, navigate]
   );
 
   return {
     ...query,
-    selectedNode,
+    selectedNode: selectedNode?.environmentId === environmentId
+      ? (query.data ? query.data.nodes.find(node => node.nodeId === selectedNode.nodeId) ?? null : selectedNode)
+      : null,
     setSelectedNode,
     recenter,
     openDetails,

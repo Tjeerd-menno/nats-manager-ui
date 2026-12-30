@@ -1,4 +1,7 @@
-import { Card, Group, Stack, Text, Title, Badge, SimpleGrid, Button } from '@mantine/core';
+import { Link } from 'react-router-dom';
+import { useEnvironmentContext } from '../EnvironmentContext';
+import { LoadError } from '../../../shared/LoadError';
+import { Anchor, Card, Group, Stack, Text, Title, Badge, SimpleGrid, Button } from '@mantine/core';
 import { IconPlugConnected } from '@tabler/icons-react';
 import { isAxiosError } from 'axios';
 import { useEnvironment, useTestConnection } from '../hooks/useEnvironments';
@@ -11,12 +14,21 @@ interface EnvironmentDetailProps {
 }
 
 export function EnvironmentDetail({ environmentId }: Readonly<EnvironmentDetailProps>) {
-  const { data: environment, isLoading, error } = useEnvironment(environmentId);
+  const { data: environment, isLoading, error, refetch } = useEnvironment(environmentId);
   if (isAxiosError(error) && (error.response?.status === 404 || error.response?.status === 403)) {
-    return <Text role="alert">Environment not found or no longer accessible.</Text>;
+    return (
+      <Stack>
+        <Text role="alert">Environment not found or no longer accessible.</Text>
+        <Group>
+          <Button onClick={() => void refetch()}>Retry</Button>
+          <Anchor component={Link} to="/environments">Back to environments</Anchor>
+        </Group>
+      </Stack>
+    );
   }
-  if (isLoading || !environment) {
-    return <LoadingState view="environment" message="Loading environment details..." />;
+  if (isLoading) return <LoadingState view="environment" message="Loading environment details..." />;
+  if (error || !environment) {
+    return <LoadError resource="environment details" error={error} retry={refetch} backTo="/environments" />;
   }
 
   // A health refresh changes updatedAt even when the tested connection is unchanged.
@@ -25,24 +37,39 @@ export function EnvironmentDetail({ environmentId }: Readonly<EnvironmentDetailP
 }
 
 function EnvironmentView({ environment }: { readonly environment: Environment }) {
+  const { selectedEnvironmentId, selectEnvironment } = useEnvironmentContext();
   const testMutation = useTestConnection();
   return (
     <Stack>
-      <Group justify="space-between">
-        <Group>
-          <Title order={2}>{environment.name}</Title>
+      <Anchor component={Link} to="/environments">Environments</Anchor>
+      <Group justify="space-between" style={{ overflowWrap: 'anywhere' }}>
+        <Group miw={0}>
+          <Title order={1} size="h2">{environment.name}</Title>
           <ConnectionStatusBadge status={environment.connectionStatus} />
           {environment.isProduction && <Badge color="red" variant="light">PRODUCTION</Badge>}
           {!environment.isEnabled && <Badge color="gray" variant="light">Disabled</Badge>}
         </Group>
-        <Button
-          leftSection={<IconPlugConnected size={16} />}
-          variant="outline"
-          onClick={() => testMutation.mutate(environment.id)}
-          loading={testMutation.isPending}
-        >
-          Test Connection
-        </Button>
+        <Group miw={0} maw="100%">
+          {selectedEnvironmentId === environment.id ? (
+            <Text role="status">Active environment</Text>
+          ) : (
+            <Button
+              maw="100%" h="auto" py="xs"
+              styles={{ label: { whiteSpace: 'normal', overflowWrap: 'anywhere' } }}
+              onClick={() => selectEnvironment(environment.id)}
+            >
+              Use {environment.name}
+            </Button>
+          )}
+          <Button
+            leftSection={<IconPlugConnected size={16} />}
+            variant="outline"
+            onClick={() => testMutation.mutate(environment)}
+            loading={testMutation.isPending}
+          >
+            Test Connection
+          </Button>
+        </Group>
       </Group>
 
       {environment.description && (
@@ -82,7 +109,7 @@ function EnvironmentView({ environment }: { readonly environment: Environment })
 
       {testMutation.isSuccess && (
         <Card withBorder>
-          <Title order={4} mb="sm">Connection Test Result</Title>
+          <Title order={2} size="h4" mb="sm">Connection Test Result</Title>
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <Group>
               <Text size="sm" c="dimmed">Reachable:</Text>

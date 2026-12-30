@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '../../../api/client';
+import { apiClient, extractDataFreshness } from '../../../api/client';
 import { apiEndpoints } from '../../../api/endpoints';
 import { queryKeys } from '../../../api/queryKeys';
 import { refreshList } from '../../../api/refreshList';
@@ -23,11 +23,11 @@ export function useStreams(environmentId: string | null, params?: PaginatedQuery
 export function useStream(environmentId: string | null, streamName: string | undefined) {
   return useQuery({
     queryKey: queryKeys.streamDetail(environmentId, streamName),
-    queryFn: async () => {
-      const response = await apiClient.get(apiEndpoints.streamDetail(environmentId, streamName));
+    queryFn: async ({ signal }) => {
+      const response = await apiClient.get(apiEndpoints.streamDetail(environmentId, streamName), { signal });
       const data = response.data as StreamDetail;
       if (environmentId) syncStreamDetail(environmentId, data);
-      return data;
+      return { ...data, observation: extractDataFreshness(response.headers) };
     },
     enabled: !!environmentId && !!streamName,
   });
@@ -36,11 +36,11 @@ export function useStream(environmentId: string | null, streamName: string | und
 export function useConsumer(environmentId: string | null, streamName: string | undefined, consumerName: string | undefined) {
   return useQuery({
     queryKey: queryKeys.consumerDetail(environmentId, streamName, consumerName),
-    queryFn: async () => {
-      const response = await apiClient.get(apiEndpoints.consumerDetail(environmentId, streamName, consumerName));
+    queryFn: async ({ signal }) => {
+      const response = await apiClient.get(apiEndpoints.consumerDetail(environmentId, streamName, consumerName), { signal });
       const data = response.data as ConsumerInfo;
       if (environmentId && streamName) syncConsumer(environmentId, streamName, data);
-      return data;
+      return { ...data, observation: extractDataFreshness(response.headers) };
     },
     enabled: !!environmentId && !!streamName && !!consumerName,
   });
@@ -83,7 +83,12 @@ export function useDeleteStream(environmentId: string | null) {
         headers: { 'X-Confirm': 'true' },
       });
     },
-    onSuccess: () => refreshList(queryClient, queryKeys.streamsRoot(environmentId)),
+    onSuccess: (_data, name) => {
+      queryClient.removeQueries({ queryKey: queryKeys.streamDetail(environmentId, name) });
+      queryClient.removeQueries({ queryKey: queryKeys.streamMessagesRoot(environmentId, name) });
+      queryClient.removeQueries({ queryKey: queryKeys.consumerDetail(environmentId, name).slice(0, -1) });
+      return refreshList(queryClient, queryKeys.streamsRoot(environmentId));
+    },
   });
 }
 
@@ -130,11 +135,11 @@ export function useDeleteConsumer(environmentId: string | null, streamName: stri
 export function useStreamMessages(environmentId: string | null, streamName: string | undefined, startSequence?: number, count?: number) {
   return useQuery({
     queryKey: queryKeys.streamMessages(environmentId, streamName, startSequence, count),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const params: Record<string, number> = {};
       if (startSequence != null) params.startSequence = startSequence;
       if (count != null) params.count = count;
-      const response = await apiClient.get(apiEndpoints.streamMessages(environmentId, streamName), { params });
+      const response = await apiClient.get(apiEndpoints.streamMessages(environmentId, streamName), { params, signal });
       return response.data as StreamMessageItem[];
     },
     enabled: !!environmentId && !!streamName,

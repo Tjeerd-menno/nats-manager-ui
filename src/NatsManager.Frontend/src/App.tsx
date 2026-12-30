@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Center, Loader } from '@mantine/core';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, Link } from 'react-router-dom';
 import { lazyRoute } from './shared/lazyRoute';
 import { LoadingState } from './shared/LoadingState';
 import { ProtectedRoute } from './features/auth/ProtectedRoute';
@@ -199,6 +199,7 @@ function App() {
           }
         />
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<><h1>Page not found</h1><Link to="/dashboard">Return to dashboard</Link></>} />
       </Route>
     </Routes>
   );

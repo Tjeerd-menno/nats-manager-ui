@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../../test-utils';
 import { useEnvironments } from '../hooks/useEnvironments';
 import { EnvironmentSelector } from './EnvironmentSelector';
@@ -33,6 +34,24 @@ describe('EnvironmentSelector', () => {
     renderWithProviders(<EnvironmentSelector selectedId={null} onSelect={vi.fn()} />);
 
     expect(screen.getByPlaceholderText('Select environment')).toBeInTheDocument();
+  });
+
+  it('returns keyboard focus to the environment picker after clearing', async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    mockUseEnvironments.mockReturnValue({
+      data: { data: { items: [{ id: 'env-1', name: 'West' }, { id: 'env-2', name: 'East' }] } },
+    } as unknown as ReturnType<typeof useEnvironments>);
+
+    renderWithProviders(<EnvironmentSelector selectedId="env-1" onSelect={onSelect} />);
+    const input = screen.getByPlaceholderText('Select environment');
+    for (const option of screen.getAllByRole('option', { hidden: true })) option.scrollIntoView = vi.fn();
+    await user.tab();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Clear environment selection' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(onSelect).toHaveBeenCalledWith(null, null);
+    expect(input).toHaveFocus();
   });
 
   it('auto-selects the only available environment when none is selected', async () => {

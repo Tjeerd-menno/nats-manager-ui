@@ -1,5 +1,6 @@
-import { IconChevronRight, IconX } from '@tabler/icons-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { matchPath, useLocation } from 'react-router-dom';
+import { IconBookmark, IconChevronRight, IconX } from '@tabler/icons-react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRowActivation } from '../../shared/useRowActivation';
 import { useAppNavigate } from '../../shared/useAppNavigate';
 import {
@@ -9,25 +10,32 @@ import {
   Stack,
   ActionIcon,
   UnstyledButton,
-  Popover,
-  ScrollArea,
+  Combobox,
+  useCombobox,
+  Button,
+  Modal,
   Skeleton,
 } from '@mantine/core';
 import './SearchPage.css';
 import { useDebouncedValue } from '@mantine/hooks';
-import { useSearch, useBookmarks, useDeleteBookmark } from './hooks/useSearch';
+import { useSearch, useBookmarks, useCreateBookmark, useDeleteBookmark } from './hooks/useSearch';
 import { isObjectPathSegment } from '../../shared/validation';
 import { useEnvironmentChoices } from '../environments/hooks/useEnvironmentChoices';
 import type { SearchResult } from './types';
 
 function buildNavigationUrl(result: Pick<SearchResult, 'resourceType' | 'resourceId' | 'environmentId'>) {
+  if (result.resourceId.split('/').some(part => part === '.' || part === '..')) return null;
   const resourceId = encodeURIComponent(result.resourceId);
 
   switch (result.resourceType) {
     case 'Environment':
-      return `/environments/${result.environmentId ?? result.resourceId}`;
+      return '/environments/' + encodeURIComponent(result.environmentId ?? result.resourceId);
     case 'Stream':
       return `/jetstream/streams/${resourceId}`;
+    case 'Consumer': {
+      const [stream, consumer, extra] = result.resourceId.split('/');
+      return stream && consumer && extra === undefined ? '/jetstream/streams/' + encodeURIComponent(stream) + '/consumers/' + encodeURIComponent(consumer) : null;
+    }
     case 'KvBucket':
       return `/kv/buckets/${resourceId}`;
     case 'KvKey': {
@@ -50,13 +58,20 @@ function buildNavigationUrl(result: Pick<SearchResult, 'resourceType' | 'resourc
     case 'Service':
       return `/services/${resourceId}`;
     default:
-      return '/dashboard';
+      return null;
   }
 }
 
+const resourceLabels = new Map([
+  ['KvBucket', 'KV bucket'],
+  ['KvKey', 'KV key'],
+  ['ObjectBucket', 'Object Store bucket'],
+  ['ObjectItem', 'Object'],
+]);
+
 const EMPTY_RESULTS: never[] = [];
 
-function useResourceNavigation<T extends SearchResult>(results: T[] = EMPTY_RESULTS) {
+function useResourceNavigation<T extends SearchResult>(results: T[] = EMPTY_RESULTS, onOpen?: SearchProps['onOpen']) {
   const navigate = useAppNavigate();
   const resultEnvironmentIds = useMemo(
     () => results.map(result => result.environmentId),
@@ -78,10 +93,13 @@ function useResourceNavigation<T extends SearchResult>(results: T[] = EMPTY_RESU
     const label = environment?.name ?? 'Environment unavailable';
     return {
       result,
-      label: path ? label : `${label} · Unsupported object name`,
-      open: environment && path ? () => navigate(path, { state: { environmentId: environment.id } }) : undefined,
+      label: path ? label : label + (result.resourceType === 'ObjectItem' ? ' · Unsupported object name' : ' · Unsupported bookmark'),
+      open: environment && path ? () => {
+        navigate(path, { state: { environmentId: environment.id } });
+        onOpen?.(path);
+      } : undefined,
     };
-  }), [results, environmentsById, navigate]);
+  }), [results, environmentsById, navigate, onOpen]);
 }
 
 function BookmarkRow({ children, onSelect }: { readonly children: ReactNode; readonly onSelect: (() => void) | undefined }) {
@@ -93,63 +111,127 @@ function BookmarkRow({ children, onSelect }: { readonly children: ReactNode; rea
   );
 }
 
-export function GlobalSearch() {
+function currentBookmark(path: string, environmentId: string | null) {
+  const targets = [
+    ['/environments/:id', 'Environment'],
+    ['/jetstream/streams/:name/consumers/:child', 'Consumer'],
+    ['/jetstream/streams/:name', 'Stream'],
+    ['/kv/buckets/:name/keys/:child', 'KvKey'],
+    ['/kv/buckets/:name', 'KvBucket'],
+    ['/objectstore/buckets/:name/objects/:child', 'ObjectItem'],
+    ['/objectstore/buckets/:name', 'ObjectBucket'],
+    ['/services/:name', 'Service'],
+  ] as const;
+  for (const [pattern, resourceType] of targets) {
+    if (!matchPath(pattern, path)) continue;
+    // Decode each segment once so a literal %2F in an object name survives a round trip.
+    let segments: string[];
+    try {
+      segments = path.split('/').map(decodeURIComponent);
+    } catch {
+      return;
+    }
+    const child = segments[5];
+    const name = child ? segments[3] : segments.filter(Boolean).at(-1);
+    const id = resourceType === 'Environment' ? name : environmentId;
+    if (!name || !id) return;
+    return { resourceType, resourceId: child ? name + '/' + child : name, environmentId: id };
+  }
+}
+
+export function BookmarkSearch({ environmentId }: { readonly environmentId: string | null }) {
+  const [dialog, setDialog] = useState<'open' | 'closed' | 'navigating'>('closed');
+  const { pathname } = useLocation();
+  return (
+    <>
+      <Button variant="default" aria-label="Search bookmarks" onClick={() => setDialog('open')} px="xs">
+        <IconBookmark size={18} />
+        <Text component="span" visibleFrom="sm" size="sm" ml="xs">Bookmarks</Text>
+      </Button>
+      <Modal
+        opened={dialog === 'open'}
+        onClose={() => setDialog('closed')}
+        returnFocus={dialog !== 'navigating'}
+        title="Bookmarks"
+        size="lg"
+      >
+        <GlobalSearch
+          key={JSON.stringify([pathname, environmentId])}
+          onOpen={path => setDialog(path === pathname ? 'closed' : 'navigating')}
+          target={currentBookmark(pathname, environmentId)}
+        />
+      </Modal>
+    </>
+  );
+}
+
+interface SearchProps {
+  readonly onOpen?: (path: string) => void;
+  readonly target?: ReturnType<typeof currentBookmark>;
+}
+
+export function GlobalSearch({ onOpen, target }: SearchProps = {}) {
   const [query, setQuery] = useState('');
-  const [opened, setOpened] = useState(false);
   const [debouncedQuery] = useDebouncedValue(query, 300);
-  const { data: results, isLoading } = useSearch(debouncedQuery);
-  const links = useResourceNavigation(results);
-  const placeholder = isLoading || query !== debouncedQuery;
+  const search = useSearch(debouncedQuery);
+  const links = useResourceNavigation(search.data, onOpen);
+  const pending = search.isLoading || query !== debouncedQuery;
+  const store = useCombobox({ onDropdownClose: () => store.resetSelectedOption() });
+  const hint = query.length < 2 ? 'Type at least 2 characters to search.'
+    : store.dropdownOpened ? 'Use the arrow keys to choose, then press Enter.'
+      : 'Press the down arrow to show results again.';
 
   return (
-    <Popover opened={opened && query.length >= 2} onChange={setOpened} width={400} position="bottom-start">
-      <Popover.Target>
-        <TextInput
-          placeholder="Search bookmarks..."
-          value={query}
-          onChange={(e) => {
-            setQuery(e.currentTarget.value);
-            setOpened(true);
-          }}
-          onFocus={() => query.length >= 2 && setOpened(true)}
-          size="sm"
-          style={{ width: 300 }}
-        />
-      </Popover.Target>
-      <Popover.Dropdown>
-        <ScrollArea.Autosize mah={400}>
-          {placeholder && <BookmarkPlaceholder />}
-          {!placeholder && links.length > 0 && (
-            <Stack gap="xs">
-              {links.map(({ result: r, label, open }, i) => (
-                <BookmarkRow
-                  key={`${r.resourceType}-${r.resourceId}-${i}`}
-                  onSelect={open && (() => {
-                    setOpened(false);
-                    setQuery('');
-                    open();
-                  })}
-                >
-                  <Group justify="space-between">
-                    <div>
-                      <Text size="sm" fw={500}>{r.displayName}</Text>
-                      <Text size="xs" c="dimmed">{label}</Text>
-                      {r.description && r.description !== r.displayName && <Text size="xs" c="dimmed">{r.description}</Text>}
-                    </div>
-                    <Group gap="xs"><Text size="xs" c="dimmed">{r.resourceType}</Text><IconChevronRight size={14} /></Group>
-                  </Group>
-                </BookmarkRow>
-              ))}
-            </Stack>
-          )}
-          {!placeholder && links.length === 0 && (
-            <Text size="sm" c="dimmed" ta="center" py="md">
-              No bookmarks match
-            </Text>
-          )}
-        </ScrollArea.Autosize>
-      </Popover.Dropdown>
-    </Popover>
+    <Stack gap="sm">
+      <Combobox
+        store={store}
+        onOptionSubmit={value => {
+          const open = links[Number(value)]?.open;
+          if (!open || pending) return;
+          store.closeDropdown();
+          setQuery('');
+          open();
+        }}
+      >
+        <Combobox.Target withExpandedAttribute withKeyboardNavigation={query.length >= 2}>
+          <TextInput
+            data-autofocus
+            aria-label="Search bookmarks"
+            placeholder="Search bookmarks..."
+            description={hint}
+            value={query}
+            onChange={event => {
+              const value = event.currentTarget.value;
+              setQuery(value);
+              store.resetSelectedOption();
+              if (value.length >= 2) store.openDropdown();
+              else store.closeDropdown();
+            }}
+            onFocus={() => query.length >= 2 && store.openDropdown()}
+          />
+        </Combobox.Target>
+        <Combobox.Options hidden={!store.dropdownOpened} aria-label="Bookmark results" mah="45vh" style={{ overflowY: 'auto' }}>
+          {store.dropdownOpened && <>
+            {pending && <BookmarkPlaceholder />}
+            {!pending && search.isError && (
+              <Group p="xs">
+                <Text role="alert" size="sm">Search unavailable.{links.length > 0 && ' Showing cached results.'}</Text>
+                <Button size="xs" variant="default" onClick={() => void search.refetch()}>Retry</Button>
+              </Group>
+            )}
+            {!pending && links.map(({ result, label, open }, i) => (
+              <Combobox.Option key={i} value={String(i)} disabled={!open}>
+                <Text size="sm" fw={500}>{result.displayName}</Text>
+                <Text size="xs">{label} · {resourceLabels.get(result.resourceType) ?? result.resourceType}</Text>
+                {result.description && result.description !== result.displayName && <Text size="xs">{result.description}</Text>}
+              </Combobox.Option>
+            ))}
+            {!pending && !search.isError && !links.length && <Combobox.Empty>No bookmarks match</Combobox.Empty>}
+          </>}
+        </Combobox.Options>
+      </Combobox>
+      {query.length < 2 && <BookmarkList target={target} onOpen={onOpen} />}
+    </Stack>
   );
 }
 
@@ -163,26 +245,45 @@ function BookmarkPlaceholder() {
   );
 }
 
-export function BookmarkList() {
-  const { data: bookmarks, isLoading } = useBookmarks();
-  const links = useResourceNavigation(bookmarks);
+export function BookmarkList({ target, onOpen }: SearchProps = {}) {
+  const { data: bookmarks, isLoading, isError, refetch } = useBookmarks();
+  const create = useCreateBookmark();
+  const environment = useEnvironmentChoices([target?.environmentId]).find(env => env.id === target?.environmentId);
+  const saved = target && bookmarks?.some(item => item.environmentId === target.environmentId
+    && item.resourceType === target.resourceType && item.resourceId === target.resourceId);
+  const links = useResourceNavigation(bookmarks, onOpen);
   const deleteBookmark = useDeleteBookmark();
+  const removeTrigger = useRef<HTMLButtonElement>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   if (isLoading) return <BookmarkPlaceholder />;
 
-  if (links.length === 0) {
-    return <Text size="sm" c="dimmed">No bookmarks yet</Text>;
-  }
+  if (isError) return <Button variant="default" onClick={() => void refetch()}>Could not load bookmarks. Retry</Button>;
 
   return (
     <Stack gap="xs">
+      {target && environment && !saved && (
+        <Button
+          variant="light"
+          loading={create.isPending}
+          onClick={() => create.mutate({
+            ...target,
+            displayName: (target.resourceType === 'Environment' ? environment.name : target.resourceId).slice(0, 200),
+          })}
+        >
+          Save bookmark
+        </Button>
+      )}
+      {create.isError && <Text role="alert" c="red">Could not save this bookmark. Try again.</Text>}
+      {deleteBookmark.isError && <Text role="alert" c="red">Could not remove the bookmark. Try again.</Text>}
+      {!links.length && <Text size="sm" c="dimmed">No bookmarks yet</Text>}
       {links.map(({ result: b, label, open }) => (
         <Group key={b.id} justify="space-between">
           <BookmarkRow onSelect={open}>
             <Group gap="xs">
               <Text size="sm">{b.displayName}</Text>
               <Text size="xs" c="dimmed">{label}</Text>
-              <Text size="xs" c="dimmed">{b.resourceType}</Text>
+              <Text size="xs" c="dimmed">{resourceLabels.get(b.resourceType) ?? b.resourceType}</Text>
               <IconChevronRight size={14} style={{ marginLeft: 'auto' }} />
             </Group>
           </BookmarkRow>
@@ -190,12 +291,30 @@ export function BookmarkList() {
             size="sm"
             variant="subtle"
             color="red"
-            aria-label={`Delete bookmark ${b.displayName}`}
-            onClick={() => deleteBookmark.mutate(b.id)}
-            loading={deleteBookmark.isPending}
+            aria-label={`Remove bookmark ${b.displayName} from ${label}`}
+            ref={removingId === b.id ? removeTrigger : undefined}
+            aria-expanded={removingId === b.id}
+            onClick={() => setRemovingId(removingId === b.id ? null : b.id)}
+            disabled={deleteBookmark.isPending}
           >
             <IconX size={14} />
           </ActionIcon>
+          {removingId === b.id && (
+            <Stack gap="xs" w="100%">
+              <Text size="sm">Remove the bookmark for “{b.displayName}” in {label}?</Text>
+              <Group justify="flex-end" gap="xs">
+                <Button autoFocus variant="default" disabled={deleteBookmark.isPending} onClick={() => {
+                  removeTrigger.current?.focus();
+                  setRemovingId(null);
+                }}>
+                  Cancel
+                </Button>
+                <Button color="red" loading={deleteBookmark.isPending} onClick={() => deleteBookmark.mutate(b.id)}>
+                  Remove bookmark
+                </Button>
+              </Group>
+            </Stack>
+          )}
         </Group>
       ))}
     </Stack>

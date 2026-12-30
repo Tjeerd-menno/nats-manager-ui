@@ -61,7 +61,7 @@ export function usePublishMessage(environmentId: string | null) {
 export interface UseLiveMessagesReturn {
   messages: NatsLiveMessage[];
   isConnected: boolean;
-  subscriptionStatus: 'idle' | 'connecting' | 'connected' | 'reconnecting';
+  subscriptionStatus: 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'closed';
   activeSubject: string | null;
   isPaused: boolean;
   pendingCount: number;
@@ -76,7 +76,7 @@ export interface UseLiveMessagesReturn {
 
 export function useLiveMessages(environmentId: string | null): UseLiveMessagesReturn {
   const [messages, setMessages] = useState<NatsLiveMessage[]>([]);
-  const [subscriptionStatus, setSubscriptionStatus] = useState<'idle' | 'connecting' | 'connected' | 'reconnecting'>('idle');
+  const [subscriptionStatus, setSubscriptionStatus] = useState<UseLiveMessagesReturn['subscriptionStatus']>('idle');
   const [activeSubject, setActiveSubject] = useState<string | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
@@ -118,13 +118,20 @@ export function useLiveMessages(environmentId: string | null): UseLiveMessagesRe
     eventSourceRef.current = es;
 
     es.addEventListener('open', () => {
-      setSubscriptionStatus('connected');
+      if (eventSourceRef.current === es) setSubscriptionStatus('connected');
     });
     es.addEventListener('error', () => {
-      setSubscriptionStatus('reconnecting');
+      if (eventSourceRef.current !== es) return;
+      if (es.readyState === EventSource.CLOSED) {
+        unsubscribe();
+        setSubscriptionStatus('closed');
+      } else {
+        setSubscriptionStatus('reconnecting');
+      }
     });
 
     es.addEventListener('message', (event: MessageEvent) => {
+      if (eventSourceRef.current !== es) return;
       try {
         const msg = JSON.parse(event.data as string) as NatsLiveMessage;
         if (isPausedRef.current) {

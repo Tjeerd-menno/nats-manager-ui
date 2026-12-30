@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { apiClient } from '../../../api/client';
 import { queryKeys } from '../../../api/queryKeys';
 import { createQueryWrapper } from '../../../test-utils';
-import { usePurgeStream, useStreamMessages, useUpdateStream } from './useJetStream';
+import { useDeleteStream, usePurgeStream, useStreamMessages, useStreams, useUpdateStream } from './useJetStream';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -41,6 +41,38 @@ it.each(['purge', 'trim'])('keeps only retained messages when the initial GET ar
   }
 
   expect(queryClient.getQueryData(queryKeys.streamMessages('dev', 'orders', 1, 25))).toEqual(retained);
+});
+
+it('aborts superseded stream searches', () => {
+  const { wrapper } = createQueryWrapper();
+  const get = vi.spyOn(apiClient, 'get').mockImplementation(() => new Promise(() => {}));
+  const { rerender } = renderHook((search: string) => useStreams('dev', { search }), { wrapper, initialProps: 'order' });
+  const first = get.mock.calls[0]?.[1]?.signal;
+  expect(first?.aborted).toBe(false);
+  rerender('orders');
+  expect(first?.aborted).toBe(true);
+});
+
+it('evicts the deleted stream and its children before Back can restore them', async () => {
+  const { queryClient, wrapper } = createQueryWrapper();
+  vi.spyOn(apiClient, 'delete').mockResolvedValue({ data: null });
+  const removed = [
+    queryKeys.streamDetail('dev', 'orders'),
+    queryKeys.streamMessages('dev', 'orders', 25, 10),
+    queryKeys.consumerDetail('dev', 'orders', 'billing'),
+  ];
+  const retained = [
+    queryKeys.streamDetail('prod', 'orders'),
+    queryKeys.consumerDetail('dev', 'returns', 'billing'),
+  ];
+  queryClient.setQueryData(queryKeys.streams('dev'), []);
+  for (const key of [...removed, ...retained]) queryClient.setQueryData(key, {});
+  const { result } = renderHook(() => useDeleteStream('dev'), { wrapper });
+  await act(async () => { await result.current.mutateAsync('orders'); });
+
+  expect(queryClient.getQueryState(queryKeys.streams('dev'))?.isInvalidated).toBe(true);
+  for (const key of removed) expect(queryClient.getQueryState(key)).toBeUndefined();
+  for (const key of retained) expect(queryClient.getQueryState(key)).toBeDefined();
 });
 
 it('purging invalidates all message pages and stream lists only within the affected scope', async () => {

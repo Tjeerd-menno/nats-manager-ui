@@ -17,7 +17,7 @@ vi.mock('recharts', () => ({
       {children}
     </div>
   ),
-  Area: ({ name }: { name: string }) => <div>{name}</div>,
+  Area: () => null,
   CartesianGrid: () => null,
   XAxis: () => null,
   YAxis: () => null,
@@ -25,15 +25,18 @@ vi.mock('recharts', () => ({
 }));
 
 describe('JetStreamMetricsCard', () => {
-  it('shows an unavailable message when JetStream metrics are absent', () => {
-    renderWithProviders(<JetStreamMetricsCard snapshots={[createSnapshot({ jetStream: null })]} />);
+  it('distinguishes missing readings from a disabled service and links to the selected cluster', () => {
+    renderWithProviders(<JetStreamMetricsCard environmentId="west" snapshots={[createSnapshot({ jetStream: null })]} />);
 
-    expect(screen.getByText('JetStream is not enabled or not available for this environment.')).toBeInTheDocument();
+    expect(screen.getByText('No JetStream metrics in these readings.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /check JetStream status/i }))
+      .toHaveAttribute('href', '/environments/west/monitoring/cluster');
   });
 
   it('renders latest usable JetStream totals and chart trends', () => {
     renderWithProviders(
       <JetStreamMetricsCard
+        environmentId="west"
         snapshots={[
           createSnapshot({
             timestamp: '2026-05-03T12:02:00Z',
@@ -53,6 +56,7 @@ describe('JetStreamMetricsCard', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'JetStream' })).toBeInTheDocument();
+    expect(screen.getByText(/Last available JetStream reading at/)).toBeVisible();
     expect(screen.getByText('Streams')).toBeInTheDocument();
     expect(screen.getByText('Consumers')).toBeInTheDocument();
     expect(screen.getByText('Messages')).toBeInTheDocument();
@@ -65,21 +69,24 @@ describe('JetStreamMetricsCard', () => {
     expect(screen.getByText('Total Messages')).toBeInTheDocument();
     expect(screen.getByText('Total Bytes')).toBeInTheDocument();
 
-    const chartData = JSON.parse(screen.getByTestId('jetstream-area-chart').getAttribute('data-chart') ?? '[]') as JetStreamChartDataPoint[];
+    const charts = screen.getAllByTestId('jetstream-area-chart');
+    expect(charts).toHaveLength(2);
+    const chartData = JSON.parse(charts[0]!.getAttribute('data-chart') ?? '[]') as JetStreamChartDataPoint[];
 
-    expect(chartData).toHaveLength(2);
-    expect(chartData.map((point) => point.totalMessages)).toEqual([1000, 1500]);
-    expect(chartData.map((point) => point.totalBytes)).toEqual([1024, 4096]);
+    expect(chartData).toHaveLength(3);
+    expect(chartData.map((point) => point.totalMessages)).toEqual([1000, 1500, null]);
+    expect(chartData.map((point) => point.totalBytes)).toEqual([1024, 4096, null]);
   });
 
-  it('shows no change and no chart when there is only one usable sample', () => {
+  it('omits comparisons and trends without a distinct earlier sample', () => {
     const latest = createSnapshot({
       jetStream: { streamCount: 1, consumerCount: 2, totalMessages: 1_500_000, totalBytes: 120 },
     });
-    renderWithProviders(<JetStreamMetricsCard snapshots={[latest, createSnapshot({ jetStream: null })]} />);
+    renderWithProviders(<JetStreamMetricsCard environmentId="west" snapshots={[latest, { ...latest }, createSnapshot({ jetStream: null })]} />);
 
     expect(screen.getByText('1.5M')).toBeVisible();
-    expect(screen.getAllByText('No change')).toHaveLength(4);
+    expect(screen.queryByText('No change')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Last available JetStream/)).not.toBeInTheDocument();
     expect(screen.queryByText('JetStream Trends')).not.toBeInTheDocument();
   });
 
@@ -91,7 +98,7 @@ describe('JetStreamMetricsCard', () => {
     const earlier = createSnapshot({
       jetStream: { streamCount: 3, consumerCount: 4, totalMessages: 45, totalBytes: 500 },
     });
-    renderWithProviders(<JetStreamMetricsCard snapshots={[latest, earlier]} />);
+    renderWithProviders(<JetStreamMetricsCard environmentId="west" snapshots={[latest, earlier]} />);
 
     expect(screen.getByText('-2')).toBeVisible();
     expect(screen.getByText('No change')).toBeVisible();

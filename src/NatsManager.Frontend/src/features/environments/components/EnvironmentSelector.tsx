@@ -1,8 +1,7 @@
-import { useEffect } from 'react';
-import { Select, Group } from '@mantine/core';
+import { useEffect, useRef } from 'react';
+import { Badge, Select, Group } from '@mantine/core';
 import { useEnvironmentChoices } from '../hooks/useEnvironmentChoices';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
-import type { ConnectionStatus } from '../types';
 
 interface EnvironmentSelectorProps {
   selectedId: string | null;
@@ -10,13 +9,12 @@ interface EnvironmentSelectorProps {
 }
 
 export function EnvironmentSelector({ selectedId, onSelect }: Readonly<EnvironmentSelectorProps>) {
+  const input = useRef<HTMLInputElement>(null);
   const environments = useEnvironmentChoices([selectedId]);
 
-  const options = environments.map((env) => ({
-    value: env.id,
-    label: env.name,
-    status: env.connectionStatus,
-  }));
+  const selected = environments.find(env => env.id === selectedId);
+  const options = environments.map(env => ({ value: env.id, label: env.name }));
+  if (selectedId && !selected) options.unshift({ value: selectedId, label: 'Unverified · ' + selectedId });
   const onlyEnvironmentId = environments.length === 1 ? (environments[0]?.id ?? null) : null;
 
   useEffect(() => {
@@ -26,23 +24,35 @@ export function EnvironmentSelector({ selectedId, onSelect }: Readonly<Environme
   }, [onSelect, onlyEnvironmentId, selectedId]);
 
   return (
-    <Select
-      placeholder="Select environment"
-      data={options.map((o) => ({ value: o.value, label: o.label }))}
-      value={selectedId}
-      onChange={onSelect}
-      clearable
-      searchable
-      size="sm"
-      renderOption={({ option }) => {
-        const envOption = options.find((o) => o.value === option.value);
-        return (
-          <Group gap="sm">
-            <span>{option.label}</span>
-            {envOption && <ConnectionStatusBadge status={envOption.status as ConnectionStatus} />}
-          </Group>
-        );
-      }}
-    />
+    <>
+      {selected?.isProduction && <Badge className="environment-production" color="red" variant="light">Prod</Badge>}
+      <Select
+        ref={input}
+        aria-label="Select environment"
+        placeholder="Select environment"
+        data={options}
+        value={selectedId}
+        onChange={onSelect}
+        clearable
+        clearButtonProps={{
+          'aria-label': 'Clear environment selection',
+          'aria-hidden': false,
+          tabIndex: 0,
+          onClick: event => { if (event.detail === 0) input.current?.focus(); },
+        }}
+        searchable
+        size="sm"
+        renderOption={({ option }) => {
+          const envOption = environments.find(env => env.id === option.value);
+          return (
+            <Group gap="sm">
+              <span>{option.label}</span>
+              {envOption?.isProduction && <Badge color="red" variant="light">Prod</Badge>}
+              {envOption && <ConnectionStatusBadge status={envOption.connectionStatus} />}
+            </Group>
+          );
+        }}
+      />
+    </>
   );
 }

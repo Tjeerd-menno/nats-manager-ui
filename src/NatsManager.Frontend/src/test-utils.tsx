@@ -1,3 +1,4 @@
+import { theme } from './theme';
 import { MantineProvider } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, type RenderOptions } from '@testing-library/react';
@@ -30,7 +31,7 @@ function createWrapper({ route = '/' }: WrapperOptions = {}) {
   return function Wrapper({ children }: { children: ReactNode }) {
     return (
       <QueryClientProvider client={queryClient}>
-        <MantineProvider env="test">
+        <MantineProvider env="test" theme={theme}>
           <MemoryRouter initialEntries={[route]}>
             {children}
           </MemoryRouter>

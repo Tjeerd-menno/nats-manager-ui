@@ -40,7 +40,7 @@ describe('CollapsedBranchCount', () => {
     );
 
     expect(screen.getByText('Branches collapsed')).toBeInTheDocument();
-    expect(screen.getByText('3 node(s) and 7 edge(s) were collapsed by the current bounds.')).toBeInTheDocument();
+    expect(screen.getByText('Current limits hide 3 nodes and 7 edges.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Show more' }));
 

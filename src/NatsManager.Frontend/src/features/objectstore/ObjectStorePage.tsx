@@ -1,28 +1,49 @@
+import { useMediaQuery } from '@mantine/hooks';
+import { WriteDestination } from '../../shared/WriteDestination';
+import { WriteError } from '../../shared/WriteError';
 import { IconTrash } from '@tabler/icons-react';
 import { ResourceTable } from '../../shared/ResourceTable';
 import { LoadingState } from '../../shared/LoadingState';
 import { LoadingRows } from '../../shared/LoadingRows';
 import { ActionRow } from '../../shared/ActionRow';
-import { modals } from '@mantine/modals';
-import { isAxiosError } from 'axios';
+import { ResourceLinkRow } from '../../shared/ResourceLinkRow';
+import { ConfirmActionDialog } from '../../shared/ConfirmActionDialog';
+import { EmptyState } from '../../shared/EmptyState';
+import { useCanOperate } from '../../shared/useCanOperate';
+import { LoadError } from '../../shared/LoadError';
 import { apiEndpoints } from '../../api/endpoints';
-import { useState, useRef } from 'react';
-import { Title, Text, Table, Card, Stack, Group, Button, TextInput, Modal, ActionIcon, NumberInput } from '@mantine/core';
+import { useId, useState, useRef } from 'react';
+import { Anchor, Breadcrumbs, Title, Text, Table, Card, Stack, Group, Button, TextInput, Modal, ActionIcon, NumberInput } from '@mantine/core';
 import { useObjectBuckets, useObjects, useObjectInfo, useCreateObjectBucket, useDeleteObjectBucket, useUploadObject, useDeleteObject } from './hooks/useObjectStore';
 import { useEnvironmentContext } from '../environments/EnvironmentContext';
-import { useLocation, useParams, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
 import { OpenRelationshipMapButton } from '../relationships/components/OpenRelationshipMapButton';
 import { formatBytes, formatDateTime } from '../../shared/formatting';
 import { isObjectPathSegment, validateNatsName, validateObjectName, validateUnlimitedInteger } from '../../shared/validation';
 
-function confirmDelete(message: string, onConfirm: () => void) {
-  modals.openConfirmModal({
-    title: 'Confirm deletion',
-    children: <Text size="sm">{message} This action cannot be undone.</Text>,
-    labels: { confirm: 'Delete', cancel: 'Cancel' },
-    confirmProps: { color: 'red' },
-    onConfirm,
-  });
+interface Deletion {
+  environmentId: string;
+  resourceName: string;
+  message: string;
+  onConfirm: () => Promise<unknown>;
+}
+
+function DeleteDialog({ deletion, title, onClose }: {
+  readonly deletion: Deletion | null;
+  readonly title: string;
+  readonly onClose: () => void;
+}) {
+  return (
+    <ConfirmActionDialog
+      opened={!!deletion}
+      title={title}
+      environmentId={deletion?.environmentId}
+      resourceName={deletion?.resourceName ?? ''}
+      message={deletion?.message ?? ''}
+      onConfirm={() => deletion?.onConfirm()}
+      onClose={onClose}
+    />
+  );
 }
 
 function objectNameFromPath(pathname: string) {
@@ -39,23 +60,52 @@ export default function ObjectStorePage() {
   const { bucketName, objectName: objectParam } = useParams();
   const { pathname } = useLocation();
   const { selectedEnvironmentId } = useEnvironmentContext();
+  const canOperate = useCanOperate(selectedEnvironmentId);
+
+  if (bucketName && !selectedEnvironmentId) return <Text>Select an environment to view this bucket.</Text>;
 
   if (bucketName && objectParam) {
     const objectName = objectNameFromPath(pathname);
     if (!isObjectPathSegment(objectName)) return <Text role="alert" c="red">Could not load object</Text>;
-    return <ObjectDetail environmentId={selectedEnvironmentId} bucketName={bucketName} objectName={objectName} />;
+    return (
+      <Stack>
+        <Breadcrumbs>
+          <Anchor component={Link} to="/objectstore/buckets">Object Store</Anchor>
+          <Anchor component={Link} to={`/objectstore/buckets/${bucketName}`}>{bucketName}</Anchor>
+          <span>{objectName}</span>
+        </Breadcrumbs>
+        {canOperate ? (
+          <ObjectDetail environmentId={selectedEnvironmentId} bucketName={bucketName} objectName={objectName} />
+        ) : <Text>Viewing object details and downloading files requires operator access in this environment.</Text>}
+      </Stack>
+    );
   }
   if (bucketName) {
-    return <ObjectList environmentId={selectedEnvironmentId} bucketName={bucketName} />;
+    return (
+      <Stack>
+        <Breadcrumbs>
+          <Anchor component={Link} to="/objectstore/buckets">Object Store</Anchor>
+          <span>{bucketName}</span>
+        </Breadcrumbs>
+        <ObjectList key={String(canOperate)} canOperate={canOperate} environmentId={selectedEnvironmentId} bucketName={bucketName} />
+      </Stack>
+    );
   }
-  return <BucketList environmentId={selectedEnvironmentId} />;
+  return <BucketList key={String(canOperate)} canOperate={canOperate} environmentId={selectedEnvironmentId} />;
 }
 
-function BucketList({ environmentId }: { readonly environmentId: string | null }) {
-  const navigate = useNavigate();
-  const { data, isLoading } = useObjectBuckets(environmentId);
+interface StoreAccess {
+  readonly environmentId: string | null;
+  readonly canOperate: boolean;
+}
+
+function BucketList({ environmentId, canOperate }: StoreAccess) {
+  const compact = useMediaQuery('(max-width: 59em)');
+  const [deletion, setDeletion] = useState<Deletion | null>(null);
+  const { data, isLoading, error, refetch, dataUpdatedAt } = useObjectBuckets(environmentId);
   const createMutation = useCreateObjectBucket(environmentId);
   const deleteMutation = useDeleteObjectBucket();
+  const destinationId = useId();
   const [createOpen, setCreateOpen] = useState(false);
   const [bucketNameInput, setBucketNameInput] = useState('');
   const [description, setDescription] = useState('');
@@ -66,7 +116,7 @@ function BucketList({ environmentId }: { readonly environmentId: string | null }
   if (!environmentId) {
     return (
       <div>
-        <Title order={2}>Object Store</Title>
+        <Title order={1} size="h2">Object Store</Title>
         <Text c="dimmed" mt="sm">Select an environment to view object store buckets.</Text>
       </div>
     );
@@ -86,27 +136,37 @@ function BucketList({ environmentId }: { readonly environmentId: string | null }
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>Object Store</Title>
-        <Button onClick={() => setCreateOpen(true)}>Create Bucket</Button>
+        <Title order={1} size="h2">Object Store</Title>
+        {canOperate && <Button onClick={() => setCreateOpen(true)}>Create Bucket</Button>}
       </Group>
-      <ResourceTable minWidth={540}>
+      {!canOperate && <Text>Read-only access. Creating and deleting buckets requires operator access in this environment.</Text>}
+      {canOperate && <DeleteDialog deletion={deletion} title="Delete Bucket" onClose={() => setDeletion(null)} />}
+      {error && <LoadError resource="object buckets" error={error} retry={refetch} dataUpdatedAt={dataUpdatedAt} />}
+      {!error && !isLoading && !buckets.length && <EmptyState message="No object buckets in this environment" />}
+      {(isLoading || buckets.length > 0) && <ResourceTable minWidth={compact ? 0 : 540}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Bucket</Table.Th>
-            <Table.Th>Objects</Table.Th>
-            <Table.Th>Total Size</Table.Th>
-            <Table.Th w={92}>Actions</Table.Th>
-            <Table.Th w={40} aria-label="Details" />
+            {!compact && <><Table.Th>Objects</Table.Th><Table.Th>Total Size</Table.Th></>}
+            {canOperate && <Table.Th w={compact ? 76 : 92}>Actions</Table.Th>}
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {isLoading && <LoadingRows columns={5} />}
+          {isLoading && <LoadingRows columns={(compact ? 1 : 3) + Number(canOperate)} />}
           {buckets.map((bucket) => (
-            <ActionRow key={bucket.bucketName} label={`Open ${bucket.bucketName}`} onActivate={() => navigate(`/objectstore/buckets/${bucket.bucketName}`)}>
-              <Table.Td>{bucket.bucketName}</Table.Td>
-              <Table.Td>{bucket.objectCount}</Table.Td>
-              <Table.Td>{formatBytes(bucket.totalSize)}</Table.Td>
-              <Table.Td>
+            <ResourceLinkRow
+              key={bucket.bucketName}
+              name={bucket.bucketName}
+              to={`/objectstore/buckets/${encodeURIComponent(bucket.bucketName)}`}
+              summary={compact && (
+                <Text size="sm" c="dimmed">{bucket.objectCount} {bucket.objectCount === 1 ? 'object' : 'objects'} · {formatBytes(bucket.totalSize)}</Text>
+              )}
+            >
+              {!compact && <>
+                <Table.Td>{bucket.objectCount}</Table.Td>
+                <Table.Td>{formatBytes(bucket.totalSize)}</Table.Td>
+              </>}
+              {canOperate && <Table.Td>
                 <ActionIcon
                   aria-label={`Delete bucket ${bucket.bucketName}`}
                   color="red"
@@ -114,35 +174,46 @@ function BucketList({ environmentId }: { readonly environmentId: string | null }
                   disabled={deleteMutation.isPending}
                   onClick={(e) => {
                     e.stopPropagation();
-                    confirmDelete(
-                      `Delete bucket "${bucket.bucketName}" and all its objects in environment ${environmentId}?`,
-                      () => deleteMutation.mutate({ environmentId, bucketName: bucket.bucketName }),
-                    );
+                    setDeletion({
+                      environmentId,
+                      resourceName: bucket.bucketName,
+                      message: `Permanently delete bucket “${bucket.bucketName}” and ${bucket.objectCount.toLocaleString()} ${bucket.objectCount === 1 ? 'object' : 'objects'} (${formatBytes(bucket.totalSize)})?`,
+                      onConfirm: () => deleteMutation.mutateAsync({ environmentId, bucketName: bucket.bucketName }),
+                    });
                   }}
                 ><IconTrash size={16} /></ActionIcon>
-              </Table.Td>
-            </ActionRow>
+              </Table.Td>}
+            </ResourceLinkRow>
           ))}
         </Table.Tbody>
-      </ResourceTable>
+      </ResourceTable>}
 
-      <Modal opened={createOpen} onClose={() => setCreateOpen(false)} title="Create Object Bucket">
+      <Modal opened={createOpen} onClose={() => {
+        if (createMutation.isPending) return;
+        if (createMutation.isError) createMutation.reset();
+        setCreateOpen(false);
+      }} title="Create Object Bucket">
         <Stack>
           <TextInput label="Bucket Name" value={bucketNameInput} onChange={(e) => setBucketNameInput(e.currentTarget.value)} error={bucketNameError ?? undefined} required />
           <TextInput label="Description" value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
           <NumberInput label="Max Size (bytes)" value={maxSize} onChange={setMaxSize} error={maxSizeError ?? undefined} />
-          <Button onClick={handleCreate} loading={createMutation.isPending} disabled={!bucketNameInput || !!bucketNameError || !!maxSizeError}>Create</Button>
+          <WriteError error={createMutation.error} action="create object bucket" />
+          <WriteDestination id={destinationId} environmentId={environmentId} />
+          <Button aria-describedby={destinationId} onClick={handleCreate} loading={createMutation.isPending} disabled={!bucketNameInput || !!bucketNameError || !!maxSizeError}>Create</Button>
         </Stack>
       </Modal>
     </Stack>
   );
 }
 
-function ObjectList({ environmentId, bucketName }: { readonly environmentId: string | null; readonly bucketName: string }) {
+function ObjectList({ environmentId, bucketName, canOperate }: StoreAccess & { readonly bucketName: string }) {
+  const compact = useMediaQuery('(max-width: 59em)');
   const navigate = useNavigate();
-  const { data, isLoading } = useObjects(environmentId, bucketName);
+  const [deletion, setDeletion] = useState<Deletion | null>(null);
+  const { data, isLoading, error, refetch, dataUpdatedAt } = useObjects(environmentId, bucketName);
   const uploadMutation = useUploadObject(environmentId, bucketName);
   const deleteMutation = useDeleteObject();
+  const destinationId = useId();
   const [uploadOpen, setUploadOpen] = useState(false);
   const [objectNameInput, setObjectNameInput] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -168,34 +239,43 @@ function ObjectList({ environmentId, bucketName }: { readonly environmentId: str
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>Bucket: {bucketName}</Title>
+        <Title order={1} size="h2">Bucket: {bucketName}</Title>
         <Group>
           {environmentId && <OpenRelationshipMapButton environmentId={environmentId} resourceId={bucketName} resourceType="ObjectBucket" />}
-          <Button onClick={() => setUploadOpen(true)}>Upload Object</Button>
+          {canOperate && <Button onClick={() => setUploadOpen(true)}>Upload Object</Button>}
         </Group>
       </Group>
-      <ResourceTable minWidth={650}>
+      {!canOperate && <Text>Read-only access. Opening, uploading and deleting objects requires operator access in this environment.</Text>}
+      {canOperate && <DeleteDialog deletion={deletion} title="Delete Object" onClose={() => setDeletion(null)} />}
+      {error && <LoadError resource="objects" error={error} retry={refetch} dataUpdatedAt={dataUpdatedAt} backTo="/objectstore/buckets" />}
+      {!error && !isLoading && !objects.length && <EmptyState message="This bucket has no objects" />}
+      {(isLoading || objects.length > 0) && <ResourceTable minWidth={compact ? 0 : 650}>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Name</Table.Th>
-            <Table.Th>Size</Table.Th>
-            <Table.Th>Type</Table.Th>
-            <Table.Th>Chunks</Table.Th>
-            <Table.Th w={92}>Actions</Table.Th>
-            <Table.Th w={40} aria-label="Details" />
+            {!compact && <><Table.Th>Size</Table.Th><Table.Th>Type</Table.Th><Table.Th>Chunks</Table.Th></>}
+            {canOperate && <Table.Th w={compact ? 76 : 92}>Actions</Table.Th>}
+            {canOperate && <Table.Th w={40} aria-label="Details" />}
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {isLoading && <LoadingRows columns={6} />}
+          {isLoading && <LoadingRows columns={(compact ? 1 : 4) + (canOperate ? 2 : 0)} />}
           {objects.map((objectInfo) => {
             const addressable = isObjectPathSegment(objectInfo.name);
             const cells = (
               <>
-                <Table.Td>{objectInfo.name}</Table.Td>
-                <Table.Td>{formatBytes(objectInfo.size)}</Table.Td>
-                <Table.Td>{objectInfo.contentType || 'unknown'}</Table.Td>
-                <Table.Td>{objectInfo.chunks}</Table.Td>
                 <Table.Td>
+                  <span className="resource-name">{objectInfo.name}</span>
+                  {compact && <Text size="sm" c="dimmed">
+                    {formatBytes(objectInfo.size)} · {objectInfo.contentType || 'unknown'} · {objectInfo.chunks} {objectInfo.chunks === 1 ? 'chunk' : 'chunks'}
+                  </Text>}
+                </Table.Td>
+                {!compact && <>
+                  <Table.Td>{formatBytes(objectInfo.size)}</Table.Td>
+                  <Table.Td>{objectInfo.contentType || 'unknown'}</Table.Td>
+                  <Table.Td>{objectInfo.chunks}</Table.Td>
+                </>}
+                {canOperate && <Table.Td>
                   <ActionIcon
                     aria-label={`Delete object ${objectInfo.name}`}
                     color="red"
@@ -204,15 +284,18 @@ function ObjectList({ environmentId, bucketName }: { readonly environmentId: str
                     onClick={(e) => {
                       e.stopPropagation();
                       if (!environmentId) return;
-                      confirmDelete(
-                        `Delete object "${objectInfo.name}" from bucket "${bucketName}" in environment ${environmentId}?`,
-                        () => deleteMutation.mutate({ environmentId, bucketName, objectName: objectInfo.name }),
-                      );
+                      setDeletion({
+                        environmentId,
+                        resourceName: objectInfo.name,
+                        message: `Permanently delete object “${objectInfo.name}” (${formatBytes(objectInfo.size)}) from bucket “${bucketName}”?`,
+                        onConfirm: () => deleteMutation.mutateAsync({ environmentId, bucketName, objectName: objectInfo.name }),
+                      });
                     }}
                   ><IconTrash size={16} /></ActionIcon>
-                </Table.Td>
+                </Table.Td>}
               </>
             );
+            if (!canOperate) return <Table.Tr key={objectInfo.name}>{cells}</Table.Tr>;
             return addressable ? (
               <ActionRow
                 key={objectInfo.name}
@@ -229,19 +312,26 @@ function ObjectList({ environmentId, bucketName }: { readonly environmentId: str
             );
           })}
         </Table.Tbody>
-      </ResourceTable>
+      </ResourceTable>}
 
-      <Modal opened={uploadOpen} onClose={closeUpload} title="Upload Object">
+      <Modal opened={uploadOpen} onClose={() => {
+        if (uploadMutation.isPending) return;
+        if (uploadMutation.isError) uploadMutation.reset();
+        closeUpload();
+      }} title="Upload Object">
         <Stack>
           <TextInput label="Object Name" value={objectNameInput} onChange={(e) => setObjectNameInput(e.currentTarget.value)} error={objectNameError ?? undefined} required />
           <input
             aria-label="Object file"
             type="file"
+            style={{ maxWidth: '100%' }}
             ref={fileRef}
             onChange={(event) => setSelectedFile(event.currentTarget.files?.[0] ?? null)}
           />
           <Text size="sm" mih={22} role="status">{selectedFile && formatBytes(selectedFile.size)}</Text>
-          <Button onClick={handleUpload} loading={uploadMutation.isPending} disabled={!objectNameInput || !!objectNameError || !selectedFile}>Upload</Button>
+          <WriteError error={uploadMutation.error} action="upload object" conflict="Check whether the object already exists before uploading again." />
+          <WriteDestination id={destinationId} environmentId={environmentId} resource={`Bucket ${bucketName}`} />
+          <Button aria-describedby={destinationId} onClick={handleUpload} loading={uploadMutation.isPending} disabled={!objectNameInput || !!objectNameError || !selectedFile}>Upload</Button>
         </Stack>
       </Modal>
     </Stack>
@@ -249,19 +339,18 @@ function ObjectList({ environmentId, bucketName }: { readonly environmentId: str
 }
 
 function ObjectDetail({ environmentId, bucketName, objectName }: { readonly environmentId: string | null; readonly bucketName: string; readonly objectName: string }) {
-  const { data: objectInfo, isLoading, error } = useObjectInfo(environmentId, bucketName, objectName);
+  const { data: objectInfo, isLoading, error, refetch } = useObjectInfo(environmentId, bucketName, objectName);
 
   if (isLoading) return <LoadingState view="object" />;
   if (!environmentId) return <Text c="dimmed">Select an environment to view this object.</Text>;
   if (!objectInfo || error) {
-    const missing = isAxiosError(error) && error.response?.status === 404;
-    return <Text role="alert" c="red">{missing ? 'Object not found' : 'Could not load object'}</Text>;
+    return <LoadError resource="object" error={error} retry={refetch} backTo={`/objectstore/buckets/${bucketName}`} />;
   }
 
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>{objectInfo.name}</Title>
+        <Title order={1} size="h2">{objectInfo.name}</Title>
         <Group>
           <OpenRelationshipMapButton environmentId={environmentId} resourceId={`${bucketName}/${objectName}`} resourceType="ObjectStoreObject" />
           <Button

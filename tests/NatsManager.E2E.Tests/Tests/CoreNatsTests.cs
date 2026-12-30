@@ -44,11 +44,14 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
 
         await Page.GetByRole(AriaRole.Button, new() { Name = "Publish Message" }).ClickAsync();
 
-        // Fill in the publish form (use placeholder to avoid ambiguity with the LiveMessageViewer's "Subject pattern" input)
-        await Page.GetByPlaceholder("e.g. orders.created").FillAsync("test.e2e.subject");
-        await Page.GetByLabel("Payload").FillAsync("Hello from E2E tests!");
+        var dialog = Page.GetByRole(AriaRole.Dialog, new() { Name = "Publish Message" });
+        await dialog.GetByLabel("Subject").FillAsync("test.e2e.subject");
+        await dialog.GetByLabel("Payload", new() { Exact = true }).FillAsync("Hello from E2E tests!");
+        var environment = await Page.GetByPlaceholder("Select environment").InputValueAsync();
+        Assert.False(string.IsNullOrWhiteSpace(environment));
+        await Expect(dialog).ToContainTextAsync($"test.e2e.subject in {environment}");
 
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Publish", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Publish live message", Exact = true }).ClickAsync();
 
         // Should show success message
         await Expect(Page.GetByText("Message published successfully"))
@@ -110,13 +113,13 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
         await Page.GetByRole(AriaRole.Button, new() { Name = "Publish Message" }).ClickAsync();
         await Page.GetByPlaceholder("e.g. orders.created").FillAsync("test.e2e.headers");
         await Page.GetByText("JSON").ClickAsync();
-        await Page.GetByLabel("Payload").FillAsync("""{"hello":"world"}""");
+        await Page.GetByLabel("Payload", new() { Exact = true }).FillAsync("""{"hello":"world"}""");
         await Page.GetByLabel("Reply-To (optional)").FillAsync("test.e2e.reply");
         await Page.GetByRole(AriaRole.Button, new() { Name = "Add Header" }).ClickAsync();
         await Page.GetByPlaceholder("Key", new() { Exact = true }).FillAsync("X-E2E");
         await Page.GetByPlaceholder("Value", new() { Exact = true }).FillAsync("true");
 
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Publish", Exact = true }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Publish live message", Exact = true }).ClickAsync();
 
         await Expect(Page.GetByText("Message published successfully"))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });
@@ -393,19 +396,24 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
         var subject = $"test.e2e.ui.{Guid.NewGuid():N}";
 
         await Page.GetByLabel("Subject pattern").FillAsync(subject);
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Subscribe" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Subscribe", Exact = true }).ClickAsync();
+
+        await Expect(Page.GetByText("Connected", new() { Exact = true })).ToBeVisibleAsync();
 
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
         using (httpClient) using (handler)
         {
-            await httpClient.PostAsync(
+            using var publish = await httpClient.PostAsync(
                 $"/api/environments/{envId}/core-nats/publish",
                 JsonContent($$"""{"subject":"{{subject}}","payload":"hello table"}"""),
                 TestContext.Current.CancellationToken);
+            publish.EnsureSuccessStatusCode();
         }
 
+        // Discovery only polls in a visible tab. Allow two 15-second snapshots and network time.
+        await Page.BringToFrontAsync();
         await Expect(ActiveSubjectRow(subject))
-            .ToBeVisibleAsync(new() { Timeout = 20_000 });
+            .ToBeVisibleAsync(new() { Timeout = 35_000 });
     }
 
     [Fact]
@@ -428,7 +436,7 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
         await Page.RouteAsync("**/core-nats/stream*", route => pendingStream.SetResult(route), new() { Times = 1 });
 
         await Page.GetByLabel("Subject pattern").FillAsync(subject);
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Subscribe" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Subscribe", Exact = true }).ClickAsync();
 
         // Hold the real SSE request until monitoring reports a miss, forcing a slow subscription.
         var (httpClient, handler) = await CreateAuthenticatedHttpClientAsync();
@@ -443,8 +451,8 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
 
         await Page.GetByRole(AriaRole.Button, new() { Name = "Publish Message" }).ClickAsync();
         await Page.GetByPlaceholder("e.g. orders.created").FillAsync(subject);
-        await Page.GetByLabel("Payload").FillAsync("Hello live viewer");
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Publish", Exact = true }).ClickAsync();
+        await Page.GetByLabel("Payload", new() { Exact = true }).FillAsync("Hello live viewer");
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Publish live message", Exact = true }).ClickAsync();
         await Expect(Page.GetByText("Message published successfully"))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Page.Keyboard.PressAsync("Escape");

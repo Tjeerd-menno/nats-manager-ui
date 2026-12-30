@@ -115,7 +115,15 @@ public static class AuthEndpoints
             ? "oidc"
             : "local";
 
-        return Results.Ok(new { Id = userId, Username = username, DisplayName = displayName, Roles = roles, AuthProvider = authProvider });
+        return Results.Ok(new
+        {
+            Id = userId,
+            Username = username,
+            DisplayName = displayName,
+            Roles = roles,
+            OperatorEnvironmentIds = EnvironmentAccess.GetOperatorEnvironmentIds(httpContext.User),
+            AuthProvider = authProvider
+        });
     }
 
     private static string GetSafeReturnUrl(string? returnUrl, OidcOptions options)

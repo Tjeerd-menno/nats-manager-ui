@@ -23,8 +23,8 @@ export interface ProblemDetails {
 }
 
 export interface DataFreshness {
-  freshness: 'live' | 'recent' | 'stale';
-  timestamp: string;
+  freshness: 'live' | 'recent' | 'stale' | 'unknown';
+  timestamp?: string;
 }
 
 export interface PaginatedQueryParams {

@@ -58,6 +58,41 @@ describe('ClusterServerList', () => {
     expect(screen.getByRole('button', { name: /View relationships for/ })).toBeInTheDocument();
   });
 
+  it.each([
+    { width: 988, fontSize: '16px', columns: 2 },
+    { width: 1148, fontSize: '16px', columns: 10 },
+    { width: 1216, fontSize: '32px', columns: 2 },
+  ])('fits metrics in a $width px pane at $fontSize root size', ({ width, fontSize, columns }) => {
+    const root = document.documentElement;
+    const previous = root.style.fontSize;
+    root.style.fontSize = fontSize;
+    vi.stubGlobal('ResizeObserver', class {
+      readonly callback: ResizeObserverCallback;
+      constructor(callback: ResizeObserverCallback) { this.callback = callback; }
+      observe(target: Element) {
+        this.callback([{ target, contentRect: { width } } as ResizeObserverEntry], this);
+      }
+      unobserve() {}
+      disconnect() {}
+    });
+    mockUseClusterServers.mockReturnValue({
+      servers: [serverObservation({ serverName: 'West', connections: 8, slowConsumers: 2 })],
+      isLoading: false, isError: false, error: null,
+    });
+    try {
+      renderWithProviders(<ClusterServerList envId="env-1" />);
+    } finally {
+      root.style.fontSize = previous;
+      vi.unstubAllGlobals();
+    }
+    const cells = screen.getAllByRole('cell');
+    expect(cells).toHaveLength(columns);
+    if (columns === 2) {
+      expect(cells[0]).toHaveTextContent(/West.*srv-a.*Healthy.*Connections 8.*Slow consumers 2/);
+    }
+    expect(screen.getByRole('button', { name: 'View relationships for West' })).toBeVisible();
+  });
+
   it('opens the chosen server in its own environment and escapes its identifier', async () => {
     const user = userEvent.setup();
     mockUseClusterServers.mockReturnValue({

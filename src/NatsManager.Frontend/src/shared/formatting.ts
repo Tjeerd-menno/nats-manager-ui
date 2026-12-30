@@ -6,8 +6,11 @@ export function formatBytes(bytes: number): string {
   return `${Number.parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i] ?? 'B'}`;
 }
 
-export function formatDateTime(value: string | null | undefined, fallback = '—'): string {
-  return value ? new Date(value).toLocaleString() : fallback;
+export function formatDateTime(value: string | number | null | undefined, fallback = '—'): string {
+  if (!value) return fallback;
+  const date = new Date(value);
+  const time = date.toLocaleTimeString();
+  return date.toLocaleString().replace(time, time.replaceAll(' ', '\u00a0'));
 }
 
 export function formatDate(value: string | null | undefined, fallback = '—'): string {

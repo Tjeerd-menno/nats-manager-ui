@@ -11,8 +11,8 @@ vi.mock('../../auth/useAuth', () => ({
 }));
 
 vi.mock('../hooks/useEnvironments', () => ({
-  useRegisterEnvironment: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
-  useUpdateEnvironment: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+  useRegisterEnvironment: vi.fn(() => ({ reset: vi.fn(), mutateAsync: vi.fn(), isPending: false })),
+  useUpdateEnvironment: vi.fn(() => ({ reset: vi.fn(), mutateAsync: vi.fn(), isPending: false })),
   useEnvironment: vi.fn(() => ({ data: undefined })),
 }));
 
@@ -61,7 +61,7 @@ describe('EnvironmentForm', () => {
     const user = userEvent.setup();
     const update = vi.fn().mockResolvedValue(undefined);
     vi.mocked(useUpdateEnvironment).mockReturnValue({
-      mutateAsync: update,
+      reset: vi.fn(), mutateAsync: update,
       isPending: false,
     } as unknown as ReturnType<typeof useUpdateEnvironment>);
     vi.mocked(useEnvironment).mockReturnValue({
@@ -121,7 +121,7 @@ describe('EnvironmentForm', () => {
     const user = userEvent.setup();
     const register = vi.fn().mockResolvedValue(undefined);
     vi.mocked(useRegisterEnvironment).mockReturnValue({
-      mutateAsync: register,
+      reset: vi.fn(), mutateAsync: register,
       isPending: false,
     } as unknown as ReturnType<typeof useRegisterEnvironment>);
 
@@ -176,7 +176,7 @@ describe('EnvironmentForm', () => {
     vi.mocked(useEnvironment).mockReturnValue({ data: env } as unknown as ReturnType<typeof useEnvironment>);
     const update = vi.fn().mockResolvedValue(undefined);
     vi.mocked(useUpdateEnvironment).mockReturnValue({
-      mutateAsync: update, isPending: false,
+      reset: vi.fn(), mutateAsync: update, isPending: false,
     } as unknown as ReturnType<typeof useUpdateEnvironment>);
 
     renderWithProviders(<EnvironmentForm {...defaultProps} environment={env} />);
@@ -206,7 +206,7 @@ describe('EnvironmentForm', () => {
       .mockRejectedValueOnce({ isAxiosError: true, response: { status: 403 } })
       .mockResolvedValueOnce(undefined);
     vi.mocked(useUpdateEnvironment).mockReturnValue({
-      mutateAsync: update, isPending: false,
+      reset: vi.fn(), mutateAsync: update, isPending: false,
     } as unknown as ReturnType<typeof useUpdateEnvironment>);
 
     renderWithProviders(<EnvironmentForm {...defaultProps} environment={env} />);
@@ -243,7 +243,7 @@ describe('EnvironmentForm', () => {
     const user = userEvent.setup();
     const register = vi.fn();
     vi.mocked(useRegisterEnvironment).mockReturnValue({
-      mutateAsync: register,
+      reset: vi.fn(), mutateAsync: register,
       isPending: false,
     } as unknown as ReturnType<typeof useRegisterEnvironment>);
 
@@ -254,6 +254,7 @@ describe('EnvironmentForm', () => {
     await user.click(screen.getByRole('button', { name: 'Register' }));
 
     expect(await screen.findByText('Server URL must use nats://, tls://, ws://, or wss://. Use nats:// for standard TCP NATS endpoints.')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('nats://localhost:4222')).toHaveFocus();
     expect(register).not.toHaveBeenCalled();
   });
 

@@ -8,6 +8,13 @@ import { createQueryWrapper, renderWithProviders } from '../../test-utils';
 import { EnvironmentContext } from '../environments/EnvironmentContext';
 import ObjectStorePage from './ObjectStorePage';
 
+import { useCanOperate } from '../../shared/useCanOperate';
+
+vi.mock('../../shared/useCanOperate', () => ({ useCanOperate: vi.fn(() => true) }));
+vi.mock('../../shared/useEnvironmentLabel', () => ({
+  useEnvironmentLabel: (id: string) => id === 'env-1' ? 'Europe West (Production)' : 'Sandbox',
+}));
+
 vi.mock('../../api/client', () => ({
   apiClient: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
 }));
@@ -47,6 +54,63 @@ it.each(['.', '..', 'folder/file'])('blocks deletion when %s cannot be addressed
   expect(await screen.findByRole('button', { name: `Delete object ${name}` })).toBeDisabled();
 });
 
+it('tabs to the bucket link before Delete and opens it with Enter', async () => {
+  const user = userEvent.setup();
+  renderStore('/objectstore/buckets');
+  const open = await screen.findByRole('link', { name: 'assets' });
+  expect(open).toHaveAttribute('href', '/objectstore/buckets/assets');
+  screen.getByRole('button', { name: 'Create Bucket' }).focus();
+  await user.tab();
+  expect(open).toHaveFocus();
+  await user.tab();
+  expect(screen.getByRole('button', { name: 'Delete bucket assets' })).toHaveFocus();
+  await user.tab({ shift: true });
+  await user.keyboard('{Enter}');
+  expect(await screen.findByText('report#2?x%23')).toBeVisible();
+});
+
+it('opens a bucket from a non-interactive cell without duplicate controls', async () => {
+  renderStore('/objectstore/buckets');
+  const row = await screen.findByRole('row', { name: /assets/ });
+  expect(within(row).getAllByRole('button')).toHaveLength(1);
+  await userEvent.click(within(row).getByText('12 B'));
+  expect(await screen.findByText('report#2?x%23')).toBeVisible();
+});
+
+it('shows object metadata without offering restricted actions to readers', async () => {
+  vi.mocked(useCanOperate).mockReturnValueOnce(false);
+  renderStore();
+  expect(await screen.findByText('report#2?x%23')).toBeVisible();
+  expect(screen.getByText(/operator access/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: /Upload|Open|Delete/ })).not.toBeInTheDocument();
+});
+
+it('does not fetch restricted object details when opening a deep link', () => {
+  vi.mocked(useCanOperate).mockReturnValueOnce(false);
+  renderStore('/objectstore/buckets/assets/objects/logo');
+  expect(screen.getByText(/operator access/)).toBeVisible();
+  expect(apiClient.get).not.toHaveBeenCalled();
+  expect(screen.queryByRole('link', { name: /Download/ })).not.toBeInTheDocument();
+});
+
+it.each([
+  ['/objectstore/buckets', 'Create Bucket', 'Bucket Name', 'Create'],
+  ['/objectstore/buckets/assets', 'Upload Object', 'Object Name', 'Upload'],
+])('retains the input when %s rejects a write', async (route, action, field, submit) => {
+  const user = userEvent.setup();
+  vi.mocked(apiClient.post).mockRejectedValueOnce({ isAxiosError: true, response: { status: 409 } });
+  renderStore(route);
+  await user.click(await screen.findByRole('button', { name: action }));
+  const input = screen.getByRole('textbox', { name: field });
+  await user.type(input, 'reports');
+  const file = new File(['report'], 'report.txt');
+  if (submit === 'Upload') await user.upload(screen.getByLabelText('Object file'), file);
+  await user.click(screen.getByRole('button', { name: submit }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not');
+  expect(input).toHaveValue('reports');
+  if (submit === 'Upload') expect(screen.getByLabelText<HTMLInputElement>('Object file').files?.[0]).toBe(file);
+});
+
 it('uploads to the same escaped object path', async () => {
   const user = userEvent.setup();
   renderStore();
@@ -72,11 +136,14 @@ it.each([
   const dialog = await screen.findByRole('dialog');
   expect(dialog).toHaveTextContent(target);
   expect(dialog).toHaveTextContent('assets');
-  expect(dialog).toHaveTextContent('env-1');
+  expect(dialog).toHaveTextContent('Europe West (Production)');
   await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   expect(apiClient.delete).not.toHaveBeenCalled();
   await user.click(button);
-  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+  const reopened = within(await screen.findByRole('dialog'));
+  expect(reopened.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  await user.type(reopened.getByRole('textbox'), target);
+  await user.click(reopened.getByRole('button', { name: 'Delete' }));
   await waitFor(() => expect(apiClient.delete).toHaveBeenCalledWith(path, { headers: { 'X-Confirm': 'true' } }));
   expect(apiClient.delete).toHaveBeenCalledTimes(1);
 });
@@ -118,12 +185,13 @@ it.each([
 
   await user.click(await screen.findByRole('button', { name: button }));
   const dialog = await screen.findByRole('dialog');
-  expect(dialog).toHaveTextContent('env-1');
+  expect(dialog).toHaveTextContent('Europe West (Production)');
   expect(dialog).toHaveTextContent('assets');
   await act(() => router.navigate(-1));
   await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith(
     `/environments/env-2/objectstore/buckets${previous ? '/backups/objects' : ''}`,
   ));
+  await user.type(within(dialog).getByRole('textbox'), target ? 'report' : 'assets');
   await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
   await waitFor(() => expect(apiClient.delete).toHaveBeenCalledExactlyOnceWith(path, { headers: { 'X-Confirm': 'true' } }));
   expect(apiClient.get).toHaveBeenCalledTimes(2);
@@ -171,8 +239,8 @@ it('downloads the escaped object with its original filename', async () => {
 });
 
 it.each([
-  [404, 'Object not found'],
-  [403, 'Could not load object'],
+  [404, 'Could not find object'],
+  [403, 'You do not have access to object'],
   [502, 'Could not load object'],
 ])('distinguishes missing objects from failed reads for HTTP %i', async (status, message) => {
   renderStore();
@@ -181,6 +249,20 @@ it.each([
   await userEvent.click(screen.getByText('report#2?x%23'));
   expect(await screen.findByRole('alert')).toHaveTextContent(message);
   expect(screen.queryByRole('link', { name: /download/i })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Back to list' })).toHaveAttribute('href', '/objectstore/buckets/assets');
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByRole('link', { name: /Download/ })).toBeVisible();
+});
+
+it('fetches the created bucket even while the initial list is pending', async () => {
+  const user = userEvent.setup();
+  vi.mocked(apiClient.get).mockImplementationOnce(() => new Promise(() => {}));
+  renderStore('/objectstore/buckets');
+  await user.click(screen.getByRole('button', { name: 'Create Bucket' }));
+  await user.type(screen.getByLabelText(/Bucket Name/), 'assets');
+  await user.click(screen.getByRole('button', { name: 'Create' }));
+  expect(await screen.findByRole('link', { name: 'assets' })).toBeVisible();
+  expect(apiClient.get).toHaveBeenCalledTimes(2);
 });
 
 it('validates bucket limits and clears optional settings after a successful creation', async () => {

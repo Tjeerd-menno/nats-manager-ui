@@ -41,8 +41,10 @@ public sealed class JetStreamTests(AppHostFixture fixture) : E2ETestBase(fixture
         await Page.GetByRole(AriaRole.Button, new() { Name = "Delete" }).ClickAsync();
 
         // Confirm deletion in the modal
-        var confirmDeleteBtn = Page.Locator(".mantine-Modal-content").GetByRole(AriaRole.Button, new() { Name = "Delete" });
-        await Expect(confirmDeleteBtn).ToBeVisibleAsync(new() { Timeout = 5_000 });
+        var dialog = Page.GetByRole(AriaRole.Dialog, new() { Name = "Delete Stream", Exact = true });
+        var confirmDeleteBtn = dialog.GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true });
+        await Expect(confirmDeleteBtn).ToBeDisabledAsync();
+        await dialog.GetByLabel($"Type {streamName} to confirm").FillAsync(streamName);
         var streamsPath = $"/api/environments/{envId}/jetstream/streams";
         bool IsStreamList(IResponse response) =>
             response.Request.Method == "GET" && new Uri(response.Url).AbsolutePath == streamsPath;
@@ -92,8 +94,10 @@ public sealed class JetStreamTests(AppHostFixture fixture) : E2ETestBase(fixture
         await Page.GetByRole(AriaRole.Button, new() { Name = "Purge" }).ClickAsync();
 
         // Confirm purge in the modal
-        var confirmPurgeBtn = Page.Locator(".mantine-Modal-content").GetByRole(AriaRole.Button, new() { Name = "Purge" });
-        await Expect(confirmPurgeBtn).ToBeVisibleAsync(new() { Timeout = 5_000 });
+        var dialog = Page.GetByRole(AriaRole.Dialog, new() { Name = "Purge Stream", Exact = true });
+        var confirmPurgeBtn = dialog.GetByRole(AriaRole.Button, new() { Name = "Purge", Exact = true });
+        await Expect(confirmPurgeBtn).ToBeDisabledAsync();
+        await dialog.GetByLabel($"Type {streamName} to confirm").FillAsync(streamName);
         await confirmPurgeBtn.ClickAsync();
 
         await Expect(messages).ToHaveTextAsync("Messages0");

@@ -1,4 +1,6 @@
-import { Stack, Text, Group, Badge, Title, Divider, ScrollArea } from '@mantine/core';
+import { useEffect, useRef } from 'react';
+import { Stack, Text, Group, Badge, Title, Divider, ScrollArea, Button } from '@mantine/core';
+import { relationshipLabels, resourceLabels } from './labels';
 import { OpenDetailsButton } from './components/OpenDetailsButton';
 import type { ResourceNode, RelationshipEdge, RelationshipFreshness } from './types';
 
@@ -12,6 +14,7 @@ const freshnessColor: Record<RelationshipFreshness, string> = {
 interface RelationshipEvidencePanelProps {
   selectedNode: ResourceNode | null;
   selectedEdge?: RelationshipEdge | null;
+  onRecenter?: (node: ResourceNode) => void;
   onOpenDetails?: (node: ResourceNode) => void;
 }
 
@@ -35,12 +38,26 @@ export function RelationshipEvidencePanel({
   selectedNode,
   selectedEdge,
   onOpenDetails,
+  onRecenter,
 }: Readonly<RelationshipEvidencePanelProps>) {
+  const actions = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const group = actions.current;
+    const active = document.activeElement;
+    // A filter refresh also remounts this panel. Keep the operator at the filter.
+    if (!group || !active?.matches('body, .react-flow__node')) return;
+    if (active.matches('.react-flow__node:focus-visible')) {
+      group.querySelector<HTMLButtonElement>('button:enabled')?.focus({ preventScroll: true });
+    }
+    group.scrollIntoView?.({ block: 'nearest' });
+  }, [selectedNode?.nodeId]);
+
   if (!selectedNode && !selectedEdge) {
     return (
       <Stack p="md">
         <Text c="dimmed" size="sm">
-          Click a node or edge to view details.
+          Click or press Enter to inspect a node or edge.
         </Text>
       </Stack>
     );
@@ -48,20 +65,25 @@ export function RelationshipEvidencePanel({
 
   if (selectedNode) {
     return (
-      <ScrollArea h={520} p="md">
+      <ScrollArea.Autosize mah={360} p="sm" aria-live="polite">
         <Stack gap="xs">
           <Group justify="space-between">
-            <Title order={5}>{selectedNode.displayName}</Title>
+            <Title order={2} size="h5">{selectedNode.displayName}</Title>
             {selectedNode.status === 'Healthy' ? <span>{selectedNode.status}</span> : <Badge color={statusColor[selectedNode.status] ?? 'gray'}>{selectedNode.status}</Badge>}
           </Group>
+          <Group ref={actions} gap="xs" style={{ scrollMarginBlock: 8 }}>
+            {onOpenDetails && (
+              <OpenDetailsButton node={selectedNode} onOpenDetails={onOpenDetails} />
+            )}
+            {onRecenter && !selectedNode.isFocal && (
+              <Button size="xs" onClick={() => onRecenter(selectedNode)}>Recenter map</Button>
+            )}
+          </Group>
           <Text size="xs" c="dimmed">
-            {selectedNode.resourceType} · {selectedNode.resourceId}
+            {resourceLabels[selectedNode.resourceType]} · {selectedNode.resourceId}
           </Text>
           {selectedNode.freshness === 'Live' ? <span>{selectedNode.freshness}</span> : <Badge color={freshnessColor[selectedNode.freshness]} variant="dot">{selectedNode.freshness}</Badge>}
           {selectedNode.isFocal && <Text size="sm">Focal</Text>}
-          {onOpenDetails && (
-            <OpenDetailsButton node={selectedNode} onOpenDetails={onOpenDetails} />
-          )}
           {Object.keys(selectedNode.metadata).length > 0 && (
             <>
               <Divider label="Metadata" labelPosition="left" mt="xs" />
@@ -76,16 +98,16 @@ export function RelationshipEvidencePanel({
             </>
           )}
         </Stack>
-      </ScrollArea>
+      </ScrollArea.Autosize>
     );
   }
 
   if (selectedEdge) {
     return (
-      <ScrollArea h={520} p="md">
+      <ScrollArea.Autosize mah={360} p="sm" aria-live="polite">
         <Stack gap="xs">
           <Group justify="space-between">
-            <Title order={5}>{selectedEdge.relationshipType}</Title>
+            <Title order={2} size="h5">{relationshipLabels[selectedEdge.relationshipType]}</Title>
             {selectedEdge.confidence === 'High' ? <span>{selectedEdge.confidence}</span> : <Badge color={confidenceColor[selectedEdge.confidence] ?? 'gray'}>{selectedEdge.confidence}</Badge>}
           </Group>
           <Text size="xs" c="dimmed">
@@ -105,7 +127,7 @@ export function RelationshipEvidencePanel({
             </Stack>
           ))}
         </Stack>
-      </ScrollArea>
+      </ScrollArea.Autosize>
     );
   }
 

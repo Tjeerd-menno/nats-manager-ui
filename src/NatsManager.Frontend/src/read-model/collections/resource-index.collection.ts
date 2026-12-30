@@ -7,6 +7,17 @@ let snapshot: ResourceIndexItemRecord[] | undefined;
 
 export function indexResource(record: ResourceIndexItemRecord) {
   resources.set(record.id, record);
+  invalidateSnapshot();
+}
+
+export function clearIndexedResources(environmentId: string) {
+  for (const [key, record] of resources) {
+    if (record.environmentId === environmentId) resources.delete(key);
+  }
+  invalidateSnapshot();
+}
+
+function invalidateSnapshot() {
   // A list response can update hundreds of entries before the next render.
   if (snapshot) {
     snapshot = undefined;

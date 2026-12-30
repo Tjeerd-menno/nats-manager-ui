@@ -8,10 +8,10 @@ import { syncSearchResults } from '../../../read-model/sync/resource-query-sync'
 export function useSearch(query: string, resourceType?: string) {
   const serverSearch = useQuery({
     queryKey: ['search', query, resourceType],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const params: Record<string, string> = { q: query };
       if (resourceType) params.type = resourceType;
-      const res = await apiClient.get<SearchResult[]>('/search', { params });
+      const res = await apiClient.get<SearchResult[]>('/search', { params, signal });
       syncSearchResults(res.data);
       return res.data;
     },
@@ -53,24 +53,28 @@ export function useBookmarks() {
   });
 }
 
-export function useCreateBookmark() {
+function useInvalidateBookmarks() {
   const queryClient = useQueryClient();
+  return () => Promise.all(['bookmarks', 'search'].map(key => queryClient.invalidateQueries({ queryKey: [key] })));
+}
+
+export function useCreateBookmark() {
+  const invalidate = useInvalidateBookmarks();
   return useMutation({
     mutationFn: async (data: CreateBookmarkRequest) => {
-      const res = await apiClient.post<BookmarkDto>('/bookmarks', data);
-      return res.data;
+      await apiClient.post('/bookmarks', data);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['bookmarks'] }),
+    onSuccess: invalidate,
   });
 }
 
 export function useDeleteBookmark() {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateBookmarks();
   return useMutation({
     mutationFn: async (id: string) => {
       await apiClient.delete(`/bookmarks/${id}`);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['bookmarks'] }),
+    onSuccess: invalidate,
   });
 }
 

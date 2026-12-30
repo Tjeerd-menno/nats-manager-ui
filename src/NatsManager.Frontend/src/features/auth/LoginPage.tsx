@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useDocumentTitle } from '@mantine/hooks';
 import { TextInput, PasswordInput, Button, Paper, Title, Stack, Alert, Center, Divider } from '@mantine/core';
 import { IconAlertCircle, IconLogin } from '@tabler/icons-react';
 import { preloadAppLayout } from './loadAppLayout';
@@ -6,6 +7,7 @@ import { useAuth } from './useAuth';
 import { extractProblemDetails } from '../../api/client';
 
 export function LoginPage() {
+  useDocumentTitle('Sign in · NATS Manager');
   const { authConfig, login, loginWithOidc } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -14,6 +16,7 @@ export function LoginPage() {
 
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setError(null);
     setIsSubmitting(true);
 
@@ -22,16 +25,15 @@ export function LoginPage() {
     } catch (err) {
       const problem = extractProblemDetails(err);
       setError(problem?.detail ?? 'Login failed. Please check your credentials.');
-    } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
     <Center mih="100vh" px="md">
-      <Paper shadow="lg" p="xl" radius="md" w="100%" maw={420} withBorder>
+      <Paper p={{ base: 'md', xs: 'xl' }} radius="md" w="100%" maw={420} withBorder style={{ overflowWrap: 'anywhere' }}>
         <Stack align="center" mb="lg">
-          <Title order={2} c="indigo">NATS Manager</Title>
+          <Title order={1} size="h2" c="indigo">NATS Manager</Title>
         </Stack>
         <form onInput={preloadAppLayout} onSubmit={handleSubmit}>
           <Stack>
@@ -42,6 +44,8 @@ export function LoginPage() {
             )}
             <TextInput
               label="Username"
+              disabled={isSubmitting}
+              autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.currentTarget.value)}
               required
@@ -49,6 +53,8 @@ export function LoginPage() {
             />
             <PasswordInput
               label="Password"
+              disabled={isSubmitting}
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.currentTarget.value)}
               required
@@ -67,11 +73,19 @@ export function LoginPage() {
                 <Button
                   type="button"
                   variant="outline"
+                  h="auto"
+                  py="xs"
+                  styles={{ label: { whiteSpace: 'normal' } }}
                   fullWidth
                   leftSection={<IconLogin size={16} />}
                   onPointerEnter={preloadAppLayout}
                   onFocus={preloadAppLayout}
-                  onClick={loginWithOidc}
+                  disabled={isSubmitting}
+                  onClick={() => {
+                    setIsSubmitting(true);
+                    setPassword('');
+                    loginWithOidc();
+                  }}
                 >
                   Sign in with OpenID Connect
                 </Button>

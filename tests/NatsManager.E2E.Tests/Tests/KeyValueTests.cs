@@ -137,8 +137,11 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
         await bucketRow.GetByRole(AriaRole.Button, new() { Name = $"Delete {bucketName}" }).ClickAsync();
 
         // Confirm deletion in the modal
-        await Expect(Page.GetByRole(AriaRole.Dialog)).ToBeVisibleAsync(new() { Timeout = 5_000 });
-        await Page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Delete" }).ClickAsync();
+        var dialog = Page.GetByRole(AriaRole.Dialog, new() { Name = "Delete Bucket", Exact = true });
+        var delete = dialog.GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true });
+        await Expect(delete).ToBeDisabledAsync();
+        await dialog.GetByLabel($"Type {bucketName} to confirm").FillAsync(bucketName);
+        await delete.ClickAsync();
 
         await Expect(bucketRow).ToHaveCountAsync(0);
         var afterReload = await Page.RunAndWaitForResponseAsync(() => Page.ReloadAsync(), IsBucketList);

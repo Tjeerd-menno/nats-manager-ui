@@ -6,7 +6,7 @@ import { renderWithProviders } from '../../test-utils';
 import ResourceRelationshipMapPage from './ResourceRelationshipMapPage';
 import { resourceNode } from './test-fixtures';
 
-const stream = resourceNode({ isFocal: true });
+const stream = resourceNode({ isFocal: true, detailRoute: '/jetstream/streams/ORDERS' });
 const map = {
   environmentId: 'env-1', generatedAt: '2026-01-02T03:04:05Z',
   focalResource: stream, nodes: [stream], edges: [],
@@ -36,12 +36,20 @@ it('guides users to a resource without requesting an incomplete map', () => {
   expect(get).not.toHaveBeenCalled();
 });
 
-it('replaces the loading status with the request failure', async () => {
-  vi.spyOn(apiClient, 'get').mockRejectedValue(new Error('Stream no longer exists'));
+it('offers a retry with the same filters and a safe exit when loading fails', async () => {
+  const user = userEvent.setup();
+  const get = vi.spyOn(apiClient, 'get')
+    .mockRejectedValueOnce(new Error('Stream no longer exists'))
+    .mockResolvedValueOnce({ data: map });
   openMap('resourceType=Stream&resourceId=ORDERS');
 
   expect(screen.getByText('Building relationship map…')).toBeInTheDocument();
-  expect(await screen.findByRole('alert')).toHaveTextContent('Stream no longer exists');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not load relationship map.');
+  expect(screen.getByRole('link', { name: 'Back to dashboard' })).toHaveAttribute('href', '/dashboard');
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('1 node · 0 edges')).toBeVisible();
+  expect(get.mock.calls[1]?.[0]).toBe(get.mock.calls[0]?.[0]);
+  expect(screen.getByRole('link', { name: 'Back to resource' })).toHaveAttribute('href', '/jetstream/streams/ORDERS');
   expect(screen.queryByText('Building relationship map…')).not.toBeInTheDocument();
 });
 
@@ -66,18 +74,29 @@ it.each([
   expect(await screen.findByText(banner)).toBeVisible();
 });
 
+it('flags the previous map and withholds evidence while a new filter is pending', async () => {
+  const user = userEvent.setup();
+  vi.spyOn(apiClient, 'get')
+    .mockResolvedValueOnce({ data: map })
+    .mockImplementationOnce(() => new Promise(() => {}));
+  openMap('resourceType=Stream&resourceId=ORDERS');
+  await user.click(await screen.findByLabelText('Include stale'));
+  expect(await screen.findByText(/Updating map… Showing previous results/)).toBeVisible();
+  expect(screen.getByText('Refreshing evidence…')).toBeVisible();
+});
+
 it('expands collapsed branches without losing the resource or filters from an older link', async () => {
   const user = userEvent.setup();
   const get = vi.spyOn(apiClient, 'get')
     .mockResolvedValueOnce({ data: {
-      ...map, omittedCounts: { ...map.omittedCounts, collapsedNodes: 2, unsafeRelationships: 1 },
+      ...map, omittedCounts: { ...map.omittedCounts, collapsedNodes: 2, collapsedEdges: 1, unsafeRelationships: 1 },
     } })
     .mockResolvedValue({ data: map });
 
   openMap('type=Stream&id=ORDERS&depth=9&minConfidence=High&includeStale=FALSE&maxNodes=20&maxEdges=bad' +
     '&resourceTypes=Stream,%20Consumer&relationshipTypes=ConsumesFrom&healthStates=Healthy');
   expect(await screen.findByText('Degraded Connection')).toBeVisible();
-  expect(screen.getByText(/2 node\(s\) collapsed/)).toHaveTextContent('1 unsafe relationship(s) excluded.');
+  expect(screen.getByText(/2 nodes collapsed/)).toHaveTextContent('1 edge collapsed. 1 unsafe relationship excluded.');
   expect(screen.getByText('Depth: 3')).toBeVisible();
   expect(screen.getByLabelText('Include stale')).not.toBeChecked();
 
@@ -104,11 +123,11 @@ it('clears empty-result filters and reports an unreachable environment on the re
     .mockResolvedValue({ data: { ...map, nodes: [{ ...stream, freshness: 'Unavailable' }] } });
 
   openMap('resourceType=Stream&resourceId=ORDERS&healthStates=Warning&includeInferred=false&depth=2');
-  expect(await screen.findByText(/3 node\(s\) filtered/)).toHaveTextContent('2 edge(s) filtered.');
+  expect(await screen.findByText(/3 nodes filtered/)).toHaveTextContent('2 edges filtered.');
   await user.click(screen.getByRole('button', { name: 'Clear filters' }));
 
   expect(await screen.findByText('Environment Unreachable')).toBeVisible();
-  expect(screen.getByText('1 node(s) · 0 edge(s)')).toBeVisible();
+  expect(screen.getByText('1 node · 0 edges')).toBeVisible();
   expect(screen.queryByText('No relationships match the current filters.')).not.toBeInTheDocument();
   expect(screen.getByText('Depth: 1')).toBeVisible();
   expect(screen.getByLabelText('Include inferred')).toBeChecked();

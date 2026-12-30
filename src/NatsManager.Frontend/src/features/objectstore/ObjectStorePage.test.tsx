@@ -4,6 +4,12 @@ import { renderWithProviders } from '../../test-utils';
 import ObjectStorePage from './ObjectStorePage';
 import { useCreateObjectBucket, useObjects, useUploadObject } from './hooks/useObjectStore';
 
+vi.mock('../../shared/useEnvironmentLabel', () => ({
+  useEnvironmentLabel: (id: string) => id === 'env-1' ? 'Europe West (Production)' : id,
+}));
+
+vi.mock('../../shared/useCanOperate', () => ({ useCanOperate: () => true }));
+
 vi.mock('./hooks/useObjectStore', () => ({
   useObjectBuckets: vi.fn(),
   useObjects: vi.fn(() => ({ data: undefined, isLoading: false })),
@@ -43,6 +49,21 @@ describe('ObjectStorePage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseParams.mockReset();
+  });
+
+  it.each([
+    [403, 'You do not have access to object buckets.'],
+    [503, 'Could not load object buckets.'],
+  ])('distinguishes HTTP %i from empty inventory', (status, message) => {
+    mockUseEnvironmentContext.mockReturnValue({ selectedEnvironmentId: 'env-1', selectEnvironment: vi.fn() });
+    mockUseObjectBuckets.mockReturnValue({
+      error: { isAxiosError: true, response: { status } }, isLoading: false,
+    } as unknown as ReturnType<typeof useObjectBuckets>);
+    renderWithProviders(<ObjectStorePage />);
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+    expect(screen.queryByText(/No object buckets/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
   it('shows loading state', () => {
@@ -97,8 +118,10 @@ describe('ObjectStorePage', () => {
 
     renderWithProviders(<ObjectStorePage />);
 
+    expect(screen.getByText('No object buckets in this environment')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Create Bucket' }));
     await waitFor(() => expect(screen.getByText('Create Object Bucket')).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Create' })).toHaveAccessibleDescription('Europe West (Production)');
     await user.type(screen.getAllByRole('textbox')[0]!, 'bad bucket');
     await user.click(screen.getByRole('button', { name: 'Create' }));
 
@@ -128,6 +151,7 @@ describe('ObjectStorePage', () => {
     await user.click(screen.getByRole('button', { name: 'Upload Object' }));
     await waitFor(() => expect(screen.getByText('Upload Object', { selector: 'h2' })).toBeInTheDocument());
 
+    expect(screen.getByRole('button', { name: 'Upload' })).toHaveAccessibleDescription('Europe West (Production) · Bucket assets');
     const nameInput = screen.getByRole('textbox', { name: /object name/i });
     await user.type(nameInput, 'path/to/file.txt');
 

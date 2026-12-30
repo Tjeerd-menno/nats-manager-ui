@@ -36,7 +36,7 @@ public sealed class DashboardNavigationTests(AppHostFixture fixture) : E2ETestBa
     }
 
     [Fact]
-    public async Task Sidebar_MonitoringOpensAfterFailedHoverPreload()
+    public async Task Sidebar_MonitoringOpensAfterFailedMousePressPreload()
     {
         await LoginAsAdminAsync("/dashboard");
         var monitoring = Page.GetByRole(AriaRole.Link, new() { Name = "Monitoring", Exact = true });
@@ -48,11 +48,12 @@ public sealed class DashboardNavigationTests(AppHostFixture fixture) : E2ETestBa
             ContentType = "text/javascript",
             Body = "throw new Error('Monitoring unavailable');"
         }), new() { Times = 1 });
-        var preload = await Page.RunAndWaitForResponseAsync(() => monitoring.HoverAsync(), module);
+        await monitoring.HoverAsync();
+        var preload = await Page.RunAndWaitForResponseAsync(() => Page.Mouse.DownAsync(), module);
         await preload.FinishedAsync();
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Dashboard" })).ToBeVisibleAsync();
 
-        await monitoring.ClickAsync();
+        await Page.Mouse.UpAsync();
 
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Monitoring" }))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });

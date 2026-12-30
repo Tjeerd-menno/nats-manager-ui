@@ -31,10 +31,10 @@ export function useKvBucket(environmentId: string | null, bucketName: string | u
 export function useKvKeys(environmentId: string | null, bucketName: string | undefined, search?: string) {
   return useQuery({
     queryKey: queryKeys.kvKeys(environmentId, bucketName, search),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const params: Record<string, string> = {};
       if (search) params.search = search;
-      const response = await apiClient.get(apiEndpoints.kvKeys(environmentId, bucketName), { params });
+      const response = await apiClient.get(apiEndpoints.kvKeys(environmentId, bucketName), { params, signal });
       return response.data as ListResponse<KvEntry>;
     },
     enabled: !!environmentId && !!bucketName,

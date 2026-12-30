@@ -1,4 +1,5 @@
-import { Title, Stack, Alert, Badge, Group, Text } from '@mantine/core';
+import { useEffect, useState } from 'react';
+import { Title, Stack, Alert, Badge, Group, Text, Button } from '@mantine/core';
 import { IconAlertTriangle, IconActivity } from '@tabler/icons-react';
 import { useEnvironmentContext } from '../environments/EnvironmentContext';
 import { EmptyState } from '../../shared/EmptyState';
@@ -16,14 +17,25 @@ function formatHealthStatus(status: 'Ok' | 'Degraded' | 'Unavailable'): { color:
   }
 }
 
+function SampleAge({ timestamp }: { readonly timestamp: string }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.floor((now - Date.parse(timestamp)) / 1000));
+  const age = seconds < 60 ? `${seconds}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h`;
+  return <time dateTime={timestamp}>{age} ago</time>;
+}
+
 export default function MonitoringPage() {
   const { selectedEnvironmentId } = useEnvironmentContext();
-  const { snapshots, latestSnapshot, connectionStatus, isNotConfigured, error } = useMonitoringHub(selectedEnvironmentId);
+  const { snapshots, latestSnapshot, connectionStatus, isNotConfigured, error, reconnect } = useMonitoringHub(selectedEnvironmentId);
 
   if (!selectedEnvironmentId) {
     return (
       <Stack>
-        <Title order={2}>Monitoring</Title>
+        <Title order={1} size="h2">Monitoring</Title>
         <EmptyState message="Select an environment to view monitoring." icon={IconActivity} />
       </Stack>
     );
@@ -36,7 +48,7 @@ export default function MonitoringPage() {
   if (isNotConfigured) {
     return (
       <Stack>
-        <Title order={2}>Monitoring</Title>
+        <Title order={1} size="h2">Monitoring</Title>
         <EmptyState
           message="Monitoring is not configured for this environment. Edit the environment to add a Monitoring URL."
           icon={IconActivity}
@@ -45,6 +57,7 @@ export default function MonitoringPage() {
     );
   }
 
+  const historical = connectionStatus !== 'connected';
   const healthBadge = latestSnapshot?.healthStatus
     ? formatHealthStatus(latestSnapshot.healthStatus)
     : null;
@@ -52,23 +65,38 @@ export default function MonitoringPage() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={2}>Monitoring</Title>
+        <Title order={1} size="h2">Monitoring</Title>
         <Group>
-          {healthBadge && (
-            latestSnapshot?.healthStatus === 'Ok' ? <span>Health: {healthBadge.label}</span> : <Badge color={healthBadge.color} variant="light">Health: {healthBadge.label}</Badge>
+          {healthBadge && (historical
+            ? <Text>Last known {healthBadge.label.toLowerCase()}</Text>
+            : <Badge color={healthBadge.color} variant="light">Health: {healthBadge.label}</Badge>
           )}
           <MonitoringStatusBadge status={connectionStatus} />
           {latestSnapshot && (
             <Text size="sm" c="dimmed">
-              Last updated: {new Date(latestSnapshot.timestamp).toLocaleTimeString()}
+              Last updated: {new Date(latestSnapshot.timestamp).toLocaleString()}
+              {historical && <> (<SampleAge timestamp={latestSnapshot.timestamp} />)</>}
             </Text>
           )}
         </Group>
       </Group>
 
       {connectionStatus === 'disconnected' && (
-        <Alert color="red" icon={<IconAlertTriangle size={16} />} title="Monitoring Unavailable">
-          {error ?? 'Connection lost. Attempting to reconnect…'}
+        <Alert color="red" icon={<IconAlertTriangle size={16} />} title="Live monitoring disconnected">
+          <Group justify="space-between">
+            <Text size="sm">
+              {latestSnapshot
+                ? 'The charts show past readings. Reconnect to resume live updates.'
+                : 'Reconnect to start receiving live metrics.'}
+            </Text>
+            <Button size="xs" onClick={reconnect}>Reconnect</Button>
+          </Group>
+          {error && (
+            <details>
+              <summary>Connection details</summary>
+              <Text size="sm" style={{ overflowWrap: 'anywhere' }}>{error}</Text>
+            </details>
+          )}
         </Alert>
       )}
 
@@ -79,13 +107,11 @@ export default function MonitoringPage() {
       )}
 
       {connectionStatus === 'reconnecting' && (
-        <Alert color="yellow" title="Reconnecting…">
-          Reconnecting to monitoring stream…
-        </Alert>
+        <Alert color="yellow">Reconnecting to live monitoring…</Alert>
       )}
 
       <ServerMetricsChart snapshots={snapshots} />
-      <JetStreamMetricsCard snapshots={snapshots} />
+      <JetStreamMetricsCard environmentId={selectedEnvironmentId} snapshots={snapshots} />
     </Stack>
   );
 }

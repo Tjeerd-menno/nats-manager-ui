@@ -6,6 +6,10 @@ import { renderWithProviders } from '../../../test-utils';
 import ClusterObservabilityPage from './ClusterObservabilityPage';
 import type { ClusterObservation, ServerObservation, ServerStatus } from './types';
 
+vi.mock('../../environments/hooks/useEnvironmentChoices', () => ({
+  useEnvironmentChoices: () => [{ id: 'west', name: 'Europe West', isProduction: true }],
+}));
+
 const overview: ClusterObservation = {
   environmentId: 'west', observedAt: '2026-01-02T03:04:05Z', status: 'Healthy', freshness: 'Live',
   serverCount: 0, degradedServerCount: 0, jetStreamAvailable: false, connectionCount: 0,
@@ -60,6 +64,7 @@ it('can retry a failed request and an unavailable observation without displaying
 
   await user.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByText('No servers available.')).toBeVisible();
+  expect(screen.getByText('Europe West (Production)')).toHaveTextContent('Europe West (Production) · west');
   expect(screen.getByText('Disabled')).toBeVisible();
   expect(get).toHaveBeenLastCalledWith('/environments/west/monitoring/cluster/overview');
   await user.click(screen.getByRole('tab', { name: 'Topology' }));

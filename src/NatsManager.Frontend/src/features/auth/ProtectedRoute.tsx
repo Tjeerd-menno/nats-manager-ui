@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Center, Loader, Stack, Text, Title } from '@mantine/core';
-import { Navigate } from 'react-router-dom';
+import { createPath, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './useAuth';
 
 interface ProtectedRouteProps {
@@ -9,6 +9,7 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ children, requiredRoles }: Readonly<ProtectedRouteProps>) {
+  const location = useLocation();
   const { isAuthenticated, isLoading, hasRole } = useAuth();
 
   if (isLoading) {
@@ -20,14 +21,14 @@ export function ProtectedRoute({ children, requiredRoles }: Readonly<ProtectedRo
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={`/login?returnUrl=${encodeURIComponent(createPath(location))}`} replace />;
   }
 
   if (requiredRoles && !requiredRoles.some((role) => hasRole(role))) {
     return (
       <Center h="100vh">
         <Stack gap="xs" align="center">
-          <Title order={2}>Access denied</Title>
+          <Title order={1} size="h2">Access denied</Title>
           <Text c="dimmed">Your account does not have permission to view this page.</Text>
         </Stack>
       </Center>

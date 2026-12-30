@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '../../test-utils';
 import MonitoringPage from './MonitoringPage';
 
@@ -31,7 +31,7 @@ describe('MonitoringPage', () => {
 
   it('distinguishes an interrupted first connection from reconnecting with retained metrics', () => {
     mockUseEnvironmentContext.mockReturnValue({ selectedEnvironmentId: 'env-1', selectEnvironment: vi.fn() });
-    const empty = { snapshots: [], latestSnapshot: null, isNotConfigured: false, error: null };
+    const empty = { reconnect: vi.fn(), snapshots: [], latestSnapshot: null, isNotConfigured: false, error: null };
     mockUseMonitoringHub.mockReturnValue({ ...empty, connectionStatus: 'connecting' });
     const { rerender } = renderWithProviders(<MonitoringPage />);
     expect(screen.getByRole('status')).toHaveTextContent('Connecting to monitoring…');
@@ -39,16 +39,23 @@ describe('MonitoringPage', () => {
 
     mockUseMonitoringHub.mockReturnValue({ ...empty, connectionStatus: 'disconnected', error: 'Network offline' });
     rerender(<MonitoringPage />);
-    expect(screen.getByRole('alert')).toHaveTextContent('Network offline');
+    expect(screen.getByText('Reconnect to start receiving live metrics.')).toBeVisible();
+    expect(screen.getByText('Network offline')).not.toBeVisible();
+    fireEvent.click(screen.getByText('Connection details'));
+    expect(screen.getByText('Network offline')).toBeVisible();
     expect(screen.queryByText(/Last updated:/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+    expect(empty.reconnect).toHaveBeenCalledOnce();
 
     const latest = snapshot('Degraded');
     mockUseMonitoringHub.mockReturnValue({
       ...empty, connectionStatus: 'reconnecting', latestSnapshot: latest, snapshots: [latest],
     });
     rerender(<MonitoringPage />);
-    expect(screen.getByRole('alert')).toHaveTextContent('Reconnecting to monitoring stream…');
-    expect(screen.getByText('Health: Degraded')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent('Reconnecting to live monitoring…');
+    expect(screen.getByText('Last known degraded')).toBeVisible();
+    expect(screen.getByText(/ago$/)).toBeVisible();
     expect(screen.getByText('server chart')).toBeVisible();
     expect(screen.getByText('jetstream card')).toBeVisible();
   });
@@ -59,6 +66,7 @@ describe('MonitoringPage', () => {
       selectEnvironment: vi.fn(),
     });
     mockUseMonitoringHub.mockReturnValue({
+      reconnect: vi.fn(),
       snapshots: [],
       latestSnapshot: null,
       connectionStatus: 'disconnected',
@@ -77,6 +85,7 @@ describe('MonitoringPage', () => {
       selectEnvironment: vi.fn(),
     });
     mockUseMonitoringHub.mockReturnValue({
+      reconnect: vi.fn(),
       snapshots: [snapshot('Unavailable')],
       latestSnapshot: snapshot('Unavailable'),
       connectionStatus: 'connected',

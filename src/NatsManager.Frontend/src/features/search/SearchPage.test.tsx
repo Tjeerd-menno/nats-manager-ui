@@ -1,8 +1,8 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test-utils';
-import { BookmarkList, GlobalSearch } from './SearchPage';
-import { useBookmarks, useDeleteBookmark, useSearch } from './hooks/useSearch';
+import { BookmarkList, BookmarkSearch, GlobalSearch } from './SearchPage';
+import { useBookmarks, useCreateBookmark, useDeleteBookmark, useSearch } from './hooks/useSearch';
 
 import { EnvironmentSelector } from '../environments/components/EnvironmentSelector';
 import { apiClient } from '../../api/client';
@@ -52,9 +52,86 @@ describe('GlobalSearch', () => {
     navigate.mockReset();
   });
 
-  it('renders search input', () => {
+  it('explains the minimum before searching and while one character is entered', async () => {
+    const user = userEvent.setup();
     renderSearch(<GlobalSearch />);
-    expect(screen.getByPlaceholderText('Search bookmarks...')).toBeInTheDocument();
+    const input = screen.getByPlaceholderText('Search bookmarks...');
+    expect(input).toHaveAccessibleDescription('Type at least 2 characters to search.');
+    await user.type(input, 'o');
+    expect(input).toHaveAccessibleDescription('Type at least 2 characters to search.');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('opens the first available result from the keyboard', async () => {
+    mockUseSearch.mockReturnValue({
+      data: [{ environmentId: 'env-1', resourceType: 'Stream', resourceId: 'orders', displayName: 'Orders' }],
+      isLoading: false,
+    } as ReturnType<typeof useSearch>);
+    const user = userEvent.setup();
+    renderSearch(<GlobalSearch />);
+    await user.type(screen.getByPlaceholderText('Search bookmarks...'), 'or');
+    const option = await screen.findByRole('option', { name: /orders.*development/i });
+    option.scrollIntoView = vi.fn();
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(navigate).toHaveBeenCalledWith('/jetstream/streams/orders', { state: { environmentId: 'env-1' } });
+  });
+
+  it('exposes bookmark results and explains how to reopen them after Escape', async () => {
+    const user = userEvent.setup();
+    renderSearch(<BookmarkSearch environmentId="env-1" />);
+    const trigger = screen.getByRole('button', { name: 'Search bookmarks' });
+    await user.click(trigger);
+    const input = screen.getByRole('combobox', { name: 'Search bookmarks', expanded: false });
+    await user.type(input, 'or');
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+    expect(input).toHaveAttribute('aria-controls', screen.getByRole('listbox').id);
+    await user.keyboard('{Escape}');
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(input).toHaveAccessibleDescription(/down arrow/i);
+    expect(input).toHaveValue('or');
+    await user.keyboard('{ArrowDown}');
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+    await user.keyboard('{Backspace}{ArrowDown}');
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it('leaves focus on the destination when a search result opens', async () => {
+    mockUseSearch.mockReturnValue({
+      data: [{ environmentId: 'env-1', resourceType: 'Stream', resourceId: 'orders', displayName: 'Orders' }],
+      isLoading: false,
+    } as ReturnType<typeof useSearch>);
+    const user = userEvent.setup();
+    renderSearch(<><BookmarkSearch environmentId="env-1" /><h1 tabIndex={-1}>Orders</h1></>);
+    const heading = screen.getByRole('heading', { name: 'Orders' });
+    navigate.mockImplementationOnce(() => heading.focus());
+    await user.click(screen.getByRole('button', { name: 'Search bookmarks' }));
+    const input = screen.getByPlaceholderText('Search bookmarks...');
+    await user.type(input, 'or');
+    const option = await screen.findByRole('option', { name: /orders.*development/i });
+    option.scrollIntoView = vi.fn();
+    await user.keyboard('{ArrowDown}');
+    vi.useFakeTimers();
+    try {
+      fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+      act(() => { vi.runOnlyPendingTimers(); });
+      expect(heading).toHaveFocus();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('distinguishes a server error from zero bookmarks', async () => {
+    const refetch = vi.fn();
+    mockUseSearch.mockReturnValue({ data: [], isLoading: false, isError: true, refetch } as unknown as ReturnType<typeof useSearch>);
+    renderSearch(<GlobalSearch />);
+    const user = userEvent.setup();
+    await user.type(screen.getByPlaceholderText('Search bookmarks...'), 'or');
+    expect(screen.getByRole('alert')).toHaveTextContent('Search unavailable');
+    expect(screen.queryByText('No bookmarks match')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(refetch).toHaveBeenCalledOnce();
   });
 
   it('shows an empty-state message when a search has no matches', async () => {
@@ -89,8 +166,8 @@ describe('GlobalSearch', () => {
 
     renderSearch(<GlobalSearch />);
     await user.type(screen.getByPlaceholderText('Search bookmarks...'), 'or');
-    const production = await screen.findByRole('button', { name: /orders.*production/i });
-    expect(screen.getByRole('button', { name: /orders.*environment unavailable/i })).toBeDisabled();
+    const production = await screen.findByRole('option', { name: /orders.*production/i });
+    expect(screen.getByRole('option', { name: /orders.*environment unavailable/i })).toHaveAttribute('data-combobox-disabled');
     await user.click(production);
 
     expect(navigate).toHaveBeenCalledWith(path, { state: { environmentId: 'env-2' } });
@@ -116,9 +193,9 @@ describe('GlobalSearch', () => {
 
     renderWithProviders(<><GlobalSearch /><EnvironmentSelector selectedId="env-100" onSelect={vi.fn()} /></>);
     await user.type(screen.getByPlaceholderText('Search bookmarks...'), 'or');
-    const order = await screen.findByRole('button', { name: /orders.*production/i });
+    const order = await screen.findByRole('option', { name: /orders.*production/i });
     expect(screen.getByPlaceholderText('Select environment')).toHaveValue('Production');
-    expect(screen.getByRole('button', { name: /orders.*environment unavailable/i })).toBeDisabled();
+    expect(screen.getByRole('option', { name: /orders.*environment unavailable/i })).toHaveAttribute('data-combobox-disabled');
     await user.click(order);
     expect(navigate).toHaveBeenCalledWith('/jetstream/streams/orders', { state: { environmentId: 'env-100' } });
   });
@@ -142,10 +219,10 @@ describe('GlobalSearch', () => {
     renderSearch(<GlobalSearch />);
 
     await user.type(screen.getByPlaceholderText('Search bookmarks...'), 'or');
-    const result = await screen.findByRole('button', { name: /orders\/1\.json.*development/i });
+    const result = await screen.findByRole('option', { name: /orders\/1\.json.*development/i });
     await user.click(result);
     expect(navigate).not.toHaveBeenCalled();
-    expect(result).toBeDisabled();
+    expect(result).toHaveAttribute('data-combobox-disabled');
     expect(result).toHaveTextContent(/unsupported object name/i);
   });
 });
@@ -154,6 +231,20 @@ describe('BookmarkList', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     navigate.mockReset();
+  });
+
+  it('saves the current consumer with the parent stream and environment', async () => {
+    const mutate = vi.fn();
+    vi.mocked(useCreateBookmark).mockReturnValue({ mutate, isPending: false } as unknown as ReturnType<typeof useCreateBookmark>);
+    mockUseBookmarks.mockReturnValue({ data: [], isLoading: false } as unknown as ReturnType<typeof useBookmarks>);
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { items: [{ id: 'dev', name: 'Development' }] }, headers: {} });
+    renderWithProviders(<BookmarkSearch environmentId="dev" />, { route: '/jetstream/streams/orders/consumers/billing' });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Search bookmarks' }));
+    await user.click(await screen.findByRole('button', { name: 'Save bookmark' }));
+    expect(mutate).toHaveBeenCalledWith({
+      environmentId: 'dev', resourceType: 'Consumer', resourceId: 'orders/billing', displayName: 'orders/billing',
+    });
   });
 
   it('shows a skeleton while bookmarks are loading', () => {
@@ -204,8 +295,15 @@ describe('BookmarkList', () => {
     renderSearch(<BookmarkList />);
 
     await waitFor(() => expect(screen.getByRole('button', { name: /^customer 42/i })).toBeEnabled());
-    await user.click(screen.getByRole('button', { name: /^customer 42/i }));
-    await user.click(screen.getByRole('button', { name: 'Delete bookmark Customer 42' }));
+    await user.click(screen.getByRole('button', { name: /^customer 42.*KV key/i }));
+    const remove = screen.getByRole('button', { name: 'Remove bookmark Customer 42 from Production' });
+    await user.click(remove);
+    expect(screen.getByText('Remove the bookmark for “Customer 42” in Production?')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(deleteBookmark).not.toHaveBeenCalled();
+    expect(remove).toHaveFocus();
+    await user.click(remove);
+    await user.click(screen.getByRole('button', { name: 'Remove bookmark' }));
 
     expect(navigate).toHaveBeenCalledWith('/kv/buckets/orders-bucket/keys/customer%2F42', { state: { environmentId: 'env-2' } });
     expect(deleteBookmark).toHaveBeenCalledWith('bookmark-1');

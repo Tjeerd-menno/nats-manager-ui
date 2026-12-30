@@ -83,7 +83,7 @@ describe('useMonitoringHub', () => {
     act(signalRMocks.onReconnecting.mock.calls[0]![0]);
     expect(result.current.connectionStatus).toBe('reconnecting');
     act(signalRMocks.onReconnected.mock.calls[0]![0]);
-    expect(result.current.connectionStatus).toBe('connected');
+    await waitFor(() => expect(result.current.connectionStatus).toBe('connected'));
     expect(signalRMocks.invoke).toHaveBeenNthCalledWith(2, 'SubscribeToEnvironment', 'live');
 
     const snapshot = {
@@ -98,6 +98,17 @@ describe('useMonitoringHub', () => {
     expect(result.current.connectionStatus).toBe('disconnected');
     expect(result.current.error).toMatch(/connection lost/i);
     expect(result.current.latestSnapshot).toEqual(snapshot);
+  });
+
+  it('does not label retained samples live when resubscription fails', async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { snapshots: [] } });
+    const { result } = renderHook(() => useMonitoringHub('rejected'));
+    await waitFor(() => expect(result.current.connectionStatus).toBe('connected'));
+    act(signalRMocks.onReconnecting.mock.calls[0]![0]);
+    signalRMocks.invoke.mockRejectedValueOnce(new Error('Subscription denied'));
+    act(signalRMocks.onReconnected.mock.calls[0]![0]);
+    await waitFor(() => expect(result.current.connectionStatus).toBe('disconnected'));
+    expect(result.current.error).toMatch(/could not subscribe/i);
   });
 
   it('stops the old hub even if unsubscribe fails and ignores its late callbacks', async () => {
@@ -132,6 +143,11 @@ describe('useMonitoringHub', () => {
     await waitFor(() => expect(result.current.error).toBe('Hub unavailable'));
     expect(result.current.connectionStatus).toBe('disconnected');
     expect(signalRMocks.invoke).not.toHaveBeenCalled();
+
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { snapshots: [] } });
+    act(result.current.reconnect);
+    await waitFor(() => expect(result.current.connectionStatus).toBe('connected'));
+    expect(signalRMocks.invoke).toHaveBeenCalledWith('SubscribeToEnvironment', 'offline');
   });
 
   it('loads history and subscribes to monitoring hub', async () => {

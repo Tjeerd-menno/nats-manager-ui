@@ -132,18 +132,20 @@ public sealed class EnvironmentNavigationTests(AppHostFixture fixture) : E2ETest
     private async Task<ILocator> OpenBookmarkInSecondEnvironmentAsync(
         string path, string resourceType, string resourceId, ILocator ready)
     {
+        var environments = new[]
+        {
+            new { id = "alpha", name = "Alpha", connectionStatus = "Available" },
+            new { id = "beta", name = "Beta", connectionStatus = "Available" }
+        };
         await Page.RouteAsync("**/api/environments?*", route => route.FulfillAsync(new()
         {
-            Json = new
-            {
-                items = new[]
-                {
-                    new { id = "alpha", name = "Alpha", connectionStatus = "Available" },
-                    new { id = "beta", name = "Beta", connectionStatus = "Available" }
-                },
-                hasNext = false
-            }
+            Json = new { items = environments, hasNext = false }
         }));
+        foreach (var environment in environments)
+        {
+            await Page.RouteAsync($"**/api/environments/{environment.id}",
+                route => route.FulfillAsync(new() { Json = environment }));
+        }
         await Page.RouteAsync("**/api/search?*", route => route.FulfillAsync(new()
         {
             Json = new[] { new { displayName = "Beta bookmark", environmentId = "beta", resourceType, resourceId } }
@@ -154,11 +156,13 @@ public sealed class EnvironmentNavigationTests(AppHostFixture fixture) : E2ETest
         await selector.ClickAsync();
         await Page.GetByRole(AriaRole.Option, new() { Name = "Alpha" }).ClickAsync();
         await Expect(selector).ToHaveValueAsync("Alpha");
-        // Cache Alpha first so returning to the same URL can skip the loading screen.
+        await Expect(Page).ToHaveURLAsync($"{Fixture.FrontendUrl}{path}?environmentId=alpha");
         await Expect(ready).ToBeVisibleAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Search bookmarks" }).ClickAsync();
         await Page.GetByPlaceholder("Search bookmarks...").FillAsync("Beta bookmark");
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Beta bookmark" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Option, new() { Name = "Beta bookmark" }).ClickAsync();
         await Expect(selector).ToHaveValueAsync("Beta");
+        await Expect(Page).ToHaveURLAsync($"{Fixture.FrontendUrl}{path}?environmentId=beta");
         await Expect(ready).ToBeVisibleAsync();
         return selector;
     }

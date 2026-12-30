@@ -12,7 +12,11 @@ public sealed record ConsumerInfo(
     long NumRedelivered,
     bool IsHealthy,
     DateTimeOffset Created,
-    ConsumerState State);
+    ConsumerState State)
+{
+    public const long AckPendingThreshold = 1000;
+    public const long RedeliveryThreshold = 100;
+}
 
 public sealed record ConsumerState(
     long Delivered,
