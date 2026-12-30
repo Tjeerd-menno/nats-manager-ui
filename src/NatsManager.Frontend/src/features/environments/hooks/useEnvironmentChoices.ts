@@ -5,7 +5,11 @@ import { environmentDetailQuery, useEnvironments } from './useEnvironments';
 const EMPTY_ITEMS: never[] = [];
 
 export function useEnvironmentChoices(ids: (string | null | undefined)[]) {
-  const { data } = useEnvironments({ pageSize: 100 });
+  return useEnvironmentChoiceState(ids).items;
+}
+
+export function useEnvironmentChoiceState(ids: (string | null | undefined)[]) {
+  const { data, isPending } = useEnvironments({ pageSize: 100 });
   const items = data?.data.items ?? EMPTY_ITEMS;
   const hasNext = data?.data.hasNext ?? false;
 
@@ -28,6 +32,9 @@ export function useEnvironmentChoices(ids: (string | null | undefined)[]) {
 
   const details = useQueries({ queries });
 
-  if (details.length === 0) return items;
-  return [...items, ...details.flatMap(query => query.isSuccess ? [query.data] : [])];
+  if (details.length === 0) return { items, isPending };
+  return {
+    items: [...items, ...details.flatMap(query => query.isSuccess ? [query.data] : [])],
+    isPending: details.some(query => query.isPending),
+  };
 }
