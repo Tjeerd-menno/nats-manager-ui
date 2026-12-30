@@ -1,0 +1,49 @@
+name: Submit NuGet dependencies
+
+# Use the default branch's workflow and a fresh runner even for Dependabot pushes.
+# Only this job may submit. Never check out or execute code from the restore job.
+on:
+  workflow_run:
+    workflows: [Resolve NuGet dependencies]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  submit-nuget:
+    permissions:
+      actions: read
+      contents: write
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      github.event.workflow_run.path == '.github/workflows/nuget-graph.yml'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download the triggering run's graph
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nuget-graph-${{ github.event.workflow_run.run_attempt }}
+          path: ${{ runner.temp }}/graph
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Submit the resolved graph for the original commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          jq -e --slurpfile graph "$RUNNER_TEMP/graph/nuget-graph.json" '
+            .workflow_run as $run |
+            if ($graph | length) != 1 or ($graph[0] | type) != "object" or
+               (any($graph[0][]; .resolved | length > 0) | not)
+            then error("Expected one nonempty dependency graph") else
+              {
+                version: 0, sha: $run.head_sha, ref: ("refs/heads/" + $run.head_branch),
+                job: {correlator: "nuget-restore", id: ($run.id | tostring)},
+                detector: {name: "NuGet restore", version: "1.0.0", url: .repository.html_url},
+                scanned: $run.updated_at, manifests: $graph[0]
+              }
+            end' "$GITHUB_EVENT_PATH" |
+            gh api --method POST "repos/$GITHUB_REPOSITORY/dependency-graph/snapshots" --input -
