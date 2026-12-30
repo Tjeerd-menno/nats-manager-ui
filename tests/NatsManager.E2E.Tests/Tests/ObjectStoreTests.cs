@@ -11,7 +11,7 @@ public sealed class ObjectStoreTests(AppHostFixture fixture) : E2ETestBase(fixtu
     [Fact]
     public async Task ObjectStorePage_ShowsNoEnvironmentMessage_WhenNoEnvironmentSelected()
     {
-        await LoginAsAdminAsync("/objectstore/buckets");
+        await LoginWithoutSelectedEnvironmentAsync("/objectstore/buckets");
 
         await Expect(Page.GetByText("Select an environment to view object store buckets"))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });

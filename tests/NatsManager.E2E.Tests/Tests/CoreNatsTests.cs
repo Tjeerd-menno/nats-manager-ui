@@ -14,7 +14,7 @@ public sealed class CoreNatsTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task CoreNatsPage_ShowsNoEnvironmentMessage_WhenNoEnvironmentSelected()
     {
-        await LoginAsAdminAsync("/core-nats");
+        await LoginWithoutSelectedEnvironmentAsync("/core-nats");
 
         await Expect(Page.GetByText("Select an environment to view NATS server info"))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });

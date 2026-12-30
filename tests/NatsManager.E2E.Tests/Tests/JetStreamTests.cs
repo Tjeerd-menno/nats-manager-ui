@@ -12,7 +12,7 @@ public sealed class JetStreamTests(AppHostFixture fixture) : E2ETestBase(fixture
     [Fact]
     public async Task StreamsPage_ShowsNoEnvironmentMessage_WhenNoEnvironmentSelected()
     {
-        await LoginAsAdminAsync("/jetstream/streams");
+        await LoginWithoutSelectedEnvironmentAsync("/jetstream/streams");
 
         await Expect(Page.GetByText("Select an environment to view streams"))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });

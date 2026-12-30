@@ -134,6 +134,27 @@ public abstract class E2ETestBase : IAsyncLifetime
         return doc.RootElement.GetProperty("id").GetString()!;
     }
 
+    protected async Task LoginWithoutSelectedEnvironmentAsync(string navigateTo)
+    {
+        // A single environment is selected automatically. Do not depend on other tests to create choices.
+        var (client, handler) = await CreateAuthenticatedHttpClientAsync();
+        using (client)
+        using (handler)
+        {
+            var suffix = Guid.NewGuid().ToString("N")[..12];
+            await RegisterNatsEnvironmentAsync(client, $"dev-{suffix}");
+            await RegisterNatsEnvironmentAsync(client, $"prod-{suffix}");
+            await CopyBackendCookiesToBrowserAsync(handler.CookieContainer);
+        }
+
+        await NavigateAsync(navigateTo);
+        var selector = Page.GetByPlaceholder("Select environment");
+        await selector.ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Option).Nth(1)).ToBeVisibleAsync();
+        await selector.PressAsync("Escape");
+        await Expect(selector).ToHaveValueAsync(string.Empty);
+    }
+
     /// <summary>
     /// Login as admin and register a NATS environment pointing to the Aspire container.
     /// Injects session cookie into the browser context and navigates to the target page.
