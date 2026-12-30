@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Badge, Select, Group } from '@mantine/core';
-import { useEnvironmentChoices } from '../hooks/useEnvironmentChoices';
+import { useEnvironmentChoiceState } from '../hooks/useEnvironmentChoices';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
 
 interface EnvironmentSelectorProps {
@@ -10,11 +10,11 @@ interface EnvironmentSelectorProps {
 
 export function EnvironmentSelector({ selectedId, onSelect }: Readonly<EnvironmentSelectorProps>) {
   const input = useRef<HTMLInputElement>(null);
-  const environments = useEnvironmentChoices([selectedId]);
+  const { items: environments, isPending } = useEnvironmentChoiceState([selectedId]);
 
   const selected = environments.find(env => env.id === selectedId);
   const options = environments.map(env => ({ value: env.id, label: env.name }));
-  if (selectedId && !selected) options.unshift({ value: selectedId, label: 'Unverified · ' + selectedId });
+  if (selectedId && !selected && !isPending) options.unshift({ value: selectedId, label: 'Unverified · ' + selectedId });
   const onlyEnvironmentId = environments.length === 1 ? (environments[0]?.id ?? null) : null;
 
   useEffect(() => {

@@ -36,6 +36,20 @@ describe('EnvironmentSelector', () => {
     expect(screen.getByPlaceholderText('Select environment')).toBeInTheDocument();
   });
 
+  it('waits for the environment list before flagging a saved selection as unverified', () => {
+    mockUseEnvironments.mockReturnValue({ isPending: true } as ReturnType<typeof useEnvironments>);
+    const picker = <EnvironmentSelector selectedId="env-1" onSelect={vi.fn()} />;
+    const { rerender } = renderWithProviders(picker);
+    const input = screen.getByPlaceholderText('Select environment');
+    expect(input).toHaveValue('');
+
+    mockUseEnvironments.mockReturnValue({
+      isPending: false, data: { data: { items: [] } },
+    } as unknown as ReturnType<typeof useEnvironments>);
+    rerender(<EnvironmentSelector selectedId="env-1" onSelect={vi.fn()} />);
+    expect(input).toHaveValue('Unverified · env-1');
+  });
+
   it('returns keyboard focus to the environment picker after clearing', async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
