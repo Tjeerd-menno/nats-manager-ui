@@ -180,6 +180,19 @@ const subscriptionLabels = {
   closed: 'Subscription closed. Check the subject and access, then try again.',
 };
 
+function emptyMessage({ subscriptionStatus, isPaused }: UseLiveMessagesReturn, subjectInput: string): string {
+  switch (subscriptionStatus) {
+    case 'idle':
+      return subjectInput
+        ? 'Select Subscribe to receive messages.'
+        : 'Enter a subject pattern, then select Subscribe.';
+    case 'connecting': return 'Waiting for the subscription to start…';
+    case 'connected': return isPaused ? 'Select Resume to show incoming messages.' : 'Waiting for messages…';
+    case 'reconnecting': return 'Waiting for the connection to return…';
+    case 'closed': return 'No messages to show.';
+  }
+}
+
 interface LiveMessageViewerProps {
   ref?: Ref<(subject: string) => void>;
   environmentId: string;
@@ -193,23 +206,13 @@ export function LiveMessageViewer({ environmentId, ref }: Readonly<LiveMessageVi
   const [subjectInput, setSubjectInput] = useState('');
   const [showRequired, setShowRequired] = useState(false);
   const subscription = useLiveMessages(environmentId);
-  const { messages, subscriptionStatus, activeSubject, isPaused, subscribe, unsubscribe } = subscription;
+  const { messages, subscriptionStatus, activeSubject, subscribe, unsubscribe } = subscription;
 
   const hasNextSubject = !!activeSubject && !!subjectInput && subjectInput !== activeSubject;
   const requiredError = showRequired ? 'Enter a subject pattern, such as orders.created.' : undefined;
   const subjectError = !activeSubject && /\s/.test(subjectInput)
     ? 'Remove spaces from the subject pattern. Try orders.created.'
     : requiredError;
-
-  const emptyMessages = {
-    idle: subjectInput
-      ? 'Select Subscribe to receive messages.'
-      : 'Enter a subject pattern, then select Subscribe.',
-    connecting: 'Waiting for the subscription to start…',
-    connected: isPaused ? 'Select Resume to show incoming messages.' : 'Waiting for messages…',
-    reconnecting: 'Waiting for the connection to return…',
-    closed: 'No messages to show.',
-  };
 
   useImperativeHandle(ref, () => (subject: string) => {
     setSubjectInput(subject);
@@ -261,7 +264,7 @@ export function LiveMessageViewer({ environmentId, ref }: Readonly<LiveMessageVi
       <MessageControls {...subscription} />
 
       {messages.length === 0 ? (
-        !subjectError && <EmptyState message={emptyMessages[subscriptionStatus]} />
+        !subjectError && <EmptyState message={emptyMessage(subscription, subjectInput)} />
       ) : (
         <ResourceTable minWidth={0}>
           <Table.Thead>

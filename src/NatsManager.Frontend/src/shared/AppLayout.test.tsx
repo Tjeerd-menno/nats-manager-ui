@@ -131,7 +131,7 @@ it('resets scroll and focuses a loaded destination without overriding Back resto
       </Routes>,
     );
     await user.click(screen.getByText('Show billing'));
-    expect(await screen.findByRole('heading', { name: 'billing' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'billing' })).toHaveFocus());
     expect(scroll).toHaveBeenCalledWith(0, 0);
     await user.click(screen.getByText('Back'));
     expect(screen.getByText('Show billing')).toBeVisible();
