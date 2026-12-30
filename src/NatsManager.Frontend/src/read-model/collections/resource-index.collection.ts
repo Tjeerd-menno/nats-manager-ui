@@ -15,12 +15,10 @@ export function indexResource(record: ResourceIndexItemRecord) {
 }
 
 export function getIndexedResources() {
-  if (!snapshot) {
-    // Materialize once per mutation batch pre-sorted by displayName so search queries avoid O(N log N) collation per keystroke.
-    snapshot = Array.from(resources.values()).sort((left, right) =>
-      displayNameCollator.compare(left.displayName, right.displayName),
-    );
-  }
+  // Sort once per mutation batch so each search can retain display name order.
+  snapshot ??= Array.from(resources.values()).sort((left, right) =>
+    displayNameCollator.compare(left.displayName, right.displayName),
+  );
   return snapshot;
 }
 

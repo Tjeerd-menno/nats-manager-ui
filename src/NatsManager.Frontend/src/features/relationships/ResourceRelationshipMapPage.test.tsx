@@ -45,6 +45,27 @@ it('replaces the loading status with the request failure', async () => {
   expect(screen.queryByText('Building relationship map…')).not.toBeInTheDocument();
 });
 
+it.each([
+  ['Stale', 'Live', 'Live', 'Degraded Connection'],
+  ['Live', 'Partial', 'Live', 'Degraded Connection'],
+  ['Live', 'Live', 'Stale', 'Degraded Connection'],
+  ['Partial', 'Unavailable', 'Live', 'Environment Unreachable'],
+  ['Live', 'Stale', 'Unavailable', 'Environment Unreachable'],
+])('reports the worst freshness across node %s, edge %s and evidence %s', async (node, edge, evidence, banner) => {
+  const consumer = resourceNode({ nodeId: 'worker', resourceType: 'Consumer' });
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: {
+    ...map,
+    nodes: [{ ...stream, freshness: node }, consumer],
+    edges: [{
+      edgeId: 'reads', sourceNodeId: consumer.nodeId, targetNodeId: stream.nodeId,
+      relationshipType: 'ConsumesFrom', freshness: edge, evidence: [{ freshness: evidence }],
+    }],
+  } });
+
+  openMap('resourceType=Stream&resourceId=ORDERS');
+  expect(await screen.findByText(banner)).toBeVisible();
+});
+
 it('expands collapsed branches without losing the resource or filters from an older link', async () => {
   const user = userEvent.setup();
   const get = vi.spyOn(apiClient, 'get')

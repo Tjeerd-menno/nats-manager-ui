@@ -53,12 +53,11 @@ export function useClusterServers(envId: string, { search = '' }: UseClusterServ
     if (!term) return sortedServers;
 
     const filtered: ServerObservation[] = [];
-    for (let i = 0; i < indexedServers.length; i += 1) {
-      const entry = indexedServers[i]!;
+    indexedServers.forEach(entry => {
       if (entry.searchableId.includes(term) || entry.searchableName.includes(term)) {
         filtered.push(entry.server);
       }
-    }
+    });
     return filtered;
   }, [indexedServers, sortedServers, search]);
 

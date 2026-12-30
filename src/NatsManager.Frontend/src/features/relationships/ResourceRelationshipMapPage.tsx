@@ -15,6 +15,7 @@ import type {
   MapFilter,
   RelationshipConfidence,
   RelationshipEdge,
+  RelationshipFreshness,
   RelationshipType,
   ResourceHealthStatus,
   ResourceType,
@@ -49,25 +50,25 @@ function boolParam(value: string | null, fallback: boolean): boolean {
   return value.toLowerCase() !== 'false';
 }
 
+function isDegraded(freshness: RelationshipFreshness): boolean {
+  return freshness === 'Partial' || freshness === 'Stale';
+}
+
 function getMapConnectionStatus(map: RelationshipMap): 'Available' | 'Degraded' | 'Unavailable' {
   let hasDegraded = map.omittedCounts.unsafeRelationships > 0;
 
-  for (let i = 0; i < map.nodes.length; i += 1) {
-    const freshness = map.nodes[i]!.freshness;
+  for (const { freshness } of map.nodes) {
     if (freshness === 'Unavailable') return 'Unavailable';
-    if (freshness === 'Partial' || freshness === 'Stale') hasDegraded = true;
+    hasDegraded ||= isDegraded(freshness);
   }
 
-  for (let i = 0; i < map.edges.length; i += 1) {
-    const edge = map.edges[i]!;
+  for (const edge of map.edges) {
     if (edge.freshness === 'Unavailable') return 'Unavailable';
-    if (edge.freshness === 'Partial' || edge.freshness === 'Stale') hasDegraded = true;
+    hasDegraded ||= isDegraded(edge.freshness);
 
-    const evidenceList = edge.evidence;
-    for (let j = 0; j < evidenceList.length; j += 1) {
-      const freshness = evidenceList[j]!.freshness;
+    for (const { freshness } of edge.evidence) {
       if (freshness === 'Unavailable') return 'Unavailable';
-      if (freshness === 'Partial' || freshness === 'Stale') hasDegraded = true;
+      hasDegraded ||= isDegraded(freshness);
     }
   }
 
@@ -143,8 +144,7 @@ export default function ResourceRelationshipMapPage() {
   const edgesById = useMemo(() => {
     const index = new Map<string, RelationshipEdge>();
     if (!data) return index;
-    for (let i = 0; i < data.edges.length; i += 1) {
-      const edge = data.edges[i]!;
+    for (const edge of data.edges) {
       index.set(edge.edgeId, edge);
     }
     return index;

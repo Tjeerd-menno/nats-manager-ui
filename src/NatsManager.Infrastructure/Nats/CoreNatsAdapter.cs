@@ -168,10 +168,11 @@ public sealed partial class CoreNatsAdapter(
         if (!string.IsNullOrWhiteSpace(url))
         {
             var endpoint = new Uri(url, UriKind.Absolute);
-            if (endpoint.Scheme is not ("http" or "https") || endpoint.UserInfo.Length != 0
-                || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0)
-                throw new InvalidOperationException("Invalid environment monitoring base URL.");
-            return endpoint.AbsoluteUri.TrimEnd('/');
+            var valid = endpoint.Scheme is "http" or "https" && endpoint.UserInfo.Length == 0
+                && endpoint.Query.Length == 0 && endpoint.Fragment.Length == 0;
+            return valid
+                ? endpoint.AbsoluteUri.TrimEnd('/')
+                : throw new InvalidOperationException("Invalid environment monitoring base URL.");
         }
 
         return !string.IsNullOrWhiteSpace(_monitoring.BaseUrl)

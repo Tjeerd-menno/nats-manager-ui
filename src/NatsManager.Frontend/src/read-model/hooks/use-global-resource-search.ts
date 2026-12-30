@@ -16,78 +16,59 @@ export function useGlobalResourceSearch(options: GlobalResourceSearchOptions) {
   return useMemo(() => {
     if (!data) return [];
 
-    // `data` is pre-sorted by displayName in getIndexedResources(), so stable linear scans preserve displayName order with zero sorting.
-    if (sortBy === 'name') {
-      const filtered: ResourceIndexItemRecord[] = [];
-      for (let i = 0; i < data.length; i += 1) {
-        const resource = data[i]!;
-        if (environmentId && resource.environmentId !== environmentId) continue;
-        if (resourceType && resource.resourceType !== resourceType) continue;
-        if (status && resource.status !== status) continue;
-        if (freshness && resource.freshness !== freshness) continue;
-        if (!resource.searchableText.includes(normalizedQuery)) continue;
-        filtered.push(resource);
-      }
-      return filtered;
+    function matchesWithFilters(resource: ResourceIndexItemRecord) {
+      if (environmentId && resource.environmentId !== environmentId) return false;
+      if (resourceType && resource.resourceType !== resourceType) return false;
+      if (status && resource.status !== status) return false;
+      if (freshness && resource.freshness !== freshness) return false;
+      return resource.searchableText.includes(normalizedQuery);
     }
 
-    if (sortBy === 'resourceType') {
-      const byType = new Map<string, ResourceIndexItemRecord[]>();
-      for (let i = 0; i < data.length; i += 1) {
-        const resource = data[i]!;
-        if (environmentId && resource.environmentId !== environmentId) continue;
-        if (resourceType && resource.resourceType !== resourceType) continue;
-        if (status && resource.status !== status) continue;
-        if (freshness && resource.freshness !== freshness) continue;
-        if (!resource.searchableText.includes(normalizedQuery)) continue;
-        let group = byType.get(resource.resourceType);
-        if (!group) {
-          group = [];
-          byType.set(resource.resourceType, group);
-        }
-        group.push(resource);
-      }
+    const matches: ResourceMatch = environmentId || resourceType || status || freshness
+      ? matchesWithFilters
+      : resource => resource.searchableText.includes(normalizedQuery);
 
-      if (byType.size === 0) return [];
-      const sortedTypes = Array.from(byType.keys()).sort((a, b) => textCollator.compare(a, b));
-      const result: ResourceIndexItemRecord[] = [];
-      for (let i = 0; i < sortedTypes.length; i += 1) {
-        const group = byType.get(sortedTypes[i]!)!;
-        for (let j = 0; j < group.length; j += 1) {
-          result.push(group[j]!);
-        }
-      }
-      return result;
-    }
-
-    // Relevance sort: single-pass 3-tier bucketing over pre-sorted data needs zero sorting.
-    const wordQuery = ` ${normalizedQuery}`;
-    const prefixMatches: ResourceIndexItemRecord[] = [];
-    const wordMatches: ResourceIndexItemRecord[] = [];
-    const substringMatches: ResourceIndexItemRecord[] = [];
-
-    for (let i = 0; i < data.length; i += 1) {
-      const resource = data[i]!;
-      if (environmentId && resource.environmentId !== environmentId) continue;
-      if (resourceType && resource.resourceType !== resourceType) continue;
-      if (status && resource.status !== status) continue;
-      if (freshness && resource.freshness !== freshness) continue;
-      const text = resource.searchableText;
-      if (!text.includes(normalizedQuery)) continue;
-
-      if (text.startsWith(normalizedQuery)) {
-        prefixMatches.push(resource);
-      } else if (text.includes(wordQuery)) {
-        wordMatches.push(resource);
-      } else {
-        substringMatches.push(resource);
-      }
-    }
-
-    if (wordMatches.length === 0 && substringMatches.length === 0) return prefixMatches;
-    if (prefixMatches.length === 0 && substringMatches.length === 0) return wordMatches;
-    if (prefixMatches.length === 0 && wordMatches.length === 0) return substringMatches;
-
-    return [...prefixMatches, ...wordMatches, ...substringMatches];
+    // The index is already in display name order, including within each group.
+    if (sortBy === 'name') return data.filter(matches);
+    if (sortBy === 'resourceType') return groupByType(data, matches);
+    return rankByRelevance(data, matches, normalizedQuery);
   }, [data, normalizedQuery, environmentId, freshness, resourceType, sortBy, status]);
+}
+
+type ResourceMatch = (resource: ResourceIndexItemRecord) => boolean;
+
+function groupByType(data: ResourceIndexItemRecord[], matches: ResourceMatch) {
+  const byType = new Map<string, ResourceIndexItemRecord[]>();
+  for (const resource of data) {
+    if (!matches(resource)) continue;
+    const group = byType.get(resource.resourceType);
+    if (group) group.push(resource);
+    else byType.set(resource.resourceType, [resource]);
+  }
+
+  const result: ResourceIndexItemRecord[] = [];
+  for (const type of Array.from(byType.keys()).sort(textCollator.compare)) {
+    for (const resource of byType.get(type)!) result.push(resource);
+  }
+  return result;
+}
+
+function rankByRelevance(data: ResourceIndexItemRecord[], matches: ResourceMatch, query: string) {
+  const wordQuery = ` ${query}`;
+  const prefixes: ResourceIndexItemRecord[] = [];
+  const words: ResourceIndexItemRecord[] = [];
+  const substrings: ResourceIndexItemRecord[] = [];
+
+  for (const resource of data) {
+    if (!matches(resource)) continue;
+    const text = resource.searchableText;
+    if (text.startsWith(query)) prefixes.push(resource);
+    else if (text.includes(wordQuery)) words.push(resource);
+    else substrings.push(resource);
+  }
+
+  if (words.length === 0 && substrings.length === 0) return prefixes;
+  if (prefixes.length === 0 && substrings.length === 0) return words;
+  if (prefixes.length === 0 && words.length === 0) return substrings;
+  return prefixes.concat(words, substrings);
 }

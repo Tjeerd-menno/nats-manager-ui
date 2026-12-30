@@ -34,7 +34,7 @@ for line in lcov:
     elif tag in ("DA", "LF", "LH", "end_of_record") and source is None:
         raise SystemExit(f"LCOV {tag} without a source")
     elif tag == "DA":
-        match = re.fullmatch(r"([1-9][0-9]*),([0-9]+)(?:,[^,]+)?", value)
+        match = re.fullmatch(r"([1-9]\d*),(\d+)(?:,[^,]+)?", value, re.ASCII)
         if not match:
             raise SystemExit(f"Invalid LCOV line data for {source}")
         number, count = map(int, match.groups())

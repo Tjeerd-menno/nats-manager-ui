@@ -58,6 +58,7 @@ class CoverageSummaryTests(unittest.TestCase):
             self.source + "DA:1,0\nLF:1\nLH:1\nend_of_record\n",
             self.source + "DA:1,1\nLF:2\nLH:1\nend_of_record\n",
             self.source + "DA:0,1\nLF:1\nLH:1\nend_of_record\n",
+            self.source + "DA:1,\u0661\nLF:1\nLH:1\nend_of_record\n",
             self.source + "DA:1,-1\nLF:1\nLH:1\nend_of_record\n",
             self.source + "DA:1,1\nLF:1\nLH:1\n",
             self.source + self.source + "DA:1,1\nLF:1\nLH:1\nend_of_record\n",
@@ -65,9 +66,10 @@ class CoverageSummaryTests(unittest.TestCase):
             self.source + "DA:1,1\nLF:1\nLH:1\nLH:1\nend_of_record\n",
             self.source + "DA:1,1\nLF:invalid\nLH:1\nend_of_record\n",
         ):
-            with self.subTest(record=record), self.assertRaisesRegex(SystemExit, "LCOV"):
-                self.lcov.write_text(record)
-                self.summary()
+            with self.subTest(record=record):
+                self.lcov.write_text(record, encoding="utf-8")
+                with self.assertRaisesRegex(SystemExit, "LCOV"):
+                    self.summary()
 
     def test_merges_lcov_lines_per_source_including_unhit_and_empty_files(self):
         app = Path("src/NatsManager.Frontend/src")

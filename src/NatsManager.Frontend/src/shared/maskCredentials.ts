@@ -1,13 +1,15 @@
 const SENSITIVE_KEY_PATTERN = '"(?:password|secret|token|api[_-]?key|authorization|credential|private[_-]?key)"';
-const SENSITIVE_PATTERNS = new RegExp(`(${SENSITIVE_KEY_PATTERN})\\s*:\\s*"(?:[^"\\\\]|\\\\.)*"`, 'gi');
-const SENSITIVE_PATTERNS_STICKY = new RegExp(`(${SENSITIVE_KEY_PATTERN})\\s*:\\s*"(?:[^"\\\\]|\\\\.)*"`, 'iy');
+const SENSITIVE_FIELD = String.raw`(${SENSITIVE_KEY_PATTERN})\s*:\s*"(?:[^"\\]|\\.)*"`;
+const SENSITIVE_PATTERNS = new RegExp(SENSITIVE_FIELD, 'gi');
+const SENSITIVE_PATTERNS_STICKY = new RegExp(SENSITIVE_FIELD, 'iy');
 const SENSITIVE_KEY_ONLY = new RegExp(SENSITIVE_KEY_PATTERN, 'gi');
+const MASKED_VALUE = ': "***REDACTED***"';
 // Longest matched key token is `"authorization"` (15 characters).
 const MAX_SENSITIVE_KEY_TOKEN_LENGTH = 15;
 
 export function maskCredentials(text: string): string {
   if (!text.includes('"')) return text;
-  return text.replace(SENSITIVE_PATTERNS, '$1: "***REDACTED***"');
+  return text.replace(SENSITIVE_PATTERNS, '$1' + MASKED_VALUE);
 }
 
 export interface MaskedPrefixResult {
@@ -15,84 +17,44 @@ export interface MaskedPrefixResult {
   truncated: boolean;
 }
 
-/**
- * Equivalent to `const r = maskCredentials(text); return { text: r.slice(0, maxLength), truncated: r.length > maxLength };`
- * while avoiding regex scanning far past `maxLength` on large payloads.
- */
+// Search only the preview window, but match a candidate's entire value even if it runs past the cut.
+function nextCredential(text: string, start: number, remaining: number): RegExpExecArray | null {
+  const preview = text.slice(start, start + remaining + MAX_SENSITIVE_KEY_TOKEN_LENGTH);
+  if (!preview.includes('"')) return null;
+
+  SENSITIVE_KEY_ONLY.lastIndex = 0;
+  let key: RegExpExecArray | null;
+  while ((key = SENSITIVE_KEY_ONLY.exec(preview)) !== null) {
+    if (key.index >= remaining) break;
+    SENSITIVE_PATTERNS_STICKY.lastIndex = start + key.index;
+    const field = SENSITIVE_PATTERNS_STICKY.exec(text);
+    if (field) return field;
+
+    // A rejected candidate can share its closing quote with the next key.
+    SENSITIVE_KEY_ONLY.lastIndex = key.index + 1;
+  }
+  return null;
+}
+
 export function maskCredentialsPrefix(text: string, maxLength: number): MaskedPrefixResult {
-  if (maxLength <= 0) {
-    return { text: '', truncated: text.length > 0 };
-  }
+  if (maxLength <= 0) return { text: '', truncated: text.length > 0 };
   if (text.length <= maxLength) {
-    const redacted = maskCredentials(text);
-    return redacted.length > maxLength
-      ? { text: redacted.slice(0, maxLength), truncated: true }
-      : { text: redacted, truncated: false };
+    const masked = maskCredentials(text);
+    return { text: masked.slice(0, maxLength), truncated: masked.length > maxLength };
   }
 
-  let rawPos = 0;
-  let outLen = 0;
-  const chunks: string[] = [];
-
-  while (rawPos < text.length) {
-    const needed = maxLength - outLen + 1;
-    const windowEnd = Math.min(text.length, rawPos + needed + MAX_SENSITIVE_KEY_TOKEN_LENGTH);
-    const windowSlice = text.slice(rawPos, windowEnd);
-
-    let matchedStart = -1;
-    let matchedEnd = -1;
-    let matchedKey = '';
-
-    if (windowSlice.includes('"')) {
-      SENSITIVE_KEY_ONLY.lastIndex = 0;
-      let keyMatch: RegExpExecArray | null;
-      while ((keyMatch = SENSITIVE_KEY_ONLY.exec(windowSlice)) !== null) {
-        if (keyMatch.index >= needed) break;
-        const absStart = rawPos + keyMatch.index;
-        SENSITIVE_PATTERNS_STICKY.lastIndex = absStart;
-        const fullMatch = SENSITIVE_PATTERNS_STICKY.exec(text);
-        if (fullMatch) {
-          matchedStart = absStart;
-          matchedEnd = SENSITIVE_PATTERNS_STICKY.lastIndex;
-          matchedKey = fullMatch[1]!;
-          break;
-        }
-        // Resume just after the rejected candidate's opening quote so an overlapping
-        // key sharing its closing quote (e.g. `"password"token":"secret"`) is still checked.
-        SENSITIVE_KEY_ONLY.lastIndex = keyMatch.index + 1;
-      }
+  let start = 0;
+  let prefix = '';
+  while (prefix.length < maxLength && start < text.length) {
+    const remaining = maxLength - prefix.length;
+    const match = nextCredential(text, start, remaining);
+    if (!match) {
+      const end = start + remaining;
+      return { text: prefix + text.slice(start, end), truncated: end < text.length };
     }
-
-    if (matchedStart === -1) {
-      const copyEnd = Math.min(text.length, rawPos + needed);
-      const literal = text.slice(rawPos, copyEnd);
-      chunks.push(literal);
-      outLen += literal.length;
-      rawPos = copyEnd;
-      if (outLen > maxLength) {
-        const combined = chunks.length === 1 ? chunks[0]! : chunks.join('');
-        return { text: combined.slice(0, maxLength), truncated: true };
-      }
-      continue;
-    }
-
-    if (matchedStart > rawPos) {
-      const prefix = text.slice(rawPos, matchedStart);
-      chunks.push(prefix);
-      outLen += prefix.length;
-    }
-
-    const replacement = `${matchedKey}: "***REDACTED***"`;
-    chunks.push(replacement);
-    outLen += replacement.length;
-    rawPos = matchedEnd;
-
-    if (outLen > maxLength) {
-      const combined = chunks.length === 1 ? chunks[0]! : chunks.join('');
-      return { text: combined.slice(0, maxLength), truncated: true };
-    }
+    prefix += text.slice(start, match.index) + match[1] + MASKED_VALUE;
+    start = match.index + match[0].length;
   }
 
-  const combined = chunks.length === 1 ? chunks[0]! : chunks.join('');
-  return { text: combined, truncated: false };
+  return { text: prefix.slice(0, maxLength), truncated: prefix.length > maxLength || start < text.length };
 }

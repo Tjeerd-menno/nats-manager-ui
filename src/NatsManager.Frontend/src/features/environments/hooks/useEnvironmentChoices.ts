@@ -18,8 +18,7 @@ export function useEnvironmentChoices(ids: (string | null | undefined)[]) {
   const queries = useMemo(() => {
     if (!itemIds) return [];
     const missingIds = new Set<string>();
-    for (let i = 0; i < ids.length; i += 1) {
-      const id = ids[i];
+    for (const id of ids) {
       if (id && !itemIds.has(id)) {
         missingIds.add(id);
       }
