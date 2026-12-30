@@ -17,7 +17,7 @@ import { IconMinus, IconPlus, IconPlayerPlay, IconPlayerPause, IconTrash } from 
 import { maskCredentialsPrefix } from '../../../shared/maskCredentials';
 import { PayloadViewer } from '../../../shared/PayloadViewer';
 import { formatBytes, formatTime } from '../../../shared/formatting';
-import { useLiveMessages } from '../hooks/useCoreNats';
+import { useLiveMessages, type UseLiveMessagesReturn } from '../hooks/useCoreNats';
 import type { NatsLiveMessage } from '../types';
 import { EmptyState } from '../../../shared/EmptyState';
 
@@ -188,31 +188,18 @@ interface LiveMessageViewerProps {
 export function LiveMessageViewer({ environmentId, ref }: Readonly<LiveMessageViewerProps>) {
   const { ref: pane, width } = useElementSize();
   const compact = width < 680;
-  const touch = useMediaQuery('(pointer: coarse)');
   const input = useRef<HTMLInputElement>(null);
   const controls = useRef<HTMLDivElement>(null);
   const [subjectInput, setSubjectInput] = useState('');
   const [showRequired, setShowRequired] = useState(false);
-  const {
-    messages,
-    isConnected,
-    subscriptionStatus,
-    activeSubject,
-    isPaused,
-    pendingCount,
-    cap,
-    setCap,
-    subscribe,
-    unsubscribe,
-    pause,
-    resume,
-    clear,
-  } = useLiveMessages(environmentId);
+  const subscription = useLiveMessages(environmentId);
+  const { messages, subscriptionStatus, activeSubject, isPaused, subscribe, unsubscribe } = subscription;
 
   const hasNextSubject = !!activeSubject && !!subjectInput && subjectInput !== activeSubject;
+  const requiredError = showRequired ? 'Enter a subject pattern, such as orders.created.' : undefined;
   const subjectError = !activeSubject && /\s/.test(subjectInput)
     ? 'Remove spaces from the subject pattern. Try orders.created.'
-    : showRequired ? 'Enter a subject pattern, such as orders.created.' : undefined;
+    : requiredError;
 
   const emptyMessages = {
     idle: subjectInput
@@ -271,60 +258,7 @@ export function LiveMessageViewer({ environmentId, ref }: Readonly<LiveMessageVi
         </Text>
       </Group>
 
-      <Group gap="sm">
-        <Group gap="xs">
-          <Text size="sm">Cap:</Text>
-          {touch && (
-            <ActionIcon size={44} variant="light" aria-label="Decrease message cap" disabled={cap <= 100} onClick={() => setCap(cap - 50)}>
-              <IconMinus size={16} />
-            </ActionIcon>
-          )}
-          <NumberInput
-            value={cap}
-            onChange={(v) => setCap(Number(v))}
-            min={100}
-            max={500}
-            step={50}
-            w={touch ? 76 : 100}
-            size={touch ? 'md' : 'xs'}
-            hideControls={touch}
-            styles={touch ? { input: { minHeight: 44 } } : undefined}
-            aria-label="Message cap"
-          />
-          {touch && (
-            <ActionIcon size={44} variant="light" aria-label="Increase message cap" disabled={cap >= 500} onClick={() => setCap(cap + 50)}>
-              <IconPlus size={16} />
-            </ActionIcon>
-          )}
-        </Group>
-
-        <Group gap="sm">
-          <Button
-            size="xs"
-            variant="light"
-            leftSection={isPaused ? <IconPlayerPlay size={14} /> : <IconPlayerPause size={14} />}
-            onClick={isPaused ? resume : pause}
-            disabled={!isConnected}
-          >
-            {isPaused ? 'Resume' : 'Pause'}
-            {isPaused && pendingCount > 0 && (
-              <Badge size="xs" color="orange" ml={4}>
-                {pendingCount}
-              </Badge>
-            )}
-          </Button>
-          <ActionIcon
-            variant="light"
-            color="gray"
-            size={touch ? 44 : 'md'}
-            onClick={clear}
-            title="Clear messages"
-            aria-label="Clear messages"
-          >
-            <IconTrash size={16} />
-          </ActionIcon>
-        </Group>
-      </Group>
+      <MessageControls {...subscription} />
 
       {messages.length === 0 ? (
         !subjectError && <EmptyState message={emptyMessages[subscriptionStatus]} />
@@ -349,5 +283,68 @@ export function LiveMessageViewer({ environmentId, ref }: Readonly<LiveMessageVi
         </ResourceTable>
       )}
     </Stack>
+  );
+}
+
+function MessageControls({
+  cap, setCap, isPaused, resume, pause, isConnected, pendingCount, clear,
+}: Readonly<UseLiveMessagesReturn>) {
+  const touch = useMediaQuery('(pointer: coarse)');
+
+  return (
+    <Group gap="sm">
+      <Group gap="xs">
+        <Text size="sm">Cap:</Text>
+        {touch && (
+          <ActionIcon size={44} variant="light" aria-label="Decrease message cap" disabled={cap <= 100} onClick={() => setCap(cap - 50)}>
+            <IconMinus size={16} />
+          </ActionIcon>
+        )}
+        <NumberInput
+          value={cap}
+          onChange={(v) => setCap(Number(v))}
+          min={100}
+          max={500}
+          step={50}
+          w={touch ? 76 : 100}
+          size={touch ? 'md' : 'xs'}
+          hideControls={touch}
+          styles={touch ? { input: { minHeight: 44 } } : undefined}
+          aria-label="Message cap"
+        />
+        {touch && (
+          <ActionIcon size={44} variant="light" aria-label="Increase message cap" disabled={cap >= 500} onClick={() => setCap(cap + 50)}>
+            <IconPlus size={16} />
+          </ActionIcon>
+        )}
+      </Group>
+
+      <Group gap="sm">
+        <Button
+          size="xs"
+          variant="light"
+          leftSection={isPaused ? <IconPlayerPlay size={14} /> : <IconPlayerPause size={14} />}
+          onClick={isPaused ? resume : pause}
+          disabled={!isConnected}
+        >
+          {isPaused ? 'Resume' : 'Pause'}
+          {isPaused && pendingCount > 0 && (
+            <Badge size="xs" color="orange" ml={4}>
+              {pendingCount}
+            </Badge>
+          )}
+        </Button>
+        <ActionIcon
+          variant="light"
+          color="gray"
+          size={touch ? 44 : 'md'}
+          onClick={clear}
+          title="Clear messages"
+          aria-label="Clear messages"
+        >
+          <IconTrash size={16} />
+        </ActionIcon>
+      </Group>
+    </Group>
   );
 }

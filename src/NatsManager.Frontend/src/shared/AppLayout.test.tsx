@@ -153,8 +153,12 @@ it('exposes cluster and admin destinations as keyboard links with one active pag
 });
 
 it.each([
+  ['/jetstream/streams', 'JetStream · West (Production)'],
+  ['/jetstream/streams/ORDERS', 'ORDERS · Stream · West (Production)'],
   ['/jetstream/streams/ORDERS/consumers/billing', 'billing in ORDERS · Consumer · West (Production)'],
   ['/kv/buckets/config/keys/tax%20rate', 'config/tax rate · Key-Value · West (Production)'],
+  ['/environments', 'Environments'],
+  ['/environments/staging/monitoring/cluster', 'Cluster observability · staging'],
   ['/environments/staging', 'Environment · staging'],
   ['/environments/west/relationships?resourceId=ORDERS', 'ORDERS · Relationship map · West (Production)'],
   ['/audit', 'Audit Log · West (Production)'],

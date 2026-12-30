@@ -17,6 +17,12 @@ function formatHealthStatus(status: 'Ok' | 'Degraded' | 'Unavailable'): { color:
   }
 }
 
+function formatSampleAge(seconds: number) {
+  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  return `${Math.floor(seconds / 3600)}h`;
+}
+
 function SampleAge({ timestamp }: { readonly timestamp: string }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -24,8 +30,7 @@ function SampleAge({ timestamp }: { readonly timestamp: string }) {
     return () => clearInterval(timer);
   }, []);
   const seconds = Math.max(0, Math.floor((now - Date.parse(timestamp)) / 1000));
-  const age = seconds < 60 ? `${seconds}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h`;
-  return <time dateTime={timestamp}>{age} ago</time>;
+  return <time dateTime={timestamp}>{formatSampleAge(seconds)} ago</time>;
 }
 
 export default function MonitoringPage() {

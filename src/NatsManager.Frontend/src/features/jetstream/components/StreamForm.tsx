@@ -3,6 +3,7 @@ import { WriteError } from '../../../shared/WriteError';
 import { ActionIcon, Box, Text, Modal, TextInput, Select, NumberInput, Button, Group, Stack, SimpleGrid, TagsInput } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconMinus, IconPlus } from '@tabler/icons-react';
+import type { ReactNode } from 'react';
 import { useForm } from '@mantine/form';
 import { useCreateStream, useUpdateStream } from '../hooks/useJetStream';
 import { useEnvironmentContext } from '../../environments/EnvironmentContext';
@@ -45,6 +46,26 @@ const discardOptions = [
 
 function revealWriteError(node: HTMLDivElement | null) {
   node?.scrollIntoView?.({ block: 'start' });
+}
+
+function touchLimitControls(label: string, value: number, unlimited: boolean, update: (next: number) => void) {
+  const min = unlimited ? -1 : 1;
+  const max = unlimited ? Number.MAX_SAFE_INTEGER : 5;
+  return (input: ReactNode) => (
+    <Group wrap="nowrap" gap={6}>
+      <ActionIcon style={{ width: 44, height: 44 }} variant="light" aria-label={`Decrease ${label}`}
+        disabled={!Number.isSafeInteger(value) || value <= min}
+        onClick={() => update(value === 1 ? -1 : value - 1)}>
+        <IconMinus size={16} />
+      </ActionIcon>
+      <Box flex={1} miw={0}>{input}</Box>
+      <ActionIcon style={{ width: 44, height: 44 }} variant="light" aria-label={`Increase ${label}`}
+        disabled={!Number.isSafeInteger(value) || value >= max}
+        onClick={() => update(Math.max(1, value + 1))}>
+        <IconPlus size={16} />
+      </ActionIcon>
+    </Group>
+  );
 }
 
 export function StreamForm({ opened, onClose, existingConfig }: Readonly<StreamFormProps>) {
@@ -136,8 +157,6 @@ export function StreamForm({ opened, onClose, existingConfig }: Readonly<StreamF
   function limitInput(field: 'maxMessages' | 'maxBytes' | 'replicas', label: string) {
     const unlimited = field !== 'replicas';
     const value = Number(form.values[field]);
-    const min = unlimited ? -1 : 1;
-    const max = unlimited ? Number.MAX_SAFE_INTEGER : 5;
     return (
       <NumberInput
         label={label}
@@ -146,21 +165,7 @@ export function StreamForm({ opened, onClose, existingConfig }: Readonly<StreamF
         min={unlimited ? undefined : 1}
         max={unlimited ? undefined : 5}
         hideControls={touch}
-        inputContainer={touch ? input => (
-          <Group wrap="nowrap" gap={6}>
-            <ActionIcon style={{ width: 44, height: 44 }} variant="light" aria-label={`Decrease ${label}`}
-              disabled={!Number.isSafeInteger(value) || value <= min}
-              onClick={() => form.setFieldValue(field, value === 1 ? -1 : value - 1)}>
-              <IconMinus size={16} />
-            </ActionIcon>
-            <Box flex={1} miw={0}>{input}</Box>
-            <ActionIcon style={{ width: 44, height: 44 }} variant="light" aria-label={`Increase ${label}`}
-              disabled={!Number.isSafeInteger(value) || value >= max}
-              onClick={() => form.setFieldValue(field, Math.max(1, value + 1))}>
-              <IconPlus size={16} />
-            </ActionIcon>
-          </Group>
-        ) : undefined}
+        inputContainer={touch ? touchLimitControls(label, value, unlimited, next => form.setFieldValue(field, next)) : undefined}
         {...form.getInputProps(field)}
       />
     );

@@ -22,6 +22,8 @@ export function StreamActions({ streamName, messages, consumerCount, denyPurge, 
   const purgeMutation = usePurgeStream(selectedEnvironmentId);
   const [action, setAction] = useState<'Purge' | 'Delete' | null>(null);
   const purging = action === 'Purge';
+  const messageLabel = messages === 1 ? 'message' : 'messages';
+  const consumerLabel = consumerCount === 1 ? 'consumer' : 'consumers';
 
   function choose(item: 'Edit' | 'Purge' | 'Delete') {
     trigger.current?.focus();
@@ -65,7 +67,7 @@ export function StreamActions({ streamName, messages, consumerCount, denyPurge, 
           resourceName={streamName}
           message={purging
             ? `Permanently remove all messages from stream “${streamName}” (last count: ${messages.toLocaleString()})? The stream and consumers will remain.`
-            : `Permanently delete stream “${streamName}” along with ${messages.toLocaleString()} ${messages === 1 ? 'message' : 'messages'} and ${consumerCount.toLocaleString()} ${consumerCount === 1 ? 'consumer' : 'consumers'}?`}
+            : `Permanently delete stream “${streamName}” along with ${messages.toLocaleString()} ${messageLabel} and ${consumerCount.toLocaleString()} ${consumerLabel}?`}
           onClose={() => setAction(null)}
           onConfirm={async () => {
             if (!action || (purging && denyPurge)) return;

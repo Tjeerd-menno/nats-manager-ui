@@ -46,6 +46,28 @@ function TablePlaceholder({ columns }: { readonly columns: number }) {
   );
 }
 
+function MetricsPlaceholder({ core }: { readonly core: boolean }) {
+  const count = core ? 5 : 4;
+  return (
+    <>
+      <Card withBorder mih={118}>
+        <SimpleGrid
+          className={core ? 'core-metrics' : undefined}
+          cols={{ base: core ? 2 : 1, sm: 2, lg: count }}
+        >
+          <Fields count={count} lines={3} />
+        </SimpleGrid>
+      </Card>
+      {core && (
+        <Card withBorder padding="lg">
+          <Title order={4} mb="sm">Active Subjects</Title>
+          <Stack gap="sm" h={302}><Skeleton height={36} /><TablePlaceholder columns={2} /></Stack>
+        </Card>
+      )}
+    </>
+  );
+}
+
 function Content({ view }: { readonly view: View }) {
   if (view in lists) {
     const [, columns] = lists[view as keyof typeof lists];
@@ -69,27 +91,8 @@ function Content({ view }: { readonly view: View }) {
         </Grid>
       );
     case 'dashboard':
-    case 'core': {
-      const count = view === 'core' ? 5 : 4;
-      return (
-        <>
-          <Card withBorder mih={118}>
-            <SimpleGrid
-              className={view === 'core' ? 'core-metrics' : undefined}
-              cols={{ base: view === 'core' ? 2 : 1, sm: 2, lg: count }}
-            >
-              <Fields count={count} lines={3} />
-            </SimpleGrid>
-          </Card>
-          {view === 'core' && (
-            <Card withBorder padding="lg">
-              <Title order={4} mb="sm">Active Subjects</Title>
-              <Stack gap="sm" h={302}><Skeleton height={36} /><TablePlaceholder columns={2} /></Stack>
-            </Card>
-          )}
-        </>
-      );
-    }
+    case 'core':
+      return <MetricsPlaceholder core={view === 'core'} />;
     case 'cluster':
       return (
         <>

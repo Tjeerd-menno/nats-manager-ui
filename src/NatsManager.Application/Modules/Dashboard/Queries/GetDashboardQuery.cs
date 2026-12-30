@@ -48,16 +48,7 @@ public sealed class GetDashboardQueryHandler(
                     if (!consumer.IsHealthy)
                     {
                         unhealthyConsumers++;
-                        var message = "Consumer is unhealthy.";
-                        if (consumer.NumAckPending >= ConsumerInfo.AckPendingThreshold)
-                        {
-                            message += $" {consumer.NumAckPending} messages await acknowledgment (Ack Pending).";
-                        }
-                        if (consumer.NumRedelivered >= ConsumerInfo.RedeliveryThreshold)
-                        {
-                            message += $" {consumer.NumRedelivered} messages were delivered more than once (Redelivered).";
-                        }
-                        alerts.Add(new DashboardAlert("warning", "Consumer", $"{stream.Name}/{consumer.Name}", message));
+                        alerts.Add(new DashboardAlert("warning", "Consumer", $"{stream.Name}/{consumer.Name}", DescribeUnhealthyConsumer(consumer)));
                     }
 
                     if (consumer.NumPending > 1000)
@@ -88,6 +79,20 @@ public sealed class GetDashboardQueryHandler(
             JetStream: new JetStreamSummary(streamCount, consumerCount, unhealthyConsumers, totalMessages, totalBytes),
             KeyValue: keyValue,
             Alerts: alerts));
+    }
+
+    private static string DescribeUnhealthyConsumer(ConsumerInfo consumer)
+    {
+        var message = "Consumer is unhealthy.";
+        if (consumer.NumAckPending >= ConsumerInfo.AckPendingThreshold)
+        {
+            message += $" {consumer.NumAckPending} messages await acknowledgment (Ack Pending).";
+        }
+        if (consumer.NumRedelivered >= ConsumerInfo.RedeliveryThreshold)
+        {
+            message += $" {consumer.NumRedelivered} messages were delivered more than once (Redelivered).";
+        }
+        return message;
     }
 
     private async Task<KvSummary> ReadKvSummaryAsync(Guid environmentId, CancellationToken cancellationToken)

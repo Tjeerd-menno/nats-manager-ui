@@ -298,7 +298,8 @@ function UserRoleManager({ user, userUnavailable, onClose }: {
             {isLoading && <LoadingRows columns={compact ? 2 : 4} rows={2} />}
             {userRoles?.map((userRole) => {
               const scopeName = userRole.environmentId ? choices.get(userRole.environmentId)?.name ?? userRole.environmentId : 'Global';
-              const assignment = `${userRole.roleName} from ${user.username} ${userRole.environmentId ? `in ${scopeName}` : 'globally'}`;
+              const scopeLabel = userRole.environmentId ? `in ${scopeName}` : 'globally';
+              const assignment = `${userRole.roleName} from ${user.username} ${scopeLabel}`;
               return (
                 <Table.Tr key={userRole.assignmentId}>
                   <Table.Td>

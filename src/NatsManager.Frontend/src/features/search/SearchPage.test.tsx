@@ -173,6 +173,22 @@ describe('GlobalSearch', () => {
     expect(navigate).toHaveBeenCalledWith(path, { state: { environmentId: 'env-2' } });
   });
 
+  it('keeps the same bookmark option and destination when results reorder across environments', async () => {
+    const user = userEvent.setup();
+    const dev = { environmentId: 'env-1', resourceType: 'Stream', resourceId: 'orders', displayName: 'Orders' };
+    const prod = { ...dev, environmentId: 'env-2' };
+    mockUseSearch.mockReturnValue({ data: [dev, prod], isLoading: false } as ReturnType<typeof useSearch>);
+    const { rerender } = renderSearch(<GlobalSearch />);
+    await user.type(screen.getByPlaceholderText('Search bookmarks...'), 'or');
+    const option = await screen.findByRole('option', { name: /orders.*production/i });
+
+    mockUseSearch.mockReturnValue({ data: [prod, dev], isLoading: false } as ReturnType<typeof useSearch>);
+    rerender(<GlobalSearch />);
+    expect(screen.getAllByRole('option')[0]).toBe(option);
+    await user.click(option);
+    expect(navigate).toHaveBeenCalledWith('/jetstream/streams/orders', { state: { environmentId: 'env-2' } });
+  });
+
   it('resolves authorized off-page results and labels the selected environment without opening unavailable ones', async () => {
     const user = userEvent.setup();
     const items = Array.from({ length: 100 }, (_, i) => ({ id: `env-${i}`, name: `Dev ${i}` }));
