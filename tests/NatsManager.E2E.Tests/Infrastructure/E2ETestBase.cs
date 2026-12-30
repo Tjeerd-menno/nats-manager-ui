@@ -26,6 +26,7 @@ public abstract class E2ETestBase : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
+        await Fixture.EnsureStartedAsync();
         var browser = await BrowserFixture.GetBrowserAsync();
         context = await browser.NewContextAsync(new BrowserNewContextOptions
         {

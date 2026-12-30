@@ -1,5 +1,6 @@
 using Aspire.Hosting;
 using Aspire.Hosting.Testing;
+using Microsoft.Extensions.Hosting;
 using NatsManager.E2E.Tests.Infrastructure;
 
 // Every test has its own browser context and registers its own uniquely named environment, so
@@ -27,30 +28,23 @@ public sealed class SerialCollection
 /// Assembly-level fixture that starts the Aspire distributed application once for all E2E tests.
 /// Provides URLs for the backend API and frontend dev server.
 /// </summary>
-public sealed class AppHostFixture : IAsyncLifetime
+public sealed class AppHostFixture : IAsyncDisposable
 {
-    private static readonly TimeSpan ResourceTimeout = TimeSpan.FromMinutes(5);
-    private const string UsernameParameter = "Parameters__bootstrap-admin-username";
-    private const string PasswordParameter = "Parameters__bootstrap-admin-password";
-    private const string NatsUsernameParameter = "Parameters__nats-username";
-    private const string NatsPasswordParameter = "Parameters__nats-password";
-    private const string EncryptionKeyParameter = "Parameters__backend-encryption-key";
-    private const string OpenIdentityStackEnabled = "OPENIDENTITYSTACK_ENABLED";
+    private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(5);
     private const string NatsUsername = "nats";
     private const string NatsPassword = "Nats123!";
     public const string BootstrapAdminUsername = "admin";
     public const string BootstrapAdminPassword = "Admin123!";
     public const string EncryptionKey = "JFar2auhLPoLfMvwy62dhRltrwY3EEPmFJ1svc17pn0=";
 
-    private DistributedApplication app = default!;
-    private ResourceNotificationService resourceNotificationService = default!;
-    private string? _dbPath;
-    private string? _originalUsernameParameter;
-    private string? _originalPasswordParameter;
-    private string? _originalNatsUsernameParameter;
-    private string? _originalNatsPasswordParameter;
-    private string? _originalEncryptionKeyParameter;
-    private string? _originalOpenIdentityStackEnabled;
+    private readonly Lazy<Task> startup;
+    private readonly string dbPath = Path.Combine(Path.GetTempPath(), $"natsmanager-e2e-{Guid.NewGuid():N}.db");
+    private IAsyncDisposable? host;
+
+    // Isolated fixture tests can run without Aspire. All browser tests share one startup.
+    public AppHostFixture() => startup = new(StartAsync);
+
+    public Task EnsureStartedAsync() => startup.Value;
 
     public string ProductionWebRoot { get; } = Path.Combine(AppContext.BaseDirectory, "production-ui");
     public string FrontendDirectory { get; private set; } = string.Empty;
@@ -72,32 +66,37 @@ public sealed class AppHostFixture : IAsyncLifetime
     /// </summary>
     public string? NatsCredential { get; private set; }
 
-    public async ValueTask InitializeAsync()
+    internal static Task<IDistributedApplicationTestingBuilder> CreateBuilderAsync(CancellationToken ct)
+        => DistributedApplicationTestingBuilder.CreateAsync<Projects.NatsManager_AppHost>(
+            args: [
+                "--OPENIDENTITYSTACK_ENABLED=false",
+                "--DATABASE_PROVIDER=Sqlite",
+                $"--Parameters:bootstrap-admin-username={BootstrapAdminUsername}",
+                $"--Parameters:bootstrap-admin-password={BootstrapAdminPassword}",
+                $"--Parameters:nats-username={NatsUsername}",
+                $"--Parameters:nats-password={NatsPassword}",
+                $"--Parameters:backend-encryption-key={EncryptionKey}"
+            ],
+            configureBuilder: (appOptions, _) => appOptions!.DisableDashboard = true,
+            cancellationToken: ct);
+
+    private async Task StartAsync()
     {
-        // Use an ephemeral SQLite database so each test run starts clean
-        _dbPath = Path.Combine(Path.GetTempPath(), $"natsmanager-e2e-{Guid.NewGuid():N}.db");
+        using var budget = new CancellationTokenSource(StartupTimeout);
+        try
+        {
+            await StartAsync(budget.Token);
+        }
+        catch (OperationCanceledException ex) when (budget.IsCancellationRequested)
+        {
+            throw new TimeoutException($"Aspire browser startup exceeded {StartupTimeout}. {ex.Message}", ex);
+        }
+    }
 
-        _originalUsernameParameter = Environment.GetEnvironmentVariable(UsernameParameter);
-        _originalPasswordParameter = Environment.GetEnvironmentVariable(PasswordParameter);
-        _originalNatsUsernameParameter = Environment.GetEnvironmentVariable(NatsUsernameParameter);
-        _originalNatsPasswordParameter = Environment.GetEnvironmentVariable(NatsPasswordParameter);
-        _originalEncryptionKeyParameter = Environment.GetEnvironmentVariable(EncryptionKeyParameter);
-        _originalOpenIdentityStackEnabled = Environment.GetEnvironmentVariable(OpenIdentityStackEnabled);
-
-        Environment.SetEnvironmentVariable(UsernameParameter, BootstrapAdminUsername);
-        Environment.SetEnvironmentVariable(PasswordParameter, BootstrapAdminPassword);
-        // The AppHost declares nats-username/nats-password as parameters with no default,
-        // so the NATS resource cannot start unless they are supplied here. Without these the
-        // whole application graph fails at startup (nats -> backend -> frontend).
-        Environment.SetEnvironmentVariable(NatsUsernameParameter, NatsUsername);
-        Environment.SetEnvironmentVariable(NatsPasswordParameter, NatsPassword);
-        Environment.SetEnvironmentVariable(EncryptionKeyParameter, EncryptionKey);
-        Environment.SetEnvironmentVariable(OpenIdentityStackEnabled, "false");
-
-        var appHost = await DistributedApplicationTestingBuilder
-            .CreateAsync<Projects.NatsManager_AppHost>(
-                args: [],
-                configureBuilder: (appOptions, _) => appOptions!.DisableDashboard = true);
+    private async Task StartAsync(CancellationToken ct)
+    {
+        var appHost = await CreateBuilderAsync(ct).WaitAsync(ct);
+        host = appHost;
 
         // Isolate each run from streams left in the persistent AppHost container.
         var nats = appHost.Resources.OfType<ContainerResource>().Single(r => r.Name == "nats");
@@ -110,7 +109,8 @@ public sealed class AppHostFixture : IAsyncLifetime
         var backendResource = appHost.Resources.Single(r => r.Name == "backend");
         backendResource.Annotations.Add(new EnvironmentCallbackAnnotation(context =>
         {
-            context.EnvironmentVariables["ConnectionStrings__DefaultConnection"] = $"Data Source={_dbPath}";
+            context.EnvironmentVariables["Database__Provider"] = "Sqlite";
+            context.EnvironmentVariables["ConnectionStrings__DefaultConnection"] = $"Data Source={dbPath}";
             context.EnvironmentVariables["BootstrapAdmin__Username"] = BootstrapAdminUsername;
             context.EnvironmentVariables["BootstrapAdmin__Password"] = BootstrapAdminPassword;
             context.EnvironmentVariables["Encryption__Key"] = EncryptionKey;
@@ -135,63 +135,73 @@ public sealed class AppHostFixture : IAsyncLifetime
             context.EnvironmentVariables["Logging__LogLevel__Microsoft.EntityFrameworkCore"] = "Warning";
         }));
 
-        this.app = await appHost.BuildAsync();
-        this.resourceNotificationService = this.app.Services.GetRequiredService<ResourceNotificationService>();
-        await this.app.StartAsync();
+        var app = await appHost.BuildAsync(ct).WaitAsync(ct);
+        host = app;
+        await StartResourcesAsync(app, ct);
 
-        using var cts = new CancellationTokenSource(ResourceTimeout);
-
-        // Wait for backend to be healthy
-        await this.resourceNotificationService
-            .WaitForResourceHealthyAsync("backend", cts.Token);
-
-        // Wait for frontend to reach Running state (npm apps don't have health checks)
-        await this.resourceNotificationService
-            .WaitForResourceAsync("frontend", KnownResourceStates.Running, cts.Token);
-
-        // Resolve endpoint URLs
-        using var backendClient = this.app.CreateHttpClient("backend");
+        using var backendClient = app.CreateHttpClient("backend");
         BackendUrl = backendClient.BaseAddress?.ToString().TrimEnd('/')
             ?? throw new InvalidOperationException("Backend URL not found.");
 
-        using var frontendClient = this.app.CreateHttpClient("frontend");
+        using var frontendClient = app.CreateHttpClient("frontend");
         FrontendUrl = frontendClient.BaseAddress?.ToString().TrimEnd('/')
             ?? throw new InvalidOperationException("Frontend URL not found.");
 
         // Resolve NATS connection URL for test environment registration. Aspire hands back
         // `nats://<user>:<password>@host:port`, but the backend refuses to store a server URL
         // with embedded credentials, so split it into the URL and a UserPassword credential.
-        var natsConnectionString = await this.app.GetConnectionStringAsync("nats")
+        var natsConnectionString = await app.GetConnectionStringAsync("nats", ct)
             ?? throw new InvalidOperationException("NATS connection string not found.");
         (NatsUrl, NatsCredential) = SplitNatsConnectionString(natsConnectionString);
 
         // Poll until the Vite dev server is actually serving content
-        await WaitForFrontendReadyAsync(cts.Token);
+        await WaitForFrontendReadyAsync(ct);
     }
+
+    internal static async Task StartResourcesAsync(IHost host, CancellationToken ct)
+    {
+        var resources = host.Services.GetRequiredService<ResourceNotificationService>();
+        string[] names = ["nats", "backend", "frontend"];
+        using var pending = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try
+        {
+            await host.StartAsync(ct).WaitAsync(ct);
+            // A failed dependency can leave its dependants waiting indefinitely.
+            var waits = names.Select(name =>
+                resources.WaitForResourceHealthyAsync(name, WaitBehavior.StopOnResourceUnavailable, pending.Token));
+            await foreach (var ready in Task.WhenEach(waits).WithCancellation(ct))
+                await ready;
+        }
+        catch (OperationCanceledException ex) when (ct.IsCancellationRequested)
+        {
+            var states = names.Select(name => resources.TryGetCurrentState(name, out var current)
+                ? $"{name}={current.Snapshot.State?.Text}" : $"{name}=unknown");
+            throw new OperationCanceledException($"Aspire startup cancelled ({string.Join(", ", states)}).", ex, ct);
+        }
+        finally
+        {
+            await pending.CancelAsync();
+        }
+    }
+
+    internal static Task DisposeHostAsync(IAsyncDisposable host, TimeSpan timeout)
+        => host.DisposeAsync().AsTask().WaitAsync(timeout);
 
     public async ValueTask DisposeAsync()
     {
-        if (this.app is not null)
+        try
         {
-            await this.app.DisposeAsync();
+            if (host is not null)
+                await DisposeHostAsync(host, TimeSpan.FromSeconds(30));
         }
-
-        // Clean up the ephemeral SQLite database
-        if (_dbPath is not null && File.Exists(_dbPath))
+        finally
         {
-            try { File.Delete(_dbPath); } catch { /* best effort */ }
-            try { File.Delete(_dbPath + "-wal"); } catch { /* best effort */ }
-            try { File.Delete(_dbPath + "-shm"); } catch { /* best effort */ }
+            foreach (var path in new[] { dbPath, dbPath + "-wal", dbPath + "-shm" })
+            {
+                try { File.Delete(path); } catch (IOException) { /* best effort */ }
+            }
+            GC.SuppressFinalize(this);
         }
-
-        Environment.SetEnvironmentVariable(UsernameParameter, _originalUsernameParameter);
-        Environment.SetEnvironmentVariable(PasswordParameter, _originalPasswordParameter);
-        Environment.SetEnvironmentVariable(NatsUsernameParameter, _originalNatsUsernameParameter);
-        Environment.SetEnvironmentVariable(NatsPasswordParameter, _originalNatsPasswordParameter);
-        Environment.SetEnvironmentVariable(EncryptionKeyParameter, _originalEncryptionKeyParameter);
-        Environment.SetEnvironmentVariable(OpenIdentityStackEnabled, _originalOpenIdentityStackEnabled);
-
-        GC.SuppressFinalize(this);
     }
 
     /// <summary>
@@ -231,16 +241,26 @@ public sealed class AppHostFixture : IAsyncLifetime
         {
             ServerCertificateCustomValidationCallback = System.Net.Http.HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
         };
-        using var httpClient = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
-        while (!ct.IsCancellationRequested)
+        using var client = new HttpClient(handler)
         {
+            BaseAddress = new Uri(FrontendUrl),
+            Timeout = TimeSpan.FromSeconds(5)
+        };
+        await WaitForFrontendReadyAsync(client, ct);
+    }
+
+    internal static async Task WaitForFrontendReadyAsync(HttpClient client, CancellationToken ct)
+    {
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
             try
             {
-                var response = await httpClient.GetAsync(FrontendUrl, ct);
+                using var response = await client.GetAsync(client.BaseAddress, ct);
                 if (response.IsSuccessStatusCode)
                     return;
             }
-            catch (Exception) when (!ct.IsCancellationRequested)
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or OperationCanceledException)
             {
                 // Vite dev server not ready yet
             }
