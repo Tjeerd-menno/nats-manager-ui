@@ -1,6 +1,6 @@
 import { matchPath, useLocation } from 'react-router-dom';
 import { IconBookmark, IconChevronRight, IconX } from '@tabler/icons-react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRowActivation } from '../../shared/useRowActivation';
 import { useAppNavigate } from '../../shared/useAppNavigate';
 import {
@@ -173,6 +173,10 @@ interface SearchProps {
   readonly target?: ReturnType<typeof currentBookmark>;
 }
 
+function bookmarkKey(result: SearchResult) {
+  return JSON.stringify([result.environmentId, result.resourceType, result.resourceId]);
+}
+
 export function GlobalSearch({ onOpen, target }: SearchProps = {}) {
   const [query, setQuery] = useState('');
   const [debouncedQuery] = useDebouncedValue(query, 300);
@@ -180,6 +184,19 @@ export function GlobalSearch({ onOpen, target }: SearchProps = {}) {
   const links = useResourceNavigation(search.data, onOpen);
   const pending = search.isLoading || query !== debouncedQuery;
   const store = useCombobox({ onDropdownClose: () => store.resetSelectedOption() });
+  const { getSelectedOptionIndex, updateSelectedOptionIndex } = store;
+  const previousResults = useRef(search.data);
+
+  // React moves the highlighted option by key, but Mantine submits by index on Enter.
+  useLayoutEffect(() => {
+    const selected = previousResults.current?.[getSelectedOptionIndex()];
+    previousResults.current = search.data;
+    if (!selected) return;
+
+    const key = bookmarkKey(selected);
+    updateSelectedOptionIndex(search.data?.findIndex(result => bookmarkKey(result) === key) ?? -1);
+  }, [search.data, getSelectedOptionIndex, updateSelectedOptionIndex]);
+
   const navigationHint = store.dropdownOpened
     ? 'Use the arrow keys to choose, then press Enter.'
     : 'Press the down arrow to show results again.';
@@ -225,7 +242,7 @@ export function GlobalSearch({ onOpen, target }: SearchProps = {}) {
             )}
             {!pending && links.map(({ result, label, open }, i) => (
               <Combobox.Option
-                key={JSON.stringify([result.environmentId, result.resourceType, result.resourceId])}
+                key={bookmarkKey(result)}
                 value={String(i)}
                 disabled={!open}
               >
