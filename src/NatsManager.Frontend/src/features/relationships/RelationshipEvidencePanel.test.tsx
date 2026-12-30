@@ -18,7 +18,7 @@ describe('RelationshipEvidencePanel', () => {
   it('prompts users to select a relationship item when nothing is selected', () => {
     renderWithProviders(<RelationshipEvidencePanel selectedNode={null} selectedEdge={null} />);
 
-    expect(screen.getByText('Click a node or edge to view details.')).toBeInTheDocument();
+    expect(screen.getByText('Click or press Enter to inspect a node or edge.')).toBeInTheDocument();
   });
 
   it('renders node details, metadata, and opens node details', async () => {
@@ -53,7 +53,23 @@ describe('RelationshipEvidencePanel', () => {
     expect(onOpenDetails).toHaveBeenCalledWith(node);
   });
 
-  it('shows evidence after selecting an edge on the relationship map', async () => {
+  it('keeps focus and scroll at a filter as evidence changes', () => {
+    const panel = (id: string) => <>
+      <input aria-label="Filter" />
+      <RelationshipEvidencePanel selectedNode={resourceNode({ nodeId: id })} onOpenDetails={vi.fn()} />
+    </>;
+    const { rerender } = renderWithProviders(panel('one'));
+    const filter = screen.getByRole('textbox');
+    filter.focus();
+    const actions = screen.getByRole('button', { name: 'Open details' }).parentElement!;
+    actions.scrollIntoView = vi.fn();
+
+    rerender(panel('two'));
+    expect(filter).toHaveFocus();
+    expect(actions.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('focuses node actions on keyboard selection and shows evidence after selecting an edge', async () => {
     // React Flow measures nodes before drawing edges. jsdom has no layout.
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(120);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
@@ -87,9 +103,14 @@ describe('RelationshipEvidencePanel', () => {
       </Routes>,
       { route: '/environments/env-1/relationships?resourceType=Stream&resourceId=ORDERS' },
     );
-    fireEvent.click(await screen.findByText('Worker'));
+    const worker = await screen.findByLabelText('Consumer Worker');
+    expect(worker).toHaveTextContent('Consumer');
+    worker.focus();
+    fireEvent.keyDown(worker, { key: 'Enter', code: 'Enter' });
+    expect(await screen.findByRole('button', { name: 'Recenter map' })).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Worker' })).toBeVisible();
-    fireEvent.click(await screen.findByText('ConsumesFrom', { selector: 'svg text' }));
+    expect(screen.getByRole('button', { name: 'Open details' })).toHaveFocus();
+    fireEvent.click(await screen.findByLabelText('Worker Consumes from ORDERS'));
 
     expect(screen.getByText('Consumer ORDERS_WORKER reads from ORDERS.')).toBeVisible();
 
@@ -103,7 +124,7 @@ describe('RelationshipEvidencePanel', () => {
 
     renderWithProviders(<RelationshipEvidencePanel selectedNode={null} selectedEdge={edge} />);
 
-    expect(screen.getByRole('heading', { name: 'ConsumesFrom' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Consumes from' })).toBeInTheDocument();
     expect(screen.getByText('High')).toBeInTheDocument();
     expect(screen.getByText('Outbound · Observed')).toBeInTheDocument();
     expect(screen.getByText('Partial')).toBeInTheDocument();

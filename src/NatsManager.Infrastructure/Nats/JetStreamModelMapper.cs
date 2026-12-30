@@ -62,7 +62,7 @@ internal static class JetStreamModelMapper
             NumPending: pending,
             NumAckPending: ackPending,
             NumRedelivered: redelivered,
-            IsHealthy: ackPending < 1000 && redelivered < 100,
+            IsHealthy: ackPending < ConsumerInfo.AckPendingThreshold && redelivered < ConsumerInfo.RedeliveryThreshold,
             Created: info.Created,
             State: new ConsumerState(
                 Delivered: (long)info.Delivered.StreamSeq,

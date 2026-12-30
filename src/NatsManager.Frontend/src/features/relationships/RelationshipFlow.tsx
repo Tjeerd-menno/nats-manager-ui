@@ -12,6 +12,8 @@ import {
   type NodeMouseHandler,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import './graph.css';
+import { relationshipLabels, resourceLabels } from './labels';
 import { Box, Text } from '@mantine/core';
 import type { RelationshipMap, ResourceNode } from './types';
 import { WarningOverlay } from './components/WarningOverlay';
@@ -25,33 +27,36 @@ interface RelationshipFlowProps {
 }
 
 const COLORS: Record<string, string> = {
-  Stream: '#228be6',
-  Consumer: '#7950f2',
-  KvBucket: '#40c057',
-  ObjectBucket: '#fd7e14',
-  Service: '#e64980',
-  Server: '#868e96',
-  Subject: '#fab005',
-  Alert: '#fa5252',
-  Event: '#f03e3e',
-  External: '#ced4da',
+  Stream: 'var(--mantine-color-blue-9)',
+  Consumer: 'var(--mantine-color-violet-8)',
+  KvBucket: 'var(--graph-kv)',
+  ObjectBucket: 'var(--graph-object)',
+  Service: 'var(--mantine-color-pink-9)',
+  Subject: 'var(--graph-subject)',
+  Alert: 'var(--mantine-color-red-9)',
+  Event: 'var(--mantine-color-red-9)',
 };
 
-const SELECTED_BOX_SHADOW = '0 0 0 3px #fab005';
+const SELECTED_BOX_SHADOW = '0 0 0 1px var(--mantine-color-body), 0 0 0 4px var(--graph-selection)';
 
 function buildFlowNodes(map: RelationshipMap): Node[] {
   const count = map.nodes.length;
+  // Default handles connect bottom to top. Keep the label between the two nodes.
+  const sourceId = map.edges[0]?.sourceNodeId ?? map.nodes[0]?.nodeId;
   return map.nodes.map((node, index) => {
     const angle = count > 1 ? (2 * Math.PI * index) / count : 0;
     const radius = Math.max(200, count * 40);
     const status = node.status === 'Healthy' ? '' : ` — ${node.status}`;
     return {
       id: node.nodeId,
-      position: node.isFocal ? { x: 0, y: 0 } : { x: radius * Math.cos(angle), y: radius * Math.sin(angle) },
+      position: count === 2
+        ? { x: 0, y: node.nodeId === sourceId ? 0 : radius }
+        : node.isFocal ? { x: 0, y: 0 } : { x: radius * Math.cos(angle), y: radius * Math.sin(angle) },
       data: {
         label: (
           <Box>
-            <Text size="xs" fw={node.isFocal ? 700 : 500}>{node.displayName}</Text>
+            <Text size="xs">{resourceLabels[node.resourceType]}</Text>
+            <Text size="sm" fw={node.isFocal ? 700 : 500}>{node.displayName}</Text>
             <Box mt={4} style={{ display: 'flex', gap: 4, justifyContent: 'center', flexWrap: 'wrap' }}>
               <WarningOverlay status={node.status} />
             </Box>
@@ -60,17 +65,17 @@ function buildFlowNodes(map: RelationshipMap): Node[] {
         node,
       },
       style: {
-        background: COLORS[node.resourceType] ?? '#868e96',
-        color: '#fff',
-        border: node.isFocal ? '3px solid #fff' : '1px solid rgba(255,255,255,0.3)',
+        background: COLORS[node.resourceType] ?? 'var(--mantine-color-gray-7)',
+        color: 'var(--graph-label)',
+        overflowWrap: 'anywhere',
+        border: node.isFocal ? '3px solid var(--graph-label)' : '1px solid var(--graph-border)',
         borderRadius: 8,
         padding: '6px 10px',
         fontWeight: node.isFocal ? 700 : 400,
         boxShadow: undefined,
-        opacity: node.status === 'Unavailable' ? 0.5 : 1,
       },
       type: 'default',
-      ariaLabel: `${node.resourceType} ${node.displayName}${node.isFocal ? ' (focal)' : ''}${status}`,
+      ariaLabel: `${resourceLabels[node.resourceType]} ${node.displayName}${node.isFocal ? ' (focal)' : ''}${status}`,
     };
   });
 }
@@ -92,17 +97,25 @@ function applySelectionStyle(nodes: Node[], prevId: string | undefined, nextId: 
   return changed ? updated : nodes;
 }
 
-const confidenceColors = { High: '#40c057', Medium: '#fab005', Low: '#868e96', Unknown: '#868e96' };
+const confidenceColors = {
+  High: 'var(--mantine-color-green-light-color)',
+  Medium: 'var(--mantine-color-yellow-light-color)',
+  Low: 'var(--mantine-color-dimmed)',
+  Unknown: 'var(--mantine-color-dimmed)',
+};
 
 function buildFlowEdges(map: RelationshipMap): Edge[] {
+  const names = new Map(map.nodes.map(node => [node.nodeId, node.displayName]));
   return map.edges.map((edge) => ({
     id: edge.edgeId,
     source: edge.sourceNodeId,
     target: edge.targetNodeId,
-    label: edge.relationshipType,
+    label: relationshipLabels[edge.relationshipType],
+    ariaLabel: `${names.get(edge.sourceNodeId)} ${relationshipLabels[edge.relationshipType]} ${names.get(edge.targetNodeId)}`,
     animated: edge.observationKind === 'Inferred',
     style: {
       stroke: confidenceColors[edge.confidence],
+      strokeWidth: 2,
       strokeDasharray: edge.observationKind === 'Inferred' ? '5,3' : undefined,
     },
     data: { edge },
@@ -137,6 +150,12 @@ function RelationshipFlowInner({ map, selectedNode, onNodeSelect, onEdgeSelect, 
 
   useEffect(() => setEdges(initialEdges), [initialEdges, setEdges]);
 
+  const handleSelection = useCallback(({ nodes, edges }: { nodes: Node[]; edges: Edge[] }) => {
+    if (nodes[0]) onNodeSelect(nodes[0].data.node as ResourceNode);
+    else if (edges[0]) onEdgeSelect(edges[0].id);
+    else onNodeSelect(null);
+  }, [onEdgeSelect, onNodeSelect]);
+
   const handleNodeClick: NodeMouseHandler = useCallback((_, flowNode) => {
     const relationshipNode = (flowNode.data as { node?: ResourceNode }).node ?? null;
     onNodeSelect(relationshipNode);
@@ -155,14 +174,15 @@ function RelationshipFlowInner({ map, selectedNode, onNodeSelect, onEdgeSelect, 
   }, [onRecenter]);
 
   return (
-    <div style={{ width: '100%', height: '520px' }}>
+    <Box h={{ base: 'clamp(220px, 42svh, 420px)', md: 520 }}>
       <Text aria-live="polite" className="sr-only" style={{ position: 'absolute', left: -10000 }}>{announcement}</Text>
-      <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onNodeClick={handleNodeClick} onEdgeClick={handleEdgeClick} onNodeDoubleClick={handleNodeDoubleClick} fitView aria-label="Resource relationship graph">
+      <ReactFlow nodes={nodes} edges={edges} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onNodeClick={handleNodeClick} onEdgeClick={handleEdgeClick} onNodeDoubleClick={handleNodeDoubleClick}
+        onSelectionChange={handleSelection} multiSelectionKeyCode={null} deleteKeyCode={null} fitView aria-label="Resource relationship graph">
         <Controls />
-        <MiniMap />
+        {nodes.length > 10 && <MiniMap />}
         <Background />
       </ReactFlow>
-    </div>
+    </Box>
   );
 }
 

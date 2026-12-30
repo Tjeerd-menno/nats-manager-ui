@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import {
   Stack,
   TextInput,
@@ -10,8 +10,10 @@ import {
   Text,
   Notification,
 } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { IconTrash, IconPlus, IconCheck, IconX } from '@tabler/icons-react';
 import type { PayloadFormat, PublishRequest } from '../types';
+import { useEnvironmentLabel } from '../../../shared/useEnvironmentLabel';
 import { usePublishMessage } from '../hooks/useCoreNats';
 import { validateNatsSubject, validateOptionalNatsSubject } from '../../../shared/validation';
 
@@ -51,14 +53,19 @@ interface HeaderRow {
   id: string;
   key: string;
   value: string;
+  touched?: boolean;
 }
 
 interface PublishMessageFormProps {
+  disabled?: boolean;
   maxPayload?: number;
   environmentId: string;
 }
 
-export function PublishMessageForm({ environmentId, maxPayload }: Readonly<PublishMessageFormProps>) {
+export function PublishMessageForm({ environmentId, maxPayload, disabled }: Readonly<PublishMessageFormProps>) {
+  const publishHint = useId();
+  const formatLabel = useId();
+  const narrow = useMediaQuery('(max-width: 36em)', undefined, { getInitialValueInEffect: false });
   const [subject, setSubject] = useState('');
   const [payload, setPayload] = useState('');
   const [payloadFormat, setPayloadFormat] = useState<PayloadFormat>('PlainText');
@@ -67,9 +74,14 @@ export function PublishMessageForm({ environmentId, maxPayload }: Readonly<Publi
   const [showSuccess, setShowSuccess] = useState(false);
   const [showError, setShowError] = useState(false);
 
+  const environment = useEnvironmentLabel(environmentId);
   const publishMutation = usePublishMessage(environmentId);
 
-  const payloadError = validatePayload(payloadFormat, payload);
+  const bytes = useMemo(() => payloadFormat === 'HexBytes'
+    ? Math.floor(payload.length / 2)
+    : new TextEncoder().encode(payload).byteLength, [payload, payloadFormat]);
+  const payloadError = validatePayload(payloadFormat, payload)
+    ?? (maxPayload != null && bytes > maxPayload ? 'Reduce the payload to fit the server limit.' : undefined);
   const emptyKeyError = headers.some((h) => h.key.trim() === '');
   const normalizedKeys = headers
     .map((h) => h.key.trim().toLowerCase())
@@ -80,7 +92,7 @@ export function PublishMessageForm({ environmentId, maxPayload }: Readonly<Publi
   const replyToError = validateOptionalNatsSubject(replyTo, 'Reply-To');
 
   const isSubmitDisabled =
-    !subject || !!subjectError || !!replyToError || publishMutation.isPending || !!payloadError || emptyKeyError || duplicateKeyError;
+    disabled || !subject || !!subjectError || !!replyToError || publishMutation.isPending || !!payloadError || emptyKeyError || duplicateKeyError;
 
   const addHeader = () =>
     setHeaders((prev) => [...prev, { id: crypto.randomUUID(), key: '', value: '' }]);
@@ -88,10 +100,11 @@ export function PublishMessageForm({ environmentId, maxPayload }: Readonly<Publi
   const removeHeader = (id: string) =>
     setHeaders((prev) => prev.filter((h) => h.id !== id));
 
-  const updateHeader = (id: string, field: 'key' | 'value', newValue: string) =>
-    setHeaders((prev) => prev.map((h) => (h.id === id ? { ...h, [field]: newValue } : h)));
+  const updateHeader = (id: string, change: Partial<HeaderRow>) =>
+    setHeaders((prev) => prev.map((h) => (h.id === id ? { ...h, ...change } : h)));
 
   const handlePublish = () => {
+    if (isSubmitDisabled) return;
     setShowSuccess(false);
     setShowError(false);
 
@@ -127,10 +140,12 @@ export function PublishMessageForm({ environmentId, maxPayload }: Readonly<Publi
       />
 
       <div>
-        <Text size="sm" fw={500} mb={4}>
+        <Text id={formatLabel} size="sm" fw={500} mb={4}>
           Payload Format
         </Text>
         <SegmentedControl
+          aria-labelledby={formatLabel}
+          orientation={narrow ? 'vertical' : 'horizontal'}
           value={payloadFormat}
           onChange={(v) => setPayloadFormat(v as PayloadFormat)}
           data={[
@@ -144,7 +159,7 @@ export function PublishMessageForm({ environmentId, maxPayload }: Readonly<Publi
 
       <Textarea
         label="Payload"
-        description={maxPayload == null ? undefined : `Max payload: ${maxPayload.toLocaleString()} bytes`}
+        description={maxPayload == null ? `${bytes.toLocaleString()} bytes` : `${bytes.toLocaleString()} of ${maxPayload.toLocaleString()} bytes`}
         placeholder={payloadPlaceholders[payloadFormat]}
         value={payload}
         onChange={(e) => setPayload(e.currentTarget.value)}
@@ -175,27 +190,34 @@ export function PublishMessageForm({ environmentId, maxPayload }: Readonly<Publi
           </Button>
         </Group>
 
-        {headers.map((h) => (
+        {headers.map((h, index) => (
           <Group key={h.id} gap="xs" align="flex-start">
             <TextInput
+              label={`Header ${index + 1} key`}
               placeholder="Key"
+              required
               value={h.key}
-              onChange={(e) => updateHeader(h.id, 'key', e.currentTarget.value)}
-              error={headerError(h.key, duplicateKeys)}
-              style={{ flex: 1 }}
+              onChange={(e) => updateHeader(h.id, { key: e.currentTarget.value, touched: true })}
+              onBlur={() => updateHeader(h.id, { touched: true })}
+              error={h.touched ? headerError(h.key, duplicateKeys) : undefined}
+              flex={1}
+              miw={0}
             />
             <TextInput
+              label={`Header ${index + 1} value`}
               placeholder="Value"
               value={h.value}
-              onChange={(e) => updateHeader(h.id, 'value', e.currentTarget.value)}
-              style={{ flex: 2 }}
+              onChange={(e) => updateHeader(h.id, { value: e.currentTarget.value, touched: true })}
+              flex={1}
+              miw={0}
             />
             <ActionIcon
               color="red"
               variant="subtle"
               onClick={() => removeHeader(h.id)}
-              aria-label="Remove header"
-              mt={4}
+              aria-label={`Remove header ${index + 1}`}
+              size={44}
+              mt="lg"
             >
               <IconTrash size={16} />
             </ActionIcon>
@@ -203,14 +225,19 @@ export function PublishMessageForm({ environmentId, maxPayload }: Readonly<Publi
         ))}
       </Stack>
 
-      <Button onClick={handlePublish} loading={publishMutation.isPending} disabled={isSubmitDisabled}>
-        Publish
+      <Text id={publishHint} size="sm" style={{ overflowWrap: 'anywhere' }}>
+        This publishes a live message{subject && <> to <strong>{subject}</strong></>} in <strong>{environment}</strong>.
+        Subscribers may process it immediately and change data.
+      </Text>
+      <Button aria-describedby={publishHint} onClick={handlePublish} loading={publishMutation.isPending} disabled={isSubmitDisabled}>
+        Publish live message
       </Button>
 
       {showSuccess && (
         <Notification
           icon={<IconCheck size={18} />}
           color="green"
+          closeButtonProps={{ 'aria-label': 'Dismiss success message' }}
           onClose={() => setShowSuccess(false)}
         >
           Message published successfully.
@@ -222,9 +249,10 @@ export function PublishMessageForm({ environmentId, maxPayload }: Readonly<Publi
           icon={<IconX size={18} />}
           color="red"
           title="Publish failed"
+          closeButtonProps={{ 'aria-label': 'Dismiss error message' }}
           onClose={() => setShowError(false)}
         >
-          {(publishMutation.error as Error | null)?.message ?? 'An error occurred.'}
+          {publishMutation.error?.message} Check whether subscribers received the message before publishing again.
         </Notification>
       )}
     </Stack>

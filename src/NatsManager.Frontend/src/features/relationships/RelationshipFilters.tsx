@@ -1,4 +1,5 @@
 import { Button, Card, Checkbox, Group, MultiSelect, NumberInput, Select, Slider, Stack, Text } from '@mantine/core';
+import { relationshipLabels, resourceLabels } from './labels';
 import type {
   MapFilter,
   RelationshipConfidence,
@@ -7,41 +8,8 @@ import type {
   ResourceType,
 } from './types';
 
-const resourceTypeOptions: ResourceType[] = [
-  'Server',
-  'Subject',
-  'Stream',
-  'Consumer',
-  'KvBucket',
-  'KvKey',
-  'ObjectBucket',
-  'Object',
-  'ObjectStoreObject',
-  'Service',
-  'Endpoint',
-  'ServiceEndpoint',
-  'Alert',
-  'Event',
-  'External',
-  'JetStreamAccount',
-  'Client',
-];
-
-const relationshipTypeOptions: RelationshipType[] = [
-  'Contains',
-  'ConsumesFrom',
-  'PublishesTo',
-  'SubscribesTo',
-  'UsesSubject',
-  'BackedByStream',
-  'HostedOn',
-  'RoutedThrough',
-  'HostsJetStream',
-  'AffectedBy',
-  'RelatedEvent',
-  'DependsOn',
-  'ExternalReference',
-];
+const resourceTypeOptions = Object.entries(resourceLabels).map(([value, label]) => ({ value, label }));
+const relationshipTypeOptions = Object.entries(relationshipLabels).map(([value, label]) => ({ value, label }));
 
 const healthStateOptions: ResourceHealthStatus[] = [
   'Healthy',
@@ -78,7 +46,9 @@ export function RelationshipFilters({ filters, onChange, onClear }: Readonly<Rel
         <Stack gap={4}>
           <Text size="sm" fw={500}>Depth: {filters.depth}</Text>
           <Slider
-            aria-label="Relationship depth"
+            thumbLabel="Relationship depth"
+            mb="md"
+            styles={{ markLabel: { color: 'var(--mantine-color-text)' } }}
             label={(value) => `${value} hop${value === 1 ? '' : 's'}`}
             marks={[
               { value: 1, label: '1' },
@@ -125,14 +95,17 @@ export function RelationshipFilters({ filters, onChange, onClear }: Readonly<Rel
           allowDeselect={false}
           data={confidenceOptions}
           label="Minimum confidence"
+          description="Hide links with weaker evidence."
           onChange={(value) =>
             onChange({ ...filters, minimumConfidence: (value ?? 'Low') as RelationshipConfidence })
           }
           value={filters.minimumConfidence}
         />
 
-        <Group grow>
+        <Stack gap="sm">
           <Checkbox
+            description="Show links inferred from configuration or subject matches."
+            styles={{ description: { lineHeight: 1.4, textWrap: 'pretty' } }}
             checked={filters.includeInferred}
             label="Include inferred"
             onChange={(event) => onChange({ ...filters, includeInferred: event.currentTarget.checked })}
@@ -140,28 +113,32 @@ export function RelationshipFilters({ filters, onChange, onClear }: Readonly<Rel
           <Checkbox
             checked={filters.includeStale}
             label="Include stale"
+            description="Show links from earlier observations."
             onChange={(event) => onChange({ ...filters, includeStale: event.currentTarget.checked })}
           />
-        </Group>
+        </Stack>
 
-        <Group grow>
-          <NumberInput
-            clampBehavior="strict"
-            label="Max nodes"
-            max={500}
-            min={1}
-            onChange={(value) => onChange({ ...filters, maxNodes: Number(value) || 100 })}
-            value={filters.maxNodes}
-          />
-          <NumberInput
-            clampBehavior="strict"
-            label="Max edges"
-            max={2000}
-            min={1}
-            onChange={(value) => onChange({ ...filters, maxEdges: Number(value) || 500 })}
-            value={filters.maxEdges}
-          />
-        </Group>
+        <details>
+          <summary>Advanced limits</summary>
+          <Group grow mt="xs">
+            <NumberInput
+              clampBehavior="strict"
+              label="Max nodes"
+              max={500}
+              min={1}
+              onChange={(value) => onChange({ ...filters, maxNodes: Number(value) || 100 })}
+              value={filters.maxNodes}
+            />
+            <NumberInput
+              clampBehavior="strict"
+              label="Max edges"
+              max={2000}
+              min={1}
+              onChange={(value) => onChange({ ...filters, maxEdges: Number(value) || 500 })}
+              value={filters.maxEdges}
+            />
+          </Group>
+        </details>
       </Stack>
     </Card>
   );

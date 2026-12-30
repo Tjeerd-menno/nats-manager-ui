@@ -3,7 +3,7 @@ import { indexResource } from '../collections/resource-index.collection';
 import type { MonitoringSnapshot } from '../../features/monitoring/types';
 import type { MonitoringSnapshotRecord } from '../types/monitoring-read-model';
 import type { ReadModelConnectionStatus } from '../types/common';
-import { makeEnvironmentScopedId, trimCollectionByEnvironment, upsertRecord, upsertRecords } from '../utils/collection-utils';
+import { clearEnvironmentRecords, makeEnvironmentScopedId, trimCollectionByEnvironment, upsertRecord, upsertRecords } from '../utils/collection-utils';
 
 export const MAX_MONITORING_SNAPSHOTS_PER_ENVIRONMENT = 120;
 
@@ -115,6 +115,11 @@ function syncLatestMonitoringRecord(
     lastObservedAtUtc: record.observedAtUtc,
     indexedAtUtc: receivedAtUtc,
   });
+}
+
+export function clearMonitoring(environmentId: string) {
+  clearEnvironmentRecords<MonitoringSnapshotRecord, string>(monitoringSnapshotsCollection, environmentId, record => record.id);
+  if (monitoringEnvironmentStateCollection.has(environmentId)) monitoringEnvironmentStateCollection.delete(environmentId);
 }
 
 export function writeMonitoringSnapshot(

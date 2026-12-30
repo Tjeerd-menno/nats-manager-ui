@@ -24,12 +24,14 @@ describe('RelationshipFilters', () => {
 
     expect(screen.getByText('Filters')).toBeInTheDocument();
     expect(screen.getByText('Depth: 1')).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Relationship depth' })).toHaveAttribute('aria-valuenow', '1');
     expect(screen.getAllByLabelText('Resource types')[0]).toBeInTheDocument();
     expect(screen.getAllByLabelText('Relationship types')[0]).toBeInTheDocument();
     expect(screen.getAllByLabelText('Health states')[0]).toBeInTheDocument();
     expect(screen.getAllByLabelText('Minimum confidence')[0]).toBeInTheDocument();
     expect(screen.getByLabelText('Include inferred')).toBeChecked();
     expect(screen.getByLabelText('Include stale')).toBeChecked();
+    screen.getByText('Advanced limits').click();
     expect(screen.getByRole('textbox', { name: 'Max nodes' })).toHaveValue('100');
     expect(screen.getByRole('textbox', { name: 'Max edges' })).toHaveValue('500');
   });

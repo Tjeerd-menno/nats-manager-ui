@@ -1,6 +1,7 @@
 using NatsManager.Application.Common;
 using NatsManager.Application.Modules.Dashboard.Models;
 using NatsManager.Application.Modules.Environments.Ports;
+using NatsManager.Application.Modules.JetStream.Models;
 using NatsManager.Application.Modules.JetStream.Ports;
 using NatsManager.Application.Modules.KeyValue.Ports;
 
@@ -47,12 +48,21 @@ public sealed class GetDashboardQueryHandler(
                     if (!consumer.IsHealthy)
                     {
                         unhealthyConsumers++;
-                        alerts.Add(new DashboardAlert("warning", "Consumer", $"{stream.Name}/{consumer.Name}", "Consumer is unhealthy"));
+                        var message = "Consumer is unhealthy.";
+                        if (consumer.NumAckPending >= ConsumerInfo.AckPendingThreshold)
+                        {
+                            message += $" {consumer.NumAckPending} messages await acknowledgment (Ack Pending).";
+                        }
+                        if (consumer.NumRedelivered >= ConsumerInfo.RedeliveryThreshold)
+                        {
+                            message += $" {consumer.NumRedelivered} messages were delivered more than once (Redelivered).";
+                        }
+                        alerts.Add(new DashboardAlert("warning", "Consumer", $"{stream.Name}/{consumer.Name}", message));
                     }
 
                     if (consumer.NumPending > 1000)
                     {
-                        alerts.Add(new DashboardAlert("warning", "Consumer", $"{stream.Name}/{consumer.Name}", $"High pending count: {consumer.NumPending}"));
+                        alerts.Add(new DashboardAlert("warning", "Consumer", $"{stream.Name}/{consumer.Name}", $"{consumer.NumPending} messages await first delivery (Pending)."));
                     }
                 }
             }

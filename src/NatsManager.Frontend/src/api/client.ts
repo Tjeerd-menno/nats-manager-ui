@@ -40,7 +40,8 @@ apiClient.interceptors.response.use(
       const isAuthCheck = error.config?.url === '/auth/me';
       const isOnLoginPage = window.location.pathname === '/login';
       if (!isAuthCheck && !isOnLoginPage) {
-        window.location.href = '/login';
+        const { pathname, search, hash } = window.location;
+        window.location.href = `/login?returnUrl=${encodeURIComponent(pathname + search + hash)}`;
       }
     }
     return Promise.reject(error);
@@ -54,10 +55,11 @@ export function extractProblemDetails(error: unknown): ProblemDetails | null {
   return null;
 }
 
-export function extractDataFreshness(headers: Record<string, string>) {
+export function extractDataFreshness(headers: Record<string, unknown> = {}): DataFreshness {
   const freshness = headers['x-data-freshness'];
+  const timestamp = headers['x-data-timestamp'];
   return {
-    freshness: freshness === 'recent' || freshness === 'stale' ? freshness : 'live',
-    timestamp: headers['x-data-timestamp'] ?? new Date().toISOString(),
-  } satisfies DataFreshness;
+    freshness: freshness === 'live' || freshness === 'recent' || freshness === 'stale' ? freshness : 'unknown',
+    timestamp: typeof timestamp === 'string' && Number.isFinite(Date.parse(timestamp)) ? timestamp : undefined,
+  };
 }

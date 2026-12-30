@@ -38,6 +38,8 @@ export function useUserRoles(userId: string | undefined) {
 export function useCreateUser() {
   const queryClient = useQueryClient();
   return useMutation({
+    // The mutation variables include a password. Discard them as soon as the form releases them.
+    gcTime: 0,
     mutationFn: async (data: { username: string; displayName: string; password: string }) => {
       const response = await apiClient.post(apiEndpoints.users(), data);
       return response.data as { id: string };

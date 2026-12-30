@@ -58,7 +58,7 @@ describe('useSearch', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(mockApiClient.get).toHaveBeenCalledWith('/search', {
-      params: { q: 'orders', type: 'Stream' },
+      params: { q: 'orders', type: 'Stream' }, signal: expect.any(AbortSignal),
     });
   });
 });

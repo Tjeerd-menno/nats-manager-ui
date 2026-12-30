@@ -40,6 +40,19 @@ describe('ConfirmActionDialog', () => {
     expect(confirmButton).toBeEnabled();
   });
 
+  it('requires a new confirmation after an uncertain result', async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn().mockRejectedValue(new Error('network unavailable'));
+    renderWithProviders(<ConfirmActionDialog {...defaultProps} onConfirm={onConfirm} />);
+    await user.type(screen.getByRole('textbox'), 'orders');
+    const submit = screen.getByRole('button', { name: 'Delete' });
+    await user.click(submit);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Refresh');
+    expect(submit).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
+
   it('does not render when closed', () => {
     renderWithProviders(<ConfirmActionDialog {...defaultProps} opened={false} />);
     expect(screen.queryByText('Delete Stream')).not.toBeInTheDocument();

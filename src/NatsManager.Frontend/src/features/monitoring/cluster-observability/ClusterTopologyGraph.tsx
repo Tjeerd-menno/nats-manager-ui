@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Text } from '@mantine/core';
 import { ReactFlow, ReactFlowProvider, Controls, MiniMap, Background } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import '../../relationships/graph.css';
 import type { TopologyRelationship } from './types';
 
 interface ClusterTopologyGraphProps {

@@ -1,5 +1,6 @@
 import { Button } from '@mantine/core';
-import { modals } from '@mantine/modals';
+import { useState } from 'react';
+import { ConfirmActionDialog } from '../../../shared/ConfirmActionDialog';
 import { useDeleteConsumer } from '../hooks/useJetStream';
 import { useEnvironmentContext } from '../../environments/EnvironmentContext';
 
@@ -12,27 +13,22 @@ export function ConsumerActions({ streamName, consumerName }: Readonly<ConsumerA
   const { selectedEnvironmentId } = useEnvironmentContext();
   const deleteMutation = useDeleteConsumer(selectedEnvironmentId, streamName);
 
-  const handleDelete = () => {
-    modals.openConfirmModal({
-      title: 'Delete Consumer',
-      children: `Delete consumer "${consumerName}" from stream "${streamName}"?`,
-      labels: { confirm: 'Delete', cancel: 'Cancel' },
-      confirmProps: { color: 'red' },
-      onConfirm: async () => {
-        await deleteMutation.mutateAsync(consumerName);
-      },
-    });
-  };
+  const [opened, setOpened] = useState(false);
 
   return (
-    <Button
-      variant="outline"
-      color="red"
-      size="xs"
-      onClick={handleDelete}
-      loading={deleteMutation.isPending}
-    >
-      Delete
-    </Button>
+    <>
+      <Button aria-label={`Delete consumer ${consumerName} from ${streamName}`} variant="outline" color="red" size="xs" onClick={() => setOpened(true)}>Delete</Button>
+      {selectedEnvironmentId && (
+        <ConfirmActionDialog
+          opened={opened}
+          title="Delete Consumer"
+          environmentId={selectedEnvironmentId}
+          resourceName={consumerName}
+          message={`Delete consumer “${consumerName}” from stream “${streamName}”? Its delivery progress will be lost.`}
+          onClose={() => setOpened(false)}
+          onConfirm={() => deleteMutation.mutateAsync(consumerName)}
+        />
+      )}
+    </>
   );
 }

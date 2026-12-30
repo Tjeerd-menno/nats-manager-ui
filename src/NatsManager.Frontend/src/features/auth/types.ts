@@ -3,6 +3,7 @@ export interface AuthUser {
   username: string;
   displayName: string;
   roles: string[];
+  operatorEnvironmentIds?: string[] | null;
   authProvider?: 'local' | 'oidc';
 }
 

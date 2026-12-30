@@ -36,5 +36,8 @@ describe('maskCredentialsPrefix', () => {
     };
 
     expect(maskCredentialsPrefix(input, maxLength)).toEqual(expected);
+    for (const cut of [1, maxLength, 96, 384]) {
+      expect(maskCredentialsPrefix(input.slice(0, cut), maxLength, () => input)).toEqual(expected);
+    }
   });
 });

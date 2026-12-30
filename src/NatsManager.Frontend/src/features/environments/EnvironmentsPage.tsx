@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Title, Stack } from '@mantine/core';
+import { useAppNavigate } from '../../shared/useAppNavigate';
 import { useParams } from 'react-router-dom';
 import { EnvironmentList } from './components/EnvironmentList';
 import { EnvironmentForm } from './components/EnvironmentForm';
@@ -7,6 +8,7 @@ import { EnvironmentDetail } from './components/EnvironmentDetail';
 import type { EnvironmentListItem } from './types';
 
 export default function EnvironmentsPage() {
+  const navigate = useAppNavigate();
   const { id } = useParams<{ id: string }>();
   const [formOpened, setFormOpened] = useState(false);
   const [editingEnv, setEditingEnv] = useState<EnvironmentListItem | null>(null);
@@ -17,7 +19,7 @@ export default function EnvironmentsPage() {
 
   return (
     <Stack>
-      <Title order={2}>Environments</Title>
+      <Title order={1} size="h2">Environments</Title>
       <EnvironmentList
         onCreate={() => {
           setEditingEnv(null);
@@ -27,9 +29,7 @@ export default function EnvironmentsPage() {
           setEditingEnv(env);
           setFormOpened(true);
         }}
-        onSelect={(env) => {
-          window.location.href = `/environments/${env.id}`;
-        }}
+        onSelect={(env) => navigate(`/environments/${encodeURIComponent(env.id)}`)}
       />
       <EnvironmentForm
         opened={formOpened}

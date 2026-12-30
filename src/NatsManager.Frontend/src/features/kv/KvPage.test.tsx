@@ -5,6 +5,9 @@ import { apiClient } from '../../api/client';
 import { renderWithProviders } from '../../test-utils';
 import { EnvironmentContext } from '../environments/EnvironmentContext';
 import KvPage from './KvPage';
+import { useCanOperate } from '../../shared/useCanOperate';
+
+vi.mock('../../shared/useCanOperate', () => ({ useCanOperate: vi.fn(() => true) }));
 
 const buckets = '/environments/env-1/kv/buckets';
 const keys = `${buckets}/config/keys`;
@@ -28,6 +31,24 @@ function openKv(route: string) {
 
 afterEach(() => vi.restoreAllMocks());
 
+it('shows bucket metadata without requesting keys for readers', async () => {
+  vi.mocked(useCanOperate).mockReturnValueOnce(false);
+  const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: bucket });
+  openKv('/kv/buckets/config');
+  expect(await screen.findByText(/operator access/)).toBeVisible();
+  expect(screen.getByText('30s')).toBeVisible();
+  expect(get).toHaveBeenCalledExactlyOnceWith(`${buckets}/config`);
+  expect(screen.queryByRole('button', { name: 'Add Key' })).not.toBeInTheDocument();
+});
+
+it('does not request a key or history from a read-only deep link', () => {
+  vi.mocked(useCanOperate).mockReturnValueOnce(false);
+  const get = vi.spyOn(apiClient, 'get');
+  openKv('/kv/buckets/config/keys/app.name');
+  expect(screen.getByText(/operator access/)).toBeVisible();
+  expect(get).not.toHaveBeenCalled();
+});
+
 it('searches within the selected bucket and opens a key with its operation history', async () => {
   const user = userEvent.setup();
   const get = vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
@@ -45,7 +66,14 @@ it('searches within the selected bucket and opens a key with its operation histo
     throw new Error(`Unexpected request ${url}`);
   });
   openKv('/kv/buckets');
-  await user.click(await screen.findByText('config'));
+  const open = await screen.findByRole('link', { name: 'config' });
+  screen.getByRole('button', { name: 'Create Bucket' }).focus();
+  await user.tab();
+  expect(open).toHaveFocus();
+  await user.tab();
+  expect(screen.getByRole('button', { name: 'Delete config' })).toHaveFocus();
+  await user.tab({ shift: true });
+  await user.keyboard('{Enter}');
   expect(await screen.findByText('expired')).toBeVisible();
   expect(screen.getByText('30s')).toBeVisible();
   expect(screen.getByText('Purge')).toBeVisible();
@@ -54,13 +82,38 @@ it('searches within the selected bucket and opens a key with its operation histo
   const key = await screen.findByText('app.name');
   expect(screen.queryByText('expired')).not.toBeInTheDocument();
   await user.click(key);
-  expect(get).toHaveBeenCalledWith(keys, { params: { search: 'a' } });
+  expect(get).toHaveBeenCalledWith(keys, expect.objectContaining({ params: { search: 'a' } }));
   expect(await screen.findByText('app')).toBeVisible();
   const history = within(screen.getByRole('table'));
   await history.findByRole('cell', { name: 'Put' });
   for (const entry of entries) {
     expect(history.getByRole('row', { name: new RegExp(`^${entry.revision} ${entry.operation} `) })).toBeVisible();
   }
+});
+
+it('debounces key searches, cancels superseded queries and clears an empty result', async () => {
+  const user = userEvent.setup();
+  const get = vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
+    if (url !== keys) return { data: bucket };
+    const params = config?.params;
+    const search = params && typeof params === 'object' && 'search' in params ? params.search : undefined;
+    if (search === 'region') return new Promise(() => {});
+    return { data: { items: search ? [] : entries } };
+  });
+  openKv('/kv/buckets/config');
+  await screen.findByText('app.name');
+  const input = screen.getByRole('textbox', { name: 'Search keys' });
+  await user.type(input, 'region');
+  expect(screen.queryByText('app.name')).not.toBeInTheDocument();
+  const listRequests = () => get.mock.calls.filter(([url]) => url === keys);
+  await waitFor(() => expect(listRequests()).toHaveLength(2));
+  expect(listRequests()[1]?.[1]?.params).toEqual({ search: 'region' });
+  await user.type(input, 's');
+  expect(await screen.findByText('No keys match this search.')).toBeVisible();
+  expect(listRequests()[1]?.[1]?.signal?.aborted).toBe(true);
+  await user.click(screen.getByRole('button', { name: 'Show all keys' }));
+  expect(input).toHaveValue('');
+  expect(await screen.findByText('app.name')).toBeVisible();
 });
 
 it('shows a newly created matching key without clearing the active search', async () => {
@@ -101,6 +154,7 @@ it('shows a non-expiring empty bucket and allows cancelling key creation', async
   openKv('/kv/buckets/config');
   expect(screen.getByText('Loading bucket details...')).toBeInTheDocument();
   expect(await screen.findByText('None')).toBeVisible();
+  expect(await screen.findByText('No keys in this bucket.')).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Add Key' }));
   expect(screen.getByRole('dialog')).toHaveTextContent('Create Key');
   await user.click(screen.getByRole('button', { name: 'Cancel' }));

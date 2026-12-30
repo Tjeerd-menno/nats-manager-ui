@@ -40,7 +40,8 @@ describe('LoginPage', () => {
   it('renders login form', () => {
     renderWithProviders(<LoginPage />);
     expect(screen.getByText('NATS Manager')).toBeInTheDocument();
-    expect(screen.getByLabelText(/username/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/username/i)).toHaveAttribute('autocomplete', 'username');
+    expect(screen.getByLabelText(/password/i, { selector: 'input' })).toHaveAttribute('autocomplete', 'current-password');
     expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
   });
 
@@ -55,6 +56,19 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: /sign in/i }));
 
     expect(mockLogin).toHaveBeenCalledWith({ username: 'admin', password: 'pass123' });
+  });
+
+  it('blocks competing login attempts while the first request is in flight', async () => {
+    mockAuthConfig.oidcEnabled = true;
+    mockLogin.mockReturnValueOnce(new Promise(() => {}));
+    const user = userEvent.setup();
+    renderWithProviders(<LoginPage />);
+    await user.type(screen.getByLabelText(/username/i), 'operator');
+    await user.type(screen.getByLabelText(/password/i, { selector: 'input' }), 'sample');
+    await user.dblClick(screen.getByRole('button', { name: 'Sign in' }));
+    expect(mockLogin).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: /openid connect/i })).toBeDisabled();
+    expect(screen.getByLabelText(/username/i)).toBeDisabled();
   });
 
   it('shows error message on login failure', async () => {

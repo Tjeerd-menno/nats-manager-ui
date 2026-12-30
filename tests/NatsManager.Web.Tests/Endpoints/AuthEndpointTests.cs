@@ -66,6 +66,21 @@ public sealed class AuthEndpointTests : IClassFixture<NatsManagerWebAppFactory>
         body.ShouldBe("null");
     }
 
+    [Theory]
+    [InlineData("Operator", true)]
+    [InlineData("Administrator", true)]
+    [InlineData("ReadOnly", false)]
+    public async Task GetCurrentUser_ShouldScopeOperatorAccess(string role, bool canOperate)
+    {
+        var id = Guid.NewGuid();
+        using var client = _factory.CreateAuthenticatedClientWithScopedRole(role, id);
+        var me = await client.GetFromJsonAsync<System.Text.Json.JsonElement>(
+            "/api/auth/me", TestContext.Current.CancellationToken);
+        var ids = me.GetProperty("operatorEnvironmentIds").EnumerateArray().Select(value => value.GetGuid()).ToArray();
+
+        ids.ShouldBe(canOperate ? new[] { id } : Array.Empty<Guid>());
+    }
+
     [Fact]
     public async Task GetAuthConfig_WhenOidcIsNotConfigured_ShouldReturnDisabledOidc()
     {

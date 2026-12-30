@@ -17,7 +17,7 @@ export function ActionRow({ label, onActivate, expanded, children }: Readonly<Ac
   return (
     <Table.Tr h={43} style={{ cursor: 'pointer' }} {...activation}>
       {children}
-      <Table.Td w={40} px={6}>
+      <Table.Td className="row-action" w={40} px={6}>
         <ActionIcon variant="subtle" color="gray" aria-label={label} aria-expanded={expanded} onClick={onActivate}>
           <Chevron size={16} aria-hidden />
         </ActionIcon>

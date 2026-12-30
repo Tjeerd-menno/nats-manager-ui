@@ -16,11 +16,22 @@ describe('formatting utilities', () => {
     expect(formatTime(null, 'unknown')).toBe('unknown');
   });
 
+  it.each(['7:15:00 PM', '오후 7:15:00', '7:15:00 p. m.'])('keeps %s together but allows a break after the date', time => {
+    vi.spyOn(Date.prototype, 'toLocaleString').mockReturnValueOnce(`12/30/2026, ${time}`);
+    vi.spyOn(Date.prototype, 'toLocaleTimeString').mockReturnValueOnce(time);
+    try {
+      expect(formatDateTime('2026-12-30T19:15:00Z')).toBe(`12/30/2026, ${time.replaceAll(' ', '\u00a0')}`);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it('formats date values with the local runtime locale', () => {
     const value = '2026-01-02T03:04:05Z';
     const date = new Date(value);
 
-    expect(formatDateTime(value)).toBe(date.toLocaleString());
+    const timestamp = formatDateTime(value);
+    expect(timestamp.replaceAll('\u00a0', ' ')).toBe(date.toLocaleString().replaceAll('\u00a0', ' '));
     expect(formatDate(value)).toBe(date.toLocaleDateString());
     expect(formatTime(value)).toBe(date.toLocaleTimeString());
   });

@@ -4,8 +4,12 @@ import { renderWithProviders } from '../../../test-utils';
 import { ConsumerForm } from './ConsumerForm';
 import { useCreateConsumer } from '../hooks/useJetStream';
 
+vi.mock('../../../shared/useEnvironmentLabel', () => ({
+  useEnvironmentLabel: (id: string) => id === 'env-1' ? 'Europe West (Production)' : id,
+}));
+
 vi.mock('../hooks/useJetStream', () => ({
-  useCreateConsumer: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+  useCreateConsumer: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }));
 
 vi.mock('../../environments/EnvironmentContext', () => ({
@@ -29,6 +33,7 @@ describe('ConsumerForm', () => {
   it('renders create consumer form', () => {
     renderWithProviders(<ConsumerForm {...defaultProps} />);
     expect(screen.getByText('Create Consumer')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create' })).toHaveAccessibleDescription('Europe West (Production) · Stream orders');
   });
 
   it('does not render when closed', () => {
@@ -40,7 +45,7 @@ describe('ConsumerForm', () => {
     const user = userEvent.setup();
     const createConsumer = vi.fn();
     vi.mocked(useCreateConsumer).mockReturnValue({
-      mutateAsync: createConsumer,
+      mutate: createConsumer,
       isPending: false,
     } as unknown as ReturnType<typeof useCreateConsumer>);
 

@@ -62,10 +62,11 @@ public sealed class LogoutTests(AppHostFixture fixture) : E2ETestBase(fixture)
         await list.ContinueAsync();
         await Expect(selector).ToHaveValueAsync(environment, new() { Timeout = 10_000 });
         await Page.RouteAsync("**/api/search?*", route => route.FulfillAsync(new() { Status = 503 }));
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Search bookmarks" }).ClickAsync();
         var search = Page.GetByPlaceholder("Search bookmarks...");
         await search.FillAsync(environment);
-        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = environment }).First).ToBeVisibleAsync();
-        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Page.GetByRole(AriaRole.Option, new() { Name = environment }).First).ToBeVisibleAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Close dialog" }).ClickAsync();
         await Page.GetByLabel("Logout").ClickAsync();
 
         await Page.GetByLabel("Username").FillAsync(username);
@@ -78,9 +79,11 @@ public sealed class LogoutTests(AppHostFixture fixture) : E2ETestBase(fixture)
         await selector.ClickAsync();
         await Expect(Page.GetByRole(AriaRole.Option)).ToHaveCountAsync(0);
         await Page.Keyboard.PressAsync("Escape");
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Search bookmarks" }).ClickAsync();
         await Page.RunAndWaitForResponseAsync(() => search.FillAsync(environment),
             r => r.Url.Contains("/api/search?") && r.Status == 503);
-        await Expect(Page.GetByText("No bookmarks match")).ToBeVisibleAsync();
+        await Expect(Page.GetByText("Search unavailable.")).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Option)).ToHaveCountAsync(0);
         await Expect(Page.GetByText(environment, new() { Exact = true })).ToHaveCountAsync(0);
     }
 

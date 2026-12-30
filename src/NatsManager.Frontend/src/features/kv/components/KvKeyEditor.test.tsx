@@ -8,6 +8,8 @@ vi.mock('../hooks/useKv', () => ({
   usePutKvKey: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
 }));
 
+vi.mock('../../../shared/useEnvironmentLabel', () => ({ useEnvironmentLabel: () => 'West (Production)' }));
+
 vi.mock('../../environments/EnvironmentContext', () => ({
   useEnvironmentContext: vi.fn(() => ({
     selectedEnvironmentId: 'env-1',

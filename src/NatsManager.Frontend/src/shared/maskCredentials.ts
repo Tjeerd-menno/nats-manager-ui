@@ -18,8 +18,10 @@ export interface MaskedPrefixResult {
 }
 
 // Search only the preview window, but match a candidate's entire value even if it runs past the cut.
-function nextCredential(text: string, start: number, remaining: number): RegExpExecArray | null {
-  const preview = text.slice(start, start + remaining + MAX_SENSITIVE_KEY_TOKEN_LENGTH);
+function nextCredential(text: string, start: number, remaining: number, partial: boolean): RegExpExecArray | null | 'incomplete' {
+  const end = start + remaining + MAX_SENSITIVE_KEY_TOKEN_LENGTH;
+  if (partial && end >= text.length) return 'incomplete';
+  const preview = text.slice(start, end);
   if (!preview.includes('"')) return null;
 
   SENSITIVE_KEY_ONLY.lastIndex = 0;
@@ -29,6 +31,8 @@ function nextCredential(text: string, start: number, remaining: number): RegExpE
     SENSITIVE_PATTERNS_STICKY.lastIndex = start + key.index;
     const field = SENSITIVE_PATTERNS_STICKY.exec(text);
     if (field) return field;
+    // The value may continue past the decoded window.
+    if (partial) return 'incomplete';
 
     // A rejected candidate can share its closing quote with the next key.
     SENSITIVE_KEY_ONLY.lastIndex = key.index + 1;
@@ -36,18 +40,19 @@ function nextCredential(text: string, start: number, remaining: number): RegExpE
   return null;
 }
 
-export function maskCredentialsPrefix(text: string, maxLength: number): MaskedPrefixResult {
+export function maskCredentialsPrefix(text: string, maxLength: number, readFull?: () => string): MaskedPrefixResult {
   if (maxLength <= 0) return { text: '', truncated: text.length > 0 };
-  if (text.length <= maxLength) {
+  if (!readFull && text.length <= maxLength) {
     const masked = maskCredentials(text);
     return { text: masked.slice(0, maxLength), truncated: masked.length > maxLength };
   }
 
   let start = 0;
   let prefix = '';
-  while (prefix.length < maxLength && start < text.length) {
+  while (prefix.length < maxLength && (start < text.length || readFull)) {
     const remaining = maxLength - prefix.length;
-    const match = nextCredential(text, start, remaining);
+    const match = nextCredential(text, start, remaining, !!readFull);
+    if (match === 'incomplete') return maskCredentialsPrefix(readFull!(), maxLength);
     if (!match) {
       const end = start + remaining;
       return { text: prefix + text.slice(start, end), truncated: end < text.length };
@@ -56,5 +61,5 @@ export function maskCredentialsPrefix(text: string, maxLength: number): MaskedPr
     start = match.index + match[0].length;
   }
 
-  return { text: prefix.slice(0, maxLength), truncated: prefix.length > maxLength || start < text.length };
+  return { text: prefix.slice(0, maxLength), truncated: prefix.length > maxLength || start < text.length || !!readFull };
 }

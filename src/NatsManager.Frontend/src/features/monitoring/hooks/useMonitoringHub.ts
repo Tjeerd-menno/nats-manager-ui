@@ -13,6 +13,7 @@ import {
 import type { ReadModelConnectionStatus } from '../../../read-model/types/common';
 
 interface UseMonitoringHubResult {
+  reconnect: () => void;
   snapshots: MonitoringSnapshot[];
   latestSnapshot: MonitoringSnapshot | null;
   connectionStatus: MonitoringConnectionStatus;
@@ -21,6 +22,7 @@ interface UseMonitoringHubResult {
 }
 
 export function useMonitoringHub(environmentId: string | null): UseMonitoringHubResult {
+  const [attempt, setAttempt] = useState(0);
   const connectionRef = useRef<signalR.HubConnection | null>(null);
   const snapshotsQuery = useRecentMonitoringSnapshots(environmentId, 120);
   const stateQuery = useMonitoringEnvironmentState(environmentId);
@@ -81,23 +83,34 @@ export function useMonitoringHub(environmentId: string | null): UseMonitoringHub
         }
       });
 
-      connection.onreconnected(() => {
-        if (!cancelled) {
+      const subscribe = async () => {
+        if (cancelled) return;
+        try {
+          await connection.invoke('SubscribeToEnvironment', environmentId);
+          if (cancelled) return;
           setLocalConnectionStatus('connected');
+          setLocalError(null);
           writeMonitoringState(environmentId, 'Connected', null, false);
-          void connection.invoke('SubscribeToEnvironment', environmentId);
+        } catch {
+          if (cancelled) return;
+          const message = 'Could not subscribe to monitoring for this environment. Try reconnecting.';
+          setLocalConnectionStatus('disconnected');
+          setLocalError(message);
+          writeMonitoringState(environmentId, 'Disconnected', message, false);
         }
-      });
+      };
+
+      connection.onreconnected(() => { void subscribe(); });
 
       connection.onclose(() => {
         if (!cancelled) {
           setLocalConnectionStatus('disconnected');
-          writeMonitoringState(environmentId, 'Disconnected', 'Connection lost. Attempting to reconnect…', false);
+          writeMonitoringState(environmentId, 'Disconnected', 'Connection lost.', false);
         }
       });
 
       connection.on('ReceiveMonitoringSnapshot', (snapshot: MonitoringSnapshot) => {
-        if (!cancelled) {
+        if (!cancelled && snapshot.environmentId === environmentId) {
           writeMonitoringSnapshot(snapshot, 'Connected');
           setLocalIsNotConfigured(false);
           setLocalError(null);
@@ -110,9 +123,7 @@ export function useMonitoringHub(environmentId: string | null): UseMonitoringHub
           await connection.stop();
           return;
         }
-        setLocalConnectionStatus('connected');
-        writeMonitoringState(environmentId, 'Connected', null, false);
-        await connection.invoke('SubscribeToEnvironment', environmentId);
+        await subscribe();
       } catch (err) {
         if (!cancelled) {
           const message = err instanceof Error ? err.message : 'Failed to connect';
@@ -136,7 +147,7 @@ export function useMonitoringHub(environmentId: string | null): UseMonitoringHub
         connectionRef.current = null;
       }
     };
-  }, [environmentId]);
+  }, [environmentId, attempt]);
 
   const snapshots = useMemo(
     () => snapshotsQuery.data.map(toMonitoringSnapshot),
@@ -146,6 +157,7 @@ export function useMonitoringHub(environmentId: string | null): UseMonitoringHub
   const connectionStatus = toMonitoringConnectionStatus(state?.connectionStatus) ?? localConnectionStatus;
 
   return {
+    reconnect: () => setAttempt(value => value + 1),
     snapshots,
     latestSnapshot: snapshots[0] ?? null,
     connectionStatus,

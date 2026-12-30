@@ -2,22 +2,29 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiClient } from '../../../api/client';
 import type { ServiceInfo } from '../types';
 
+async function fetchServices(environmentId: string | null) {
+  const response = await apiClient.get<ServiceInfo[]>(`/environments/${environmentId}/services`);
+  return response.data;
+}
+
 export function useServices(environmentId: string | null) {
   return useQuery({
     queryKey: ['services', environmentId],
-    queryFn: async () => {
-      const response = await apiClient.get(`/environments/${environmentId}/services`);
-      return response.data as ServiceInfo[];
-    },
+    queryFn: () => fetchServices(environmentId),
     enabled: !!environmentId,
   });
 }
 
-export function useService(environmentId: string | null, serviceName: string | undefined) {
+export function useService(environmentId: string, serviceName: string, instanceId: string | null) {
   return useQuery({
-    queryKey: ['services', environmentId, serviceName],
+    queryKey: ['services', environmentId, serviceName, instanceId],
     queryFn: async () => {
-      const response = await apiClient.get(`/environments/${environmentId}/services/${serviceName}`);
+      // The detail endpoint resolves by name only, while discovery lists individual instances.
+      if (instanceId !== null) {
+        const services = await fetchServices(environmentId);
+        return services.find(service => service.id === instanceId && service.name === serviceName) ?? null;
+      }
+      const response = await apiClient.get(`/environments/${environmentId}/services/${encodeURIComponent(serviceName)}`);
       return response.data as ServiceInfo;
     },
     enabled: !!environmentId && !!serviceName,
@@ -27,7 +34,7 @@ export function useService(environmentId: string | null, serviceName: string | u
 export function useTestService(environmentId: string | null) {
   return useMutation({
     mutationFn: async ({ serviceName, subject, payload }: { serviceName: string; subject: string; payload?: string }) => {
-      const response = await apiClient.post<{ response: string }>(`/environments/${environmentId}/services/${serviceName}/test`, {
+      const response = await apiClient.post<{ response: string }>(`/environments/${environmentId}/services/${encodeURIComponent(serviceName)}/test`, {
         subject,
         payload,
       });

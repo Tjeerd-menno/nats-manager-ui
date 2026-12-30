@@ -27,7 +27,13 @@ it('recenters the map without losing filters and opens only available detail rou
 
   const mapLocation = result.current.location;
   act(() => result.current.map.openDetails(resourceNode({ detailRoute: null })));
+  const staleNode = resourceNode({ environmentId: 'other' });
+  act(() => result.current.map.setSelectedNode(staleNode));
+  expect(result.current.map.selectedNode).toBeNull();
+  act(() => result.current.map.openDetails(staleNode));
+  act(() => result.current.map.recenter(staleNode));
   expect(result.current.location).toBe(mapLocation);
   act(() => result.current.map.openDetails(node));
   expect(result.current.location.pathname).toBe(node.detailRoute);
+  expect(result.current.location.state).toEqual({ environmentId: node.environmentId });
 });

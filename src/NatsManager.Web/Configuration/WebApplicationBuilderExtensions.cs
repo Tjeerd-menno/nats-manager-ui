@@ -250,9 +250,7 @@ public static class WebApplicationBuilderExtensions
                     .RequireRole(Role.PredefinedNames.Administrator, Role.PredefinedNames.Auditor))
             .AddPolicy(AuthorizationPolicyNames.OperatorAccess, policy =>
                 policy.RequireAuthenticatedUser()
-                    .AddRequirements(new EnvironmentScopedRoleRequirement(
-                        Role.PredefinedNames.Administrator,
-                        Role.PredefinedNames.Operator)))
+                    .AddRequirements(new EnvironmentScopedRoleRequirement(EnvironmentAccess.OperatorRoles)))
             .AddPolicy(AuthorizationPolicyNames.EnvironmentReadAccess, policy =>
                 policy.RequireAuthenticatedUser()
                     .AddRequirements(new EnvironmentScopedRoleRequirement(EnvironmentAccess.ReadRoles)));

@@ -151,8 +151,12 @@ public sealed class GetDashboardQueryTests
         outputPort.Value!.JetStream.UnhealthyConsumers.ShouldBe(1);
     }
 
-    [Fact]
-    public async Task Handle_ShouldDetectHighPendingAlerts()
+    [Theory]
+    [InlineData(0, 0, "")]
+    [InlineData(1000, 99, "Consumer is unhealthy. 1000 messages await acknowledgment (Ack Pending).")]
+    [InlineData(999, 100, "Consumer is unhealthy. 100 messages were delivered more than once (Redelivered).")]
+    [InlineData(1018, 105, "Consumer is unhealthy. 1018 messages await acknowledgment (Ack Pending). 105 messages were delivered more than once (Redelivered).")]
+    public async Task Handle_ShouldDistinguishFirstDeliveryFromConsumerHealth(long acks, long redeliveries, string healthMessage)
     {
         var envId = Guid.NewGuid();
         var env = Environment.Create("Test", "nats://localhost:4222");
@@ -164,8 +168,8 @@ public sealed class GetDashboardQueryTests
         };
         var consumers = new List<ConsumerInfo>
         {
-            new("s1", "c1", null, "All", "Explicit", null, 5000, 0, 0, true,
-                DateTimeOffset.UtcNow, new ConsumerState(100, 100, 5000, 0, 0))
+            new("s1", "c1", null, "All", "Explicit", null, 5000, acks, redeliveries, healthMessage.Length == 0,
+                DateTimeOffset.UtcNow, new ConsumerState(100, 100, 5000, acks, redeliveries))
         };
 
         _envRepo.GetByIdAsync(envId, Arg.Any<CancellationToken>()).Returns(env);
@@ -177,7 +181,10 @@ public sealed class GetDashboardQueryTests
         await _handler.ExecuteAsync(new GetDashboardQuery(envId), outputPort, CancellationToken.None);
 
         outputPort.IsSuccess.ShouldBeTrue();
-        outputPort.Value!.Alerts.Count(a => a.Message.Contains("5000")).ShouldBe(1);
+        var messages = outputPort.Value!.Alerts.Select(a => a.Message).ToList();
+        messages.ShouldContain("5000 messages await first delivery (Pending).");
+        messages.Count.ShouldBe(healthMessage.Length == 0 ? 1 : 2);
+        if (healthMessage.Length > 0) messages.ShouldContain(healthMessage);
     }
 
     [Fact]

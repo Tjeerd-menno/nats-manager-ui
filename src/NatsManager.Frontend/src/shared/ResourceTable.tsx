@@ -10,7 +10,7 @@ interface ResourceTableProps {
 // Use the header widths for both loading and populated rows.
 export function ResourceTable({ children, minWidth, borders }: Readonly<ResourceTableProps>) {
   return (
-    <div style={{ overflowX: 'auto' }}>
+    <div className="resource-table">
       <Table
         striped
         highlightOnHover

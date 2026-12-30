@@ -49,6 +49,57 @@ it.each([
   }));
 });
 
+it('clears a credential when leaving its type, including before switching back', async () => {
+  const user = userEvent.setup();
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: orders });
+  renderWithProviders(<EnvironmentForm opened onClose={vi.fn()} environment={orders} />);
+  await user.type(await screen.findByLabelText('Token'), 'draft');
+  for (const option of screen.getAllByRole('option', { hidden: true })) option.scrollIntoView = vi.fn();
+  await user.click(screen.getByRole('combobox', { name: 'Credential Type' }));
+  await user.click(await screen.findByRole('option', { name: 'NKey' }));
+  const seed = screen.getByLabelText('NKey Seed or File Path');
+  expect(seed).toHaveAttribute('type', 'password');
+  await user.type(seed, 'draft');
+  for (const option of screen.getAllByRole('option', { hidden: true })) option.scrollIntoView = vi.fn();
+  await user.click(screen.getByRole('combobox', { name: 'Credential Type' }));
+  await user.click(await screen.findByRole('option', { name: 'Token' }));
+  expect(screen.getByLabelText('Token')).toHaveValue('');
+  await user.click(screen.getByRole('combobox', { name: 'Credential Type' }));
+  await user.click(await screen.findByRole('option', { name: 'None' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Updating Orders will remove its saved credential.');
+});
+
+it('blocks edits until the settings load successfully', async () => {
+  vi.spyOn(apiClient, 'get').mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ data: orders });
+  renderWithProviders(<EnvironmentForm opened onClose={vi.fn()} environment={orders} />);
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.queryByRole('button', { name: 'Update' })).not.toBeInTheDocument();
+  fireEvent.click(retry);
+  expect(await screen.findByDisplayValue('Orders')).toBeVisible();
+});
+
+it('prevents a second submit or dismissal during a save', async () => {
+  const user = userEvent.setup();
+  const onClose = vi.fn();
+  let finish!: () => void;
+  const pending = new Promise<{ data: object }>(resolve => {
+    finish = () => resolve({ data: {} });
+  });
+  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: orders });
+  const put = vi.spyOn(apiClient, 'put').mockReturnValue(pending);
+  renderWithProviders(<EnvironmentForm opened onClose={onClose} environment={orders} />);
+  await user.type(await screen.findByLabelText('Token'), 'sample');
+  const save = screen.getByRole('button', { name: 'Update' });
+  await user.click(save);
+  expect(save).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await user.keyboard('{Escape}');
+  expect(onClose).not.toHaveBeenCalled();
+  finish();
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  expect(put).toHaveBeenCalledOnce();
+});
+
 it('rejects whitespace-only settings, empty server lists and malformed URLs', async () => {
   const user = userEvent.setup();
   const register = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} });

@@ -9,6 +9,13 @@ export function clearEnvironmentSelections() {
   }
 }
 
+export function resourceScope(path: string, search: string) {
+  const detail = /^\/(?:jetstream\/streams|kv\/buckets|objectstore\/buckets|services)\/[^/]+/i.test(path);
+  const ids = detail ? new URLSearchParams(search).getAll('environmentId') : [];
+  const invalid = ids.length > 1 || (ids[0] !== undefined && !/^[\w-]+$/.test(ids[0]));
+  return { detail, invalid, id: ids[0] };
+}
+
 export interface EnvironmentContextValue {
   selectedEnvironmentId: string | null;
   selectEnvironment: (id: string | null) => void;

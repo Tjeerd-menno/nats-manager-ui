@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Alert, Button, Center } from '@mantine/core';
+import { isAxiosError } from 'axios';
+import { useLocation } from 'react-router-dom';
 import { apiClient, getAntiforgeryToken } from '../../api/client';
 import { clearEnvironmentSelections } from '../environments/EnvironmentContext';
 import { preloadAppLayout } from './loadAppLayout';
@@ -7,6 +10,15 @@ import { browserLocation } from './browserLocation';
 import type { AuthConfig, AuthUser, LoginRequest } from './types';
 
 const OIDC_LOGIN_PENDING = 'nats-admin:oidcLoginPending';
+
+function loginDestination(search: string) {
+  const path = new URLSearchParams(search).get('returnUrl');
+  if (!path || !/^\/[a-z]/i.test(path) || path.includes('\\')) return '/dashboard';
+
+  const target = new URL(path, globalThis.location.origin);
+  const workspace = /^\/(dashboard|environments|monitoring|jetstream|kv|objectstore|services|core-nats|audit|admin)(\/|$)/;
+  return workspace.test(target.pathname) ? target.pathname + target.search + target.hash : '/dashboard';
+}
 
 const defaultAuthConfig: AuthConfig = {
   oidcEnabled: false,
@@ -22,6 +34,9 @@ export function AuthProvider({
   children,
   skipCurrentUserBootstrap = false,
 }: AuthProviderProps) {
+  const { search } = useLocation();
+  const [sessionCheckFailed, setSessionCheckFailed] = useState(false);
+  const signingOut = useRef(false);
   const sessionChannel = useRef<BroadcastChannel | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authConfig, setAuthConfig] = useState<AuthConfig>(defaultAuthConfig);
@@ -61,6 +76,10 @@ export function AuthProvider({
           }
         }
 
+        if (userResult.status === 'rejected') {
+          const error = userResult.reason;
+          if (!isAxiosError(error) || error.response?.status !== 401) setSessionCheckFailed(true);
+        }
         setIsLoading(false);
       }
     }
@@ -79,19 +98,30 @@ export function AuthProvider({
     await apiClient.post('/auth/login', credentials);
     clearEnvironmentSelections();
     sessionChannel.current?.postMessage('/dashboard');
-    browserLocation.replace('/dashboard');
-  }, []);
+    browserLocation.replace(loginDestination(search));
+  }, [search]);
 
   const loginWithOidc = useCallback(() => {
     clearEnvironmentSelections();
     sessionStorage.setItem(OIDC_LOGIN_PENDING, 'true');
-    const returnUrl = '/dashboard';
+    const returnUrl = loginDestination(search);
     browserLocation.assign(`${authConfig.oidcLoginPath}?returnUrl=${encodeURIComponent(returnUrl)}`);
-  }, [authConfig.oidcLoginPath]);
+  }, [authConfig.oidcLoginPath, search]);
 
   const logout = useCallback(async () => {
     const isOidc = user?.authProvider === 'oidc';
-    if (!isOidc) await apiClient.post('/auth/logout');
+    if (signingOut.current) return;
+    signingOut.current = true;
+    if (!isOidc) {
+      try {
+        await apiClient.post('/auth/logout');
+      } catch {
+        signingOut.current = false;
+        const { showError } = await import('../../shared/notifications');
+        showError('Could not confirm sign-out. Check your connection and try again.');
+        return;
+      }
+    }
 
     clearEnvironmentSelections();
     setUser(null);
@@ -136,6 +166,17 @@ export function AuthProvider({
     logout,
     hasRole,
   }), [user, authConfig, isLoading, login, loginWithOidc, logout, hasRole]);
+
+  if (sessionCheckFailed) {
+    return (
+      <Center mih="100vh">
+        <Alert color="red" title="Could not verify your session">
+          Check your connection and try again.
+          <Button display="block" mt="sm" onClick={() => browserLocation.reload()}>Retry</Button>
+        </Alert>
+      </Center>
+    );
+  }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -5,6 +5,11 @@ import { apiClient } from '../../../api/client';
 import { renderWithProviders } from '../../../test-utils';
 import { EnvironmentDetail } from './EnvironmentDetail';
 
+const { selectEnvironment } = vi.hoisted(() => ({ selectEnvironment: vi.fn() }));
+vi.mock('../EnvironmentContext', () => ({
+  useEnvironmentContext: () => ({ selectedEnvironmentId: 'env-2', selectEnvironment }),
+}));
+
 const environment = {
   id: 'env-1', name: 'Orders', serverUrl: 'nats://old:4222', credentialType: 'None',
   isEnabled: true, connectionStatus: 'Available', createdAt: '2026-01-01T00:00:00Z',
@@ -39,6 +44,16 @@ it('shows disabled production status and keeps the last contact when a check is 
   expect(screen.getByText('Not Available')).toBeVisible();
   expect(screen.queryByText('Server Version:')).not.toBeInTheDocument();
   expect(screen.getByText(new Date(lastSuccessfulContact).toLocaleString())).toBeVisible();
+});
+
+it('offers a retry after a failed read and only activates the inspected environment on request', async () => {
+  vi.spyOn(apiClient, 'get').mockRejectedValueOnce(problem(503, 'Unavailable')).mockResolvedValue({ data: environment });
+  renderWithProviders(<EnvironmentDetail environmentId="env-1" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+  const use = await screen.findByRole('button', { name: 'Use Orders' });
+  expect(selectEnvironment).not.toHaveBeenCalled();
+  fireEvent.click(use);
+  expect(selectEnvironment).toHaveBeenCalledWith('env-1');
 });
 
 async function showSuccessfulCheck() {

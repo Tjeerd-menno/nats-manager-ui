@@ -13,6 +13,8 @@ vi.mock('../../../api/client', () => ({
 import { apiClient } from '../../../api/client';
 
 class MockEventSource {
+  static CLOSED = 2;
+  readyState = 0;
   static instances: MockEventSource[] = [];
 
   url: string;
@@ -248,6 +250,20 @@ describe('useLiveMessages', () => {
     expect(result.current.isConnected).toBe(false);
     expect(result.current.activeSubject).toBe('orders.>');
     expect(result.current.subscriptionStatus).toBe('reconnecting');
+  });
+
+  it('unlocks a closed subscription and ignores late events after retry', () => {
+    const { result } = renderHook(() => useLiveMessages('env-1'));
+    act(() => result.current.subscribe('orders'));
+    const es = MockEventSource.instanceAt(0);
+    es.readyState = MockEventSource.CLOSED;
+    act(() => es.emit('error'));
+    expect(result.current.subscriptionStatus).toBe('closed');
+    expect(result.current.activeSubject).toBeNull();
+    act(() => result.current.subscribe('billing'));
+    act(() => es.emit('error'));
+    expect(result.current.subscriptionStatus).toBe('connecting');
+    expect(result.current.activeSubject).toBe('billing');
   });
 
   it('unmount closes the EventSource', () => {

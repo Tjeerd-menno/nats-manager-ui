@@ -1,6 +1,7 @@
 import { ResourceTable } from '../../../../shared/ResourceTable';
 import { LoadingRows } from '../../../../shared/LoadingRows';
 import { ActionRow } from '../../../../shared/ActionRow';
+import { useCompactTable } from '../../../../shared/useCompactTable';
 import { useState } from 'react';
 import { Table, Badge, Text, TextInput, Stack, Box } from '@mantine/core';
 import { IconSearch } from '@tabler/icons-react';
@@ -47,6 +48,7 @@ interface ClusterServerListProps {
 }
 
 export function ClusterServerList({ envId }: Readonly<ClusterServerListProps>) {
+  const [tableRef, compact] = useCompactTable(68);
   const navigate = useAppNavigate();
   const [search, setSearch] = useState('');
   const { servers, isLoading } = useClusterServers(envId, { search });
@@ -61,56 +63,68 @@ export function ClusterServerList({ envId }: Readonly<ClusterServerListProps>) {
       }}
     >
       <Table.Td>
-        {s.status === 'Healthy' ? <span>{s.status}</span> : <Badge color={statusColor(s.status)} variant="light">{s.status}</Badge>}
-      </Table.Td>
-      <Table.Td>
-        <Text size="sm" fw={500}>{s.serverName ?? s.serverId}</Text>
+        <Text className="resource-name" size="sm" fw={500}>{s.serverName ?? s.serverId}</Text>
         {s.serverName && s.serverName !== s.serverId && (
           <Text size="xs" c="dimmed">{s.serverId}</Text>
         )}
+        {compact && <>
+          <Text size="sm">{s.status} · Version {s.version ?? '—'}</Text>
+          <Text size="sm">Connections {s.connections ?? '—'} · Slow consumers {s.slowConsumers ?? '—'}</Text>
+          <Text size="sm">Memory {formatMemory(s.memoryBytes)}</Text>
+          <Text size="sm">Messages in {formatRate(s.inMsgsPerSecond)} · Out {formatRate(s.outMsgsPerSecond)}</Text>
+          <Text size="sm" c="dimmed">Last observed {formatDate(s.lastObservedAt)}</Text>
+        </>}
       </Table.Td>
-      <Table.Td>{s.version ?? '—'}</Table.Td>
-      <Table.Td>{s.connections ?? '—'}</Table.Td>
-      <Table.Td>{s.slowConsumers ?? '—'}</Table.Td>
-      <Table.Td>{formatMemory(s.memoryBytes)}</Table.Td>
-      <Table.Td>{formatRate(s.inMsgsPerSecond)}</Table.Td>
-      <Table.Td>{formatRate(s.outMsgsPerSecond)}</Table.Td>
-      <Table.Td>{formatDate(s.lastObservedAt)}</Table.Td>
+      {!compact && <>
+        <Table.Td>
+          {s.status === 'Healthy' ? <span>{s.status}</span> : <Badge color={statusColor(s.status)} variant="light">{s.status}</Badge>}
+        </Table.Td>
+        <Table.Td>{s.version ?? '—'}</Table.Td>
+        <Table.Td>{s.connections ?? '—'}</Table.Td>
+        <Table.Td>{s.slowConsumers ?? '—'}</Table.Td>
+        <Table.Td>{formatMemory(s.memoryBytes)}</Table.Td>
+        <Table.Td>{formatRate(s.inMsgsPerSecond)}</Table.Td>
+        <Table.Td>{formatRate(s.outMsgsPerSecond)}</Table.Td>
+        <Table.Td>{formatDate(s.lastObservedAt)}</Table.Td>
+      </>}
     </ActionRow>
   ));
 
   return (
     <Stack gap="sm">
       <TextInput
+        label="Search servers"
         placeholder="Search by server ID or name…"
         leftSection={<IconSearch size={14} />}
         value={search}
         onChange={e => setSearch(e.currentTarget.value)}
         w="100%" maw={320}
       />
-      <Box pos="relative">
+      <Box ref={tableRef} pos="relative">
         {!isLoading && servers.length === 0 ? (
           <Text c="dimmed" ta="center" py="xl">
             {search ? 'No servers match your search.' : 'No servers available.'}
           </Text>
         ) : (
-          <ResourceTable minWidth={1170} borders>
+          <ResourceTable minWidth={0} borders>
             <Table.Thead>
               <Table.Tr>
-                <Table.Th>Status</Table.Th>
-                <Table.Th w={185}>Name / ID</Table.Th>
-                <Table.Th>Version</Table.Th>
-                <Table.Th>Connections</Table.Th>
-                <Table.Th>Slow Consumers</Table.Th>
-                <Table.Th>Memory</Table.Th>
-                <Table.Th>In Msgs/s</Table.Th>
-                <Table.Th>Out Msgs/s</Table.Th>
-                <Table.Th>Last Observed</Table.Th>
-                <Table.Th aria-label="Relationships" w={40} />
+                <Table.Th w={compact ? undefined : 185}>Name / ID</Table.Th>
+                {!compact && <>
+                  <Table.Th w="9rem">Status</Table.Th>
+                  <Table.Th>Version</Table.Th>
+                  <Table.Th w="7.5rem">Connections</Table.Th>
+                  <Table.Th w="7.5rem">Slow Consumers</Table.Th>
+                  <Table.Th>Memory</Table.Th>
+                  <Table.Th>In Msgs/s</Table.Th>
+                  <Table.Th>Out Msgs/s</Table.Th>
+                  <Table.Th>Last Observed</Table.Th>
+                </>}
+                <Table.Th aria-label="Relationships" w={58} />
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {isLoading && <LoadingRows columns={10} secondaryColumn={1} />}
+              {isLoading && <LoadingRows columns={compact ? 2 : 10} secondaryColumn={0} />}
               {rows}
             </Table.Tbody>
           </ResourceTable>

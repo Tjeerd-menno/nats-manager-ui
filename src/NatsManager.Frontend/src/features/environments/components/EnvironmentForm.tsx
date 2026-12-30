@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { isAxiosError } from 'axios';
-import { Alert, Modal, TextInput, Select, Switch, Textarea, Button, Group, Stack, NumberInput, Divider } from '@mantine/core';
+import { Alert, Modal, TextInput, Select, Switch, Textarea, Button, Group, NumberInput, Divider } from '@mantine/core';
+import { LoadError } from '../../../shared/LoadError';
+import { LoadingState } from '../../../shared/LoadingState';
 import { useForm } from '@mantine/form';
 import { useRegisterEnvironment, useUpdateEnvironment, useEnvironment } from '../hooks/useEnvironments';
 import type { CredentialType, EnvironmentListItem } from '../types';
@@ -28,23 +30,21 @@ interface FormValues {
   monitoringPollingIntervalSeconds: number | '';
 }
 
+const emptyCredentials = { token: '', username: '', password: '', nkeyFile: '', credsFile: '' };
+
 const initialValues: FormValues = {
   name: '',
   description: '',
   serverUrl: '',
   credentialType: 'None',
-  token: '',
-  username: '',
-  password: '',
-  nkeyFile: '',
-  credsFile: '',
+  ...emptyCredentials,
   isProduction: false,
   isEnabled: true,
   monitoringUrl: '',
   monitoringPollingIntervalSeconds: '',
 };
 
-const credentialTypeOptions = [
+const credentialTypeOptions: { value: CredentialType; label: string }[] = [
   { value: 'None', label: 'None' },
   { value: 'Token', label: 'Token' },
   { value: 'UserPassword', label: 'User/Password' },
@@ -79,12 +79,16 @@ function validateServerUrl(value: string): string | null {
   return null;
 }
 
+function revealSaveError(node: HTMLDivElement | null) {
+  node?.scrollIntoView?.({ block: 'nearest' });
+}
+
 export function EnvironmentForm({ opened, onClose, environment }: Readonly<EnvironmentFormProps>) {
   const registerMutation = useRegisterEnvironment();
   const updateMutation = useUpdateEnvironment();
   const isEditing = !!environment;
   const { hasRole } = useAuth();
-  const { data: envDetail } = useEnvironment(environment?.id);
+  const { data: envDetail, error, refetch, isLoading } = useEnvironment(opened ? environment?.id : undefined);
   const canEditAdminFields = isEditing ? envDetail?.canManageAdminSettings : hasRole('Administrator');
 
   const form = useForm<FormValues>({
@@ -138,6 +142,23 @@ export function EnvironmentForm({ opened, onClose, environment }: Readonly<Envir
     monitoringUrl, monitoringPollingIntervalSeconds, setValues, resetDirty, clearErrors,
   ]);
 
+  if (isEditing && (error || !envDetail)) {
+    return (
+      <Modal opened={opened} onClose={onClose} title="Edit Environment" size="lg">
+        {isLoading
+          ? <LoadingState view="environment" message="Loading environment settings…" />
+          : <LoadError resource="environment settings" error={error} retry={refetch} />}
+      </Modal>
+    );
+  }
+
+  const saving = form.submitting || registerMutation.isPending || updateMutation.isPending;
+  function cancel() {
+    if (saving) return;
+    form.reset();
+    onClose();
+  }
+
   function buildCredential(values: FormValues): string | undefined {
     switch (values.credentialType) {
       case 'Token': return values.token || undefined;
@@ -149,6 +170,7 @@ export function EnvironmentForm({ opened, onClose, environment }: Readonly<Envir
   }
 
   const handleSubmit = form.onSubmit(async (values) => {
+    if (saving) return;
     const request = {
       name: values.name,
       description: values.description || undefined,
@@ -171,32 +193,53 @@ export function EnvironmentForm({ opened, onClose, environment }: Readonly<Envir
         ? 'Permission denied. Ask an administrator to change production status or the monitoring URL, or undo those changes and try again.'
         : 'Could not save this environment. Check your settings and try again.');
       return;
+    } finally {
+      // Release mutation variables and HTTP errors containing the submitted credential.
+      if (isEditing) updateMutation.reset();
+      else registerMutation.reset();
     }
     form.reset();
     onClose();
+  }, errors => {
+    const first = Object.keys(errors)[0];
+    if (!first) return;
+    const field = form.getInputNode(first);
+    field?.focus();
+    field?.scrollIntoView?.({ block: 'center' });
   });
 
   return (
     <Modal
       opened={opened}
-      onClose={onClose}
+      onClose={cancel}
+      withCloseButton={!saving}
       title={isEditing ? 'Edit Environment' : 'Register Environment'}
       size="lg"
+      styles={{
+        content: { display: 'flex', flexDirection: 'column' },
+        body: { display: 'grid', minHeight: 0, padding: 0 },
+      }}
     >
-      <form onSubmit={handleSubmit}>
-        <Stack>
+      <form className="environment-form" onSubmit={handleSubmit} style={{ display: 'grid', gridTemplateRows: 'minmax(5rem, 1fr) auto', minHeight: 0 }}>
+        <fieldset disabled={saving} style={{
+          margin: 0, padding: '0 16px 16px', border: 0, minWidth: 0, minHeight: 0, overflowY: 'auto',
+          display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 'var(--mantine-spacing-md)',
+        }}>
           <TextInput
             label="Name"
+            maxLength={100}
             placeholder="production-us-east"
             required
             {...form.getInputProps('name')}
           />
           <Textarea
             label="Description"
+            maxLength={500}
             {...form.getInputProps('description')}
           />
           <TextInput
             label="Server URL"
+            maxLength={2048}
             placeholder="nats://localhost:4222"
             description="Use nats:// for Aspire TCP endpoints, keeping the same host and port."
             required
@@ -204,13 +247,30 @@ export function EnvironmentForm({ opened, onClose, environment }: Readonly<Envir
           />
           <Select
             label="Credential Type"
+            description={form.values.credentialType !== 'None' && (
+              <>
+                {isEditing && 'Re-enter the credential or provide a replacement. '}
+                Switching types clears what you entered.
+              </>
+            )}
             data={credentialTypeOptions}
-            {...form.getInputProps('credentialType')}
+            allowDeselect={false}
+            value={form.values.credentialType}
+            onChange={(value) => {
+              const type = credentialTypeOptions.find(option => option.value === value)?.value;
+              if (!type || type === form.values.credentialType) return;
+              form.setValues({ ...emptyCredentials, credentialType: type });
+              for (const field of Object.keys(emptyCredentials)) form.clearFieldError(field);
+            }}
           />
+          {isEditing && envDetail && envDetail.credentialType !== 'None' && form.values.credentialType === 'None' && (
+            <Alert color="orange">Updating {envDetail.name} will remove its saved credential.</Alert>
+          )}
           {form.values.credentialType === 'Token' && (
             <TextInput
               label="Token"
               type="password"
+              autoComplete="new-password"
               {...form.getInputProps('token')}
             />
           )}
@@ -224,6 +284,7 @@ export function EnvironmentForm({ opened, onClose, environment }: Readonly<Envir
               <TextInput
                 label="Password"
                 type="password"
+                autoComplete="new-password"
                 {...form.getInputProps('password')}
               />
             </>
@@ -231,6 +292,8 @@ export function EnvironmentForm({ opened, onClose, environment }: Readonly<Envir
           {form.values.credentialType === 'NKey' && (
             <TextInput
               label="NKey Seed or File Path"
+              type="password"
+              autoComplete="new-password"
               placeholder="/path/to/nkey.seed"
               {...form.getInputProps('nkeyFile')}
             />
@@ -270,17 +333,16 @@ export function EnvironmentForm({ opened, onClose, environment }: Readonly<Envir
             max={300}
             {...form.getInputProps('monitoringPollingIntervalSeconds')}
           />
-          {form.errors.save && <Alert color="red">{form.errors.save}</Alert>}
-          <Group justify="flex-end">
-            <Button variant="subtle" onClick={onClose}>Cancel</Button>
-            <Button
-              type="submit"
-              loading={registerMutation.isPending || updateMutation.isPending}
-            >
-              {isEditing ? 'Update' : 'Register'}
-            </Button>
-          </Group>
-        </Stack>
+          {form.errors.save && (
+            <Alert color="red" ref={revealSaveError}>{form.errors.save}</Alert>
+          )}
+        </fieldset>
+        <Group justify="flex-end" gap="xs" style={{ padding: 16, borderTop: '1px solid var(--mantine-color-default-border)' }}>
+          <Button variant="subtle" type="button" onClick={cancel} disabled={saving}>Cancel</Button>
+          <Button type="submit" loading={saving}>
+            {isEditing ? 'Update' : 'Register'}
+          </Button>
+        </Group>
       </form>
     </Modal>
   );

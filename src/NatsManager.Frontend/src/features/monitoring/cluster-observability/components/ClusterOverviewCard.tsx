@@ -1,5 +1,4 @@
-import { Card, Stack, Group, Text, Badge, SimpleGrid, Divider } from '@mantine/core';
-import { IconServer, IconActivity, IconPlugConnected } from '@tabler/icons-react';
+import { Stack, Group, Text, Badge, SimpleGrid } from '@mantine/core';
 import { ClusterFreshnessBadge } from './ClusterFreshnessBadge';
 import type { ClusterObservation, ClusterStatus } from '../types';
 
@@ -25,28 +24,22 @@ export function ClusterOverviewCard({ observation }: Readonly<ClusterOverviewCar
   const statusConfig = clusterStatusConfig[observation.status] ?? clusterStatusConfig.Unknown;
 
   return (
-    <Card shadow="sm" padding="lg" radius="md" withBorder>
-      <Stack gap="md">
-        <Group justify="space-between">
-          <Group gap="xs">
-            <IconActivity size={20} stroke={1.5} />
-            <Text fw={600} size="lg">Cluster Overview</Text>
-          </Group>
+    <section aria-label="Cluster Overview">
+      <Stack gap="sm">
+        <Group justify="space-between" gap="xs">
           <Group gap="xs">
             {observation.status === 'Healthy' ? <span>{statusConfig.label}</span> : <Badge color={statusConfig.color} variant="light">{statusConfig.label}</Badge>}
             <ClusterFreshnessBadge freshness={observation.freshness} />
           </Group>
+          <Text size="sm" c="dimmed">
+            Last observed: {new Date(observation.observedAt).toLocaleString()}
+          </Text>
         </Group>
-
-        <Divider />
 
         <SimpleGrid cols={{ base: 2, sm: 3, md: 6 }}>
           <Stack gap={2}>
             <Text size="xs" c="dimmed">Servers</Text>
-            <Group gap="xs" align="baseline">
-              <Text size="xl" fw={700}>{observation.serverCount}</Text>
-              <IconServer size={14} stroke={1.5} />
-            </Group>
+            <Text size="xl" fw={700}>{observation.serverCount}</Text>
           </Stack>
 
           <Stack gap={2}>
@@ -71,12 +64,7 @@ export function ClusterOverviewCard({ observation }: Readonly<ClusterOverviewCar
 
           <Stack gap={2}>
             <Text size="xs" c="dimmed">Connections</Text>
-            <Group gap="xs" align="baseline">
-              <Text size="xl" fw={700}>
-                {observation.connectionCount?.toLocaleString('en-US') ?? '—'}
-              </Text>
-              <IconPlugConnected size={14} stroke={1.5} />
-            </Group>
+            <Text size="xl" fw={700}>{observation.connectionCount?.toLocaleString('en-US') ?? '—'}</Text>
           </Stack>
 
           <Stack gap={2}>
@@ -89,11 +77,7 @@ export function ClusterOverviewCard({ observation }: Readonly<ClusterOverviewCar
             <Text size="xl" fw={700}>{formatRate(observation.outMsgsPerSecond)}</Text>
           </Stack>
         </SimpleGrid>
-
-        <Text size="xs" c="dimmed">
-          Last observed: {new Date(observation.observedAt).toLocaleString()}
-        </Text>
       </Stack>
-    </Card>
+    </section>
   );
 }

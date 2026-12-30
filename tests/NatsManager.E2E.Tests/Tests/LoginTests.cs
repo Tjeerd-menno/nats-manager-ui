@@ -106,7 +106,7 @@ public sealed class LoginTests(AppHostFixture fixture) : E2ETestBase(fixture)
         await NavigateAsync("/dashboard");
 
         // Should redirect unauthenticated users to the login page
-        await Page.WaitForURLAsync("**/login", new PageWaitForURLOptions { Timeout = 10_000 });
-        Page.Url.ShouldContain("/login");
+        await Page.WaitForURLAsync("**/login?returnUrl=%2Fdashboard", new PageWaitForURLOptions { Timeout = 10_000 });
+        Page.Url.ShouldEndWith("/login?returnUrl=%2Fdashboard");
     }
 }

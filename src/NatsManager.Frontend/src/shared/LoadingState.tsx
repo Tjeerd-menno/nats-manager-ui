@@ -1,4 +1,5 @@
 import { Card, Grid, Group, SimpleGrid, Skeleton, Stack, Table, Title, VisuallyHidden } from '@mantine/core';
+import { ResourceTable } from './ResourceTable';
 import { LoadingRows } from './LoadingRows';
 
 const lists = {
@@ -32,7 +33,7 @@ function Fields({ count, lines = 2 }: { count: number; lines?: number }) {
 
 function TablePlaceholder({ columns }: { readonly columns: number }) {
   return (
-    <Table>
+    <ResourceTable minWidth={0}>
       <Table.Thead>
         <Table.Tr h={38}>
           {Array.from({ length: columns }, (_, index) => (
@@ -41,7 +42,7 @@ function TablePlaceholder({ columns }: { readonly columns: number }) {
         </Table.Tr>
       </Table.Thead>
       <Table.Tbody><LoadingRows columns={columns} message="" /></Table.Tbody>
-    </Table>
+    </ResourceTable>
   );
 }
 
@@ -63,7 +64,7 @@ function Content({ view }: { readonly view: View }) {
     case 'relationships':
       return (
         <Grid>
-          <Grid.Col span={{ base: 12, md: 8 }}><Skeleton height={520} /></Grid.Col>
+          <Grid.Col span={{ base: 12, md: 8 }}><Skeleton h={{ base: 'clamp(220px, 42svh, 420px)', md: 520 }} /></Grid.Col>
           <Grid.Col span={{ base: 12, md: 4 }}><Stack><Fields count={3} /></Stack></Grid.Col>
         </Grid>
       );
@@ -73,7 +74,12 @@ function Content({ view }: { readonly view: View }) {
       return (
         <>
           <Card withBorder mih={118}>
-            <SimpleGrid cols={{ base: 1, sm: 2, lg: count }}><Fields count={count} lines={3} /></SimpleGrid>
+            <SimpleGrid
+              className={view === 'core' ? 'core-metrics' : undefined}
+              cols={{ base: view === 'core' ? 2 : 1, sm: 2, lg: count }}
+            >
+              <Fields count={count} lines={3} />
+            </SimpleGrid>
           </Card>
           {view === 'core' && (
             <Card withBorder padding="lg">
@@ -146,7 +152,7 @@ function Content({ view }: { readonly view: View }) {
               </SimpleGrid>
             </Card>
           )}
-          {view === 'stream' && <><Skeleton height={30} width={180} /><TablePlaceholder columns={8} /></>}
+          {view === 'stream' && <><Skeleton height={30} width={180} maw="100%" /><TablePlaceholder columns={8} /></>}
           {view === 'consumer' && <Card withBorder><Title order={4} mb="sm">State</Title><Skeleton height={22} /></Card>}
         </>
       );
@@ -157,14 +163,16 @@ function Content({ view }: { readonly view: View }) {
 export function LoadingState({ view, message = 'Loading…', route = false }: { readonly view: View; readonly message?: string; readonly route?: boolean }) {
   const title = view in lists ? lists[view as keyof typeof lists][0] : headings[view];
   return (
-    <Stack>
+    <>
       <VisuallyHidden role="status">{message}</VisuallyHidden>
-      {route && ['stream', 'consumer', 'bucket', 'key'].includes(view) && <Skeleton height={25} width="30%" />}
-      <Group justify="space-between">
-        {title ? <Title order={2}>{title}</Title> : <Skeleton height={32} width="30%" />}
-        {!['dashboard', 'services', 'streams', 'buckets', 'environments', 'audit'].includes(view) && <Skeleton height={36} width="20%" />}
-      </Group>
-      <Content view={view} />
-    </Stack>
+      <Stack aria-hidden="true">
+        {route && ['stream', 'consumer', 'bucket', 'key'].includes(view) && <Skeleton height={25} width="30%" />}
+        <Group justify="space-between">
+          {title ? <Title order={2}>{title}</Title> : <Skeleton height={32} width="30%" />}
+          {!['dashboard', 'services', 'streams', 'buckets', 'environments', 'audit'].includes(view) && <Skeleton height={36} width="20%" />}
+        </Group>
+        <Content view={view} />
+      </Stack>
+    </>
   );
 }

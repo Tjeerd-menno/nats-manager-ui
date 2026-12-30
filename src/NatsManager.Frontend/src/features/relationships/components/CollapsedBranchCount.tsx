@@ -15,7 +15,8 @@ export function CollapsedBranchCount({
   maxEdges,
   onIncreaseLimits,
 }: Readonly<CollapsedBranchCountProps>) {
-  const collapsedTotal = omittedCounts.collapsedNodes + omittedCounts.collapsedEdges;
+  const { collapsedNodes, collapsedEdges } = omittedCounts;
+  const collapsedTotal = collapsedNodes + collapsedEdges;
   if (collapsedTotal === 0) {
     return null;
   }
@@ -28,7 +29,8 @@ export function CollapsedBranchCount({
     <Alert color="blue" icon={<IconGitBranch size={16} />} title="Branches collapsed">
       <Group justify="space-between" align="center">
         <Text size="sm">
-          {omittedCounts.collapsedNodes} node(s) and {omittedCounts.collapsedEdges} edge(s) were collapsed by the current bounds.
+          Current limits hide {collapsedNodes} {collapsedNodes === 1 ? 'node' : 'nodes'} and{' '}
+          {collapsedEdges} {collapsedEdges === 1 ? 'edge' : 'edges'}.
         </Text>
         <Button
           disabled={!canShowMore}

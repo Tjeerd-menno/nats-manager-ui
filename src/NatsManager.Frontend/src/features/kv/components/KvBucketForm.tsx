@@ -1,3 +1,6 @@
+import { useId } from 'react';
+import { WriteDestination } from '../../../shared/WriteDestination';
+import { WriteError } from '../../../shared/WriteError';
 import { Modal, TextInput, NumberInput, Stack, Button, Group } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useCreateKvBucket } from '../hooks/useKv';
@@ -10,6 +13,7 @@ interface KvBucketFormProps {
 }
 
 export function KvBucketForm({ opened, onClose }: Readonly<KvBucketFormProps>) {
+  const destinationId = useId();
   const { selectedEnvironmentId } = useEnvironmentContext();
   const createBucket = useCreateKvBucket(selectedEnvironmentId);
 
@@ -30,7 +34,14 @@ export function KvBucketForm({ opened, onClose }: Readonly<KvBucketFormProps>) {
     },
   });
 
+  const close = () => {
+    if (createBucket.isPending) return;
+    if (createBucket.isError) createBucket.reset();
+    onClose();
+  };
+
   const handleSubmit = form.onSubmit((values) => {
+    if (createBucket.isPending) return;
     createBucket.mutate(
       {
         bucketName: values.bucketName,
@@ -49,7 +60,7 @@ export function KvBucketForm({ opened, onClose }: Readonly<KvBucketFormProps>) {
   });
 
   return (
-    <Modal opened={opened} onClose={onClose} title="Create KV Bucket">
+    <Modal opened={opened} onClose={close} title="Create KV Bucket">
       <form onSubmit={handleSubmit}>
         <Stack>
           <TextInput label="Bucket Name" required description="Letters, numbers, dots, hyphens, and underscores only" {...form.getInputProps('bucketName')} />
@@ -57,9 +68,11 @@ export function KvBucketForm({ opened, onClose }: Readonly<KvBucketFormProps>) {
           <NumberInput label="Max Bytes" description="-1 for unlimited" {...form.getInputProps('maxBytes')} />
           <NumberInput label="Max Value Size" description="-1 for unlimited" {...form.getInputProps('maxValueSize')} />
           <NumberInput label="TTL (seconds)" description="0 for no TTL" min={0} {...form.getInputProps('ttl')} />
+          <WriteError error={createBucket.error} action="create KV bucket" />
+          <WriteDestination id={destinationId} environmentId={selectedEnvironmentId} />
           <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>Cancel</Button>
-            <Button type="submit" loading={createBucket.isPending}>Create</Button>
+            <Button variant="default" onClick={close} disabled={createBucket.isPending}>Cancel</Button>
+            <Button type="submit" aria-describedby={destinationId} loading={createBucket.isPending}>Create</Button>
           </Group>
         </Stack>
       </form>

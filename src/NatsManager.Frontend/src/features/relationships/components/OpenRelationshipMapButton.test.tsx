@@ -50,6 +50,7 @@ describe('OpenRelationshipMapButton', () => {
 
     expect(navigate).toHaveBeenCalledWith(
       '/environments/env-1/relationships?resourceType=Stream&resourceId=orders',
+      { state: { fromResource: '/' } },
     );
   });
 });

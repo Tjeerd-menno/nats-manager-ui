@@ -4,7 +4,7 @@ import { MantineProvider } from '@mantine/core'
 import { BrowserRouter } from 'react-router-dom'
 import { theme } from './theme'
 import { AppProviders } from './AppProviders'
-import '@mantine/core/styles.css'
+import './workspace.css'
 
 const styleNonce = document.documentElement.nonce
 

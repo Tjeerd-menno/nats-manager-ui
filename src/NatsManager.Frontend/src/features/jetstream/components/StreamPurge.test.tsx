@@ -6,6 +6,9 @@ import { renderWithProviders } from '../../../test-utils';
 import { EnvironmentContext } from '../../environments/EnvironmentContext';
 import { StreamDetail } from './StreamDetail';
 
+vi.mock('../../../shared/useEnvironmentLabel', () => ({ useEnvironmentLabel: () => 'Europe West (Production)' }));
+vi.mock('../../../shared/useCanOperate', () => ({ useCanOperate: () => true }));
+
 afterEach(() => vi.restoreAllMocks());
 
 it('refreshes configuration and retained messages when an edit reduces the stream limit', async () => {
@@ -45,9 +48,15 @@ it('refreshes configuration and retained messages when an edit reduces the strea
   expect(await screen.findByText('orders.old')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Edit' }));
   const dialog = within(await screen.findByRole('dialog'));
+  expect(screen.getByRole('dialog')).toHaveTextContent('West (Production)');
+  expect(screen.getByRole('dialog')).toHaveTextContent('orders');
   const limit = dialog.getByLabelText('Max Messages');
   await user.clear(limit);
   await user.type(limit, '1');
+  vi.mocked(apiClient.put).mockRejectedValueOnce({ isAxiosError: true, response: { status: 409 } });
+  await user.click(dialog.getByRole('button', { name: 'Update' }));
+  expect(await dialog.findByRole('alert')).toHaveTextContent('Review the latest stream configuration');
+  expect(limit).toHaveDisplayValue('1');
   await user.click(dialog.getByRole('button', { name: 'Update' }));
   await waitFor(() => expect(screen.getByText('Max Messages:').parentElement).toHaveTextContent('Max Messages:1'));
   await waitFor(() => expect(screen.queryByText('orders.old')).not.toBeInTheDocument());
@@ -64,7 +73,7 @@ it('refreshes both message count and visible messages after a confirmed purge', 
   vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
     if (url === `${stream}/messages`) return { data: messages };
     const config = { name: 'orders', subjects: ['orders.>'], maxMessages: -1, maxBytes: -1, replicas: 1 };
-    const info = { ...config, messages: messages.length, bytes: 4 * messages.length, consumerCount: 0 };
+    const info = { ...config, messages: messages.length, bytes: 4 * messages.length, consumerCount: 1 };
     return { data: { config, info, consumers: [] } };
   });
   vi.spyOn(apiClient, 'post').mockImplementation(async (url) => {
@@ -84,8 +93,19 @@ it('refreshes both message count and visible messages after a confirmed purge', 
   expect(await screen.findByText('orders.new')).toBeInTheDocument();
   const count = screen.getByText('Messages').parentElement;
   expect(count).toHaveTextContent('Messages1');
+  const remove = screen.getByRole('button', { name: 'Delete' });
+  await user.click(remove);
+  expect(await screen.findByRole('dialog')).toHaveTextContent('1 message and 1 consumer?');
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(remove).toHaveFocus());
   await user.click(screen.getByRole('button', { name: 'Purge' }));
-  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Purge' }));
+  const prompt = within(await screen.findByRole('dialog'));
+  expect(prompt.getByText(/Europe West/)).toBeVisible();
+  expect(prompt.getByText(/last count: 1/)).toBeVisible();
+  const confirm = prompt.getByRole('button', { name: 'Purge' });
+  expect(confirm).toBeDisabled();
+  await user.type(prompt.getByRole('textbox'), 'orders');
+  await user.click(confirm);
   await waitFor(() => expect(count).toHaveTextContent('Messages0'));
   expect(await screen.findByText('No messages found')).toBeInTheDocument();
   expect(screen.queryByText('orders.new')).not.toBeInTheDocument();

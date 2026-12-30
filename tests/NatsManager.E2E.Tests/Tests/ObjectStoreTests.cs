@@ -62,9 +62,12 @@ public sealed class ObjectStoreTests(AppHostFixture fixture) : E2ETestBase(fixtu
         await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = bucketName, Exact = true }))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Page.GetByRole(AriaRole.Button, new() { Name = $"Delete bucket {bucketName}", Exact = true }).ClickAsync();
-        var dialog = Page.GetByRole(AriaRole.Dialog, new() { Name = "Confirm deletion" });
+        var dialog = Page.GetByRole(AriaRole.Dialog, new() { Name = "Delete Bucket", Exact = true });
         await Expect(dialog).ToContainTextAsync(bucketName);
-        await dialog.GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true }).ClickAsync();
+        var delete = dialog.GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true });
+        await Expect(delete).ToBeDisabledAsync();
+        await dialog.GetByLabel($"Type {bucketName} to confirm").FillAsync(bucketName);
+        await delete.ClickAsync();
 
         await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = bucketName, Exact = true }))
             .ToBeHiddenAsync(new() { Timeout = 15_000 });
@@ -95,14 +98,19 @@ public sealed class ObjectStoreTests(AppHostFixture fixture) : E2ETestBase(fixtu
             }
             await NavigateAsync($"/objectstore/buckets/{bucket}");
             var remove = Page.GetByRole(AriaRole.Button, new() { Name = $"Delete object {target}", Exact = true });
-            var dialog = Page.GetByRole(AriaRole.Dialog, new() { Name = "Confirm deletion" });
+            var dialog = Page.GetByRole(AriaRole.Dialog, new() { Name = "Delete Object", Exact = true });
             await remove.ClickAsync();
             await Expect(dialog).ToContainTextAsync(target);
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
             await Expect(dialog).ToBeHiddenAsync();
             await remove.ClickAsync();
+            var delete = dialog.GetByRole(AriaRole.Button, new() { Name = "Delete", Exact = true });
+            var confirmation = dialog.GetByLabel($"Type {target} to confirm");
+            await confirmation.FillAsync("report");
+            await Expect(delete).ToBeDisabledAsync();
+            await confirmation.FillAsync(target);
             var deleted = await Page.RunAndWaitForResponseAsync(
-                () => dialog.GetByRole(AriaRole.Button, new() { Name = "Delete" }).ClickAsync(),
+                () => delete.ClickAsync(),
                 r => r.Request.Method == "DELETE" && r.Url.Contains($"/{bucket}/objects/"));
             Assert.True(deleted.Ok);
             await Page.ReloadAsync();
