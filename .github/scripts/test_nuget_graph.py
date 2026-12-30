@@ -26,7 +26,7 @@ class NuGetGraphTests(unittest.TestCase):
             "libraries": libraries or {},
             "project": {
                 "restore": {"sdkAnalysisLevel": "11.0.100"},
-                "frameworks": {"net10.0": {"dependencies": dict.fromkeys(direct, {})}},
+                "frameworks": {"net10.0": {"dependencies": {name: {} for name in direct}}},
             },
         }))
 
