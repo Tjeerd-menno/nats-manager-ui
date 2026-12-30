@@ -12,11 +12,16 @@ it('refreshes configuration and retained messages when an edit reduces the strea
   const user = userEvent.setup();
   const stream = '/environments/env-1/jetstream/streams/orders';
   let maxMessages = 2;
+  let releaseMessages!: () => void;
+  const pendingMessages = new Promise<void>(resolve => { releaseMessages = resolve; });
   const messages = ['orders.old', 'orders.latest'].map((subject, i) => ({
     subject, sequence: i + 1, headers: {}, size: 4, timestamp: '2026-03-01',
   }));
   vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
-    if (url === `${stream}/messages`) return { data: messages.slice(-maxMessages) };
+    if (url === `${stream}/messages`) {
+      await pendingMessages;
+      return { data: messages.slice(-maxMessages) };
+    }
     const config = { name: 'orders', subjects: ['orders.>'], maxMessages, maxBytes: -1, replicas: 1 };
     const info = { ...config, messages: maxMessages, bytes: 4 * maxMessages, consumerCount: 0 };
     return { data: { config, info, consumers: [] } };
@@ -34,6 +39,9 @@ it('refreshes configuration and retained messages when an edit reduces the strea
     </EnvironmentContext.Provider>,
   );
 
+  expect(await screen.findByText('Message Browser')).toBeVisible();
+  expect(screen.getByText('Fetching messages...')).toBeInTheDocument();
+  releaseMessages();
   expect(await screen.findByText('orders.old')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Edit' }));
   const dialog = within(await screen.findByRole('dialog'));
@@ -72,6 +80,7 @@ it('refreshes both message count and visible messages after a confirmed purge', 
     </EnvironmentContext.Provider>,
   );
 
+  expect(await screen.findByText('Message Browser')).toBeVisible();
   expect(await screen.findByText('orders.new')).toBeInTheDocument();
   const count = screen.getByText('Messages').parentElement;
   expect(count).toHaveTextContent('Messages1');

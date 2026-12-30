@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import { apiClient } from '../../../api/client';
@@ -91,7 +91,14 @@ it('orders servers by health then ID and searches both names and IDs case-insens
   expect(names()).toEqual(['View relationships for East']);
 });
 
-it('lazily loads the topology graph only when the Topology tab is opened', async () => {
+it('lazily loads the topology graph only when the Topology tab is opened', async ({ onTestFinished }) => {
+  let releaseGraph!: () => void;
+  const gate = new Promise<void>(resolve => { releaseGraph = resolve; });
+  const graph = gate.then(() => vi.importActual('./ClusterTopologyGraph'));
+  const loadGraph = vi.fn(() => graph);
+  vi.doMock('./ClusterTopologyGraph', loadGraph);
+  onTestFinished(() => { vi.doUnmock('./ClusterTopologyGraph'); });
+
   const user = userEvent.setup();
   vi.spyOn(apiClient, 'get').mockResolvedValue({
     data: {
@@ -113,9 +120,16 @@ it('lazily loads the topology graph only when the Topology tab is opened', async
 
   openCluster();
   expect(await screen.findByText('Node 1')).toBeVisible();
+  expect(loadGraph).not.toHaveBeenCalled();
   expect(document.querySelector('.react-flow')).not.toBeInTheDocument();
 
   await user.click(screen.getByRole('tab', { name: 'Topology' }));
+  expect(screen.getByRole('status', { name: 'Loading topology' })).toBeVisible();
+  await waitFor(() => expect(loadGraph).toHaveBeenCalledOnce());
+  await act(async () => {
+    releaseGraph();
+    await graph;
+  });
   expect(await screen.findByText('srv-1')).toBeInTheDocument();
   expect(document.querySelector('.react-flow')).toBeInTheDocument();
 });

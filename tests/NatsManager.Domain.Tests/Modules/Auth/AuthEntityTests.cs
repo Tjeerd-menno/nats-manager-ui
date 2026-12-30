@@ -8,14 +8,15 @@ public sealed class UserTests
     [Fact]
     public void Create_WithValidParameters_ShouldCreateUser()
     {
-        var user = User.Create("admin", "Admin User", "hashed-password");
+        var clock = new TestClock();
+        var user = User.Create(clock, "admin", "Admin User", "hashed-password");
 
         user.Id.ShouldNotBe(Guid.Empty);
         user.Username.ShouldBe("admin");
         user.DisplayName.ShouldBe("Admin User");
         user.PasswordHash.ShouldBe("hashed-password");
         user.IsActive.ShouldBeTrue();
-        (user.CreatedAt - DateTimeOffset.UtcNow).Duration().ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        user.CreatedAt.ShouldBe(clock.UtcNow);
         user.LastLoginAt.ShouldBeNull();
     }
 
@@ -44,29 +45,41 @@ public sealed class UserTests
     [Fact]
     public void RecordFailedLogin_WhenThresholdReached_ShouldLockAccount()
     {
-        var user = User.Create("admin", "Admin", "hash");
+        var clock = new TestClock();
+        var user = User.Create(clock, "admin", "Admin", "hash");
 
-        for (var i = 0; i < User.DefaultLockoutThreshold; i++)
+        for (var i = 1; i < User.DefaultLockoutThreshold; i++)
         {
             user.RecordFailedLogin();
         }
 
+        user.IsLocked().ShouldBeFalse();
+        clock.UtcNow = clock.UtcNow.AddSeconds(-1);
+        user.RecordFailedLogin();
+
         user.FailedLoginAttempts.ShouldBe(User.DefaultLockoutThreshold);
         user.IsLocked().ShouldBeTrue();
         user.LockedUntil.ShouldNotBeNull();
-        (user.LockedUntil!.Value - DateTimeOffset.UtcNow.Add(User.DefaultLockoutDuration)).Duration().ShouldBeLessThan(TimeSpan.FromSeconds(5));
+        user.LockedUntil!.Value.ShouldBe(clock.UtcNow.Add(User.DefaultLockoutDuration));
     }
 
     [Fact]
     public void IsLocked_WhenLockoutExpired_ShouldReturnFalse()
     {
-        var user = User.Create("admin", "Admin", "hash");
+        var clock = new TestClock();
+        var user = User.Create(clock, "admin", "Admin", "hash");
+        var duration = TimeSpan.FromMilliseconds(1);
+        clock.UtcNow = clock.UtcNow.AddSeconds(-1);
         for (var i = 0; i < User.DefaultLockoutThreshold; i++)
         {
-            user.RecordFailedLogin(threshold: User.DefaultLockoutThreshold, lockoutDuration: TimeSpan.FromMilliseconds(1));
+            user.RecordFailedLogin(threshold: User.DefaultLockoutThreshold, lockoutDuration: duration);
         }
 
-        user.IsLocked(DateTimeOffset.UtcNow.AddHours(1)).ShouldBeFalse();
+        var expires = user.LockedUntil!.Value;
+        expires.ShouldBe(clock.UtcNow.Add(duration));
+        user.IsLocked(expires.AddTicks(-1)).ShouldBeTrue();
+        user.IsLocked(expires).ShouldBeFalse();
+        user.IsLocked(expires.AddHours(1)).ShouldBeFalse();
     }
 
     [Fact]
@@ -169,13 +182,15 @@ public sealed class UserTests
     [Fact]
     public void RecordLogin_ShouldSetLastLoginAt()
     {
-        var user = User.Create("admin", "Admin", "hash");
+        var clock = new TestClock();
+        var user = User.Create(clock, "admin", "Admin", "hash");
         user.LastLoginAt.ShouldBeNull();
 
+        clock.UtcNow = clock.UtcNow.AddSeconds(-1);
         user.RecordLogin();
 
         user.LastLoginAt.ShouldNotBeNull();
-        (user.LastLoginAt!.Value - DateTimeOffset.UtcNow).Duration().ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        user.LastLoginAt!.Value.ShouldBe(clock.UtcNow);
     }
 
     [Fact]
@@ -238,14 +253,16 @@ public sealed class UserRoleAssignmentTests
         var envId = Guid.NewGuid();
         var assignedBy = Guid.NewGuid();
 
-        var assignment = UserRoleAssignment.Create(userId, roleId, envId, assignedBy);
+        var clock = new TestClock();
+        var assignment = UserRoleAssignment.Create(clock, userId, roleId, envId, assignedBy);
 
         assignment.Id.ShouldNotBe(Guid.Empty);
         assignment.UserId.ShouldBe(userId);
         assignment.RoleId.ShouldBe(roleId);
         assignment.EnvironmentId.ShouldBe(envId);
         assignment.AssignedBy.ShouldBe(assignedBy);
-        (assignment.AssignedAt - DateTime.UtcNow).Duration().ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        assignment.AssignedAt.Kind.ShouldBe(DateTimeKind.Utc);
+        assignment.AssignedAt.ShouldBe(clock.UtcNow.UtcDateTime);
     }
 
     [Fact]

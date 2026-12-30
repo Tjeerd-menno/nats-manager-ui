@@ -34,20 +34,7 @@ const mockUseParams = vi.mocked(useParams);
 describe('ServicesPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it('shows select environment message when no env selected', () => {
-    mockUseEnvironmentContext.mockReturnValue({
-      selectedEnvironmentId: null,
-      selectEnvironment: vi.fn(),
-    });
-    mockUseServices.mockReturnValue({
-      data: undefined,
-      isLoading: false,
-    } as unknown as ReturnType<typeof useServices>);
-
-    renderWithProviders(<ServicesPage />);
-    expect(screen.getByText('Select an environment to view services.')).toBeInTheDocument();
+    mockUseParams.mockReset();
   });
 
   it('shows loading state', () => {
@@ -176,5 +163,19 @@ describe('ServicesPage', () => {
     expect(await screen.findByText('Subject must not contain whitespace')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
     expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it('shows select environment message when no env selected', () => {
+    mockUseEnvironmentContext.mockReturnValue({
+      selectedEnvironmentId: null,
+      selectEnvironment: vi.fn(),
+    });
+    mockUseServices.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+    } as unknown as ReturnType<typeof useServices>);
+
+    renderWithProviders(<ServicesPage />);
+    expect(screen.getByText('Select an environment to view services.')).toBeInTheDocument();
   });
 });

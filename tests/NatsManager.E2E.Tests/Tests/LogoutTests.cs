@@ -33,6 +33,7 @@ public sealed class LogoutTests(AppHostFixture fixture) : E2ETestBase(fixture)
     [Fact]
     public async Task SwitchingAccountsInSameTab_DropsPreviousSelectionAndLocalSearchResults()
     {
+        var environment = $"e2e-{Guid.NewGuid():N}"[..16];
         var username = $"reader{Guid.NewGuid():N}"[..16];
         var password = $"Aa1!{Guid.NewGuid():N}";
         var (client, handler) = await CreateAuthenticatedHttpClientAsync();
@@ -42,12 +43,24 @@ public sealed class LogoutTests(AppHostFixture fixture) : E2ETestBase(fixture)
             var response = await client.PostAsJsonAsync("/api/access-control/users",
                 new { username, displayName = username, password }, TestContext.Current.CancellationToken);
             response.EnsureSuccessStatusCode();
+            await RegisterNatsEnvironmentAsync(client, environment);
+            await CopyBackendCookiesToBrowserAsync(handler.CookieContainer);
         }
 
-        await LoginAndSetupEnvironmentAsync();
+        // Limit the first account's real choices to one, even when other tests share the server.
+        await Page.RouteAsync("**/api/environments?*pageSize=100*", route =>
+            route.ContinueAsync(new() { Url = $"{route.Request.Url}&search={environment}" }), new() { Times = 1 });
+        await NavigateAsync("/dashboard");
         var selector = Page.GetByPlaceholder("Select environment");
-        var environment = await selector.InputValueAsync();
-        Assert.NotEmpty(environment);
+        await Expect(selector).ToHaveValueAsync(environment, new() { Timeout = 10_000 });
+        // Keep the selector empty until the environment list has arrived.
+        var pendingList = new TaskCompletionSource<IRoute>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await Page.RouteAsync("**/api/environments?*pageSize=100*", route => pendingList.SetResult(route), new() { Times = 1 });
+        await Page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+        var list = await pendingList.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Expect(selector).ToHaveValueAsync(string.Empty, new() { Timeout = 10_000 });
+        await list.ContinueAsync();
+        await Expect(selector).ToHaveValueAsync(environment, new() { Timeout = 10_000 });
         await Page.RouteAsync("**/api/search?*", route => route.FulfillAsync(new() { Status = 503 }));
         var search = Page.GetByPlaceholder("Search bookmarks...");
         await search.FillAsync(environment);

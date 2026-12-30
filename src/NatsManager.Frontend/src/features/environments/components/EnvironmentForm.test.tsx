@@ -101,8 +101,9 @@ describe('EnvironmentForm', () => {
     const monitoringUrlInput = await screen.findByDisplayValue('http://localhost:8222');
     const pollingIntervalInput = screen.getByLabelText('Polling Interval (seconds)');
 
+    const monitoringUrl = 'https://monitoring.example.com:8222/'.padEnd(500, 'a');
     await user.clear(monitoringUrlInput);
-    await user.type(monitoringUrlInput, 'https://monitoring.example.com:8222');
+    await user.paste(monitoringUrl);
     await user.clear(pollingIntervalInput);
     await user.type(pollingIntervalInput, '15');
     await user.click(screen.getByRole('button', { name: 'Update' }));
@@ -110,7 +111,7 @@ describe('EnvironmentForm', () => {
     await waitFor(() => {
       expect(update).toHaveBeenCalledWith(expect.objectContaining({
         id: 'env-1',
-        monitoringUrl: 'https://monitoring.example.com:8222',
+        monitoringUrl,
         monitoringPollingIntervalSeconds: 15,
       }));
     });
@@ -126,16 +127,20 @@ describe('EnvironmentForm', () => {
 
     renderWithProviders(<EnvironmentForm {...defaultProps} />);
 
+    const monitoringUrl = 'http://localhost:8222/'.padEnd(500, 'a');
     await user.type(screen.getByPlaceholderText('production-us-east'), 'Local');
-    await user.type(screen.getByPlaceholderText('nats://localhost:4222'), 'nats://localhost:4222');
-    await user.type(screen.getByLabelText('Monitoring URL'), 'http://localhost:8222');
+    await user.click(screen.getByPlaceholderText('nats://localhost:4222'));
+    await user.paste('nats://localhost:4222');
+    await user.click(screen.getByLabelText('Monitoring URL'));
+    await user.paste(monitoringUrl);
     await user.type(screen.getByLabelText('Polling Interval (seconds)'), '15');
     await user.click(screen.getByRole('button', { name: 'Register' }));
 
     await waitFor(() => {
       expect(register).toHaveBeenCalledWith(expect.objectContaining({
         name: 'Local',
-        monitoringUrl: 'http://localhost:8222',
+        serverUrl: 'nats://localhost:4222',
+        monitoringUrl,
         monitoringPollingIntervalSeconds: 15,
       }));
     });

@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../api/client';
 import { apiEndpoints } from '../../../api/endpoints';
 import { queryKeys } from '../../../api/queryKeys';
+import { refreshList } from '../../../api/refreshList';
 import type { ListResponse } from '../../../api/types';
 import type { ObjectBucketInfo, ObjectInfo, CreateObjectBucketRequest } from '../types';
 
@@ -44,7 +45,7 @@ export function useCreateObjectBucket(environmentId: string | null) {
     mutationFn: async (data: CreateObjectBucketRequest) => {
       await apiClient.post(apiEndpoints.objectBuckets(environmentId), data);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.objectBuckets(environmentId) }),
+    onSuccess: () => refreshList(queryClient, queryKeys.objectBuckets(environmentId)),
   });
 }
 
@@ -58,7 +59,7 @@ export function useDeleteObjectBucket() {
         headers: { 'X-Confirm': 'true' },
       });
     },
-    onSuccess: (_, { environmentId }) => queryClient.invalidateQueries({ queryKey: queryKeys.objectBuckets(environmentId) }),
+    onSuccess: (_, { environmentId }) => refreshList(queryClient, queryKeys.objectBuckets(environmentId)),
   });
 }
 
@@ -73,7 +74,7 @@ export function useUploadObject(environmentId: string | null, bucketName: string
         { headers: { 'Content-Type': file.type || 'application/octet-stream' } }
       );
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.objects(environmentId, bucketName) }),
+    onSuccess: () => refreshList(queryClient, queryKeys.objects(environmentId, bucketName)),
   });
 }
 
@@ -85,6 +86,6 @@ export function useDeleteObject() {
         headers: { 'X-Confirm': 'true' },
       });
     },
-    onSuccess: (_, { environmentId, bucketName }) => queryClient.invalidateQueries({ queryKey: queryKeys.objects(environmentId, bucketName) }),
+    onSuccess: (_, { environmentId, bucketName }) => refreshList(queryClient, queryKeys.objects(environmentId, bucketName)),
   });
 }

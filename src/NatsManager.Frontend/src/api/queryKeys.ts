@@ -1,10 +1,12 @@
 import type { PaginatedQueryParams } from './types';
 
+const environmentListRoot = () => ['environments', 'list'] as const;
 const kvKeysRoot = (environmentId: string | null, bucketName?: string) => ['kv', 'keys', environmentId, bucketName ?? null] as const;
 
 export const queryKeys = {
   environments: () => ['environments'] as const,
-  environmentList: (params?: PaginatedQueryParams) => ['environments', 'list', params ?? null] as const,
+  environmentListRoot,
+  environmentList: (params?: PaginatedQueryParams) => [...environmentListRoot(), params ?? null] as const,
   environmentDetail: (id?: string) => ['environments', 'detail', id ?? null] as const,
   dashboardRoot: () => ['dashboard'] as const,
   dashboard: (environmentId: string | null) => ['dashboard', environmentId] as const,

@@ -29,7 +29,18 @@ public sealed class AuditEvent
         Outcome outcome,
         string? details,
         AuditSource source)
+        => Create(TimeProvider.System, (actorId, actorName), actionType, target, outcome, details, source);
+
+    internal static AuditEvent Create(
+        TimeProvider clock,
+        (Guid? Id, string Name) actor,
+        ActionType actionType,
+        AuditTarget target,
+        Outcome outcome,
+        string? details,
+        AuditSource source)
     {
+        var (actorId, actorName) = actor;
         ArgumentException.ThrowIfNullOrWhiteSpace(actorName);
         var (resourceType, resourceId, resourceName, environmentId) = target;
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceId);
@@ -38,7 +49,7 @@ public sealed class AuditEvent
         return new AuditEvent
         {
             Id = Guid.NewGuid(),
-            Timestamp = DateTimeOffset.UtcNow,
+            Timestamp = clock.GetUtcNow(),
             ActorId = actorId,
             ActorName = actorName.Trim(),
             ActionType = actionType,

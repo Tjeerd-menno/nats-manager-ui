@@ -47,7 +47,16 @@ public sealed partial class NatsConnectionFactory(
             };
 
             var connection = new NatsConnection(opts);
-            await connection.ConnectAsync();
+            try
+            {
+                await connection.ConnectAsync().AsTask().WaitAsync(cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            catch
+            {
+                await connection.DisposeAsync();
+                throw;
+            }
 
             _connections[environmentId] = connection;
             LogConnectionEstablished(environment.Name, environment.ServerUrl);

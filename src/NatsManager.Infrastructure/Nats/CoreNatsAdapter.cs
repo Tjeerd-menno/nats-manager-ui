@@ -295,6 +295,9 @@ public sealed partial class CoreNatsAdapter(
                 ReplyTo: msg.ReplyTo,
                 IsBinary: isBinary);
         }
+
+        // The NATS client can complete its message channel normally on cancellation.
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     private static string ExtractHost(NatsConnection connection)

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using NATS.Client.Core;
 using NATS.Client.JetStream;
@@ -11,8 +10,12 @@ namespace NatsManager.Infrastructure.Nats;
 
 public sealed partial class NatsHealthChecker(
     ICredentialEncryptionService encryptionService,
-    ILogger<NatsHealthChecker> logger) : INatsHealthChecker
+    ILogger<NatsHealthChecker> logger,
+    TimeProvider timeProvider) : INatsHealthChecker
 {
+    public NatsHealthChecker(ICredentialEncryptionService encryptionService, ILogger<NatsHealthChecker> logger)
+        : this(encryptionService, logger, TimeProvider.System) { }
+
     private static readonly TimeSpan ConnectionTimeout = TimeSpan.FromSeconds(10);
 
     public async Task<TestConnectionResult> CheckHealthAsync(Environment environment, CancellationToken cancellationToken = default)
@@ -30,7 +33,7 @@ public sealed partial class NatsHealthChecker(
     public async Task<TestConnectionResult> CheckHealthAsync(string serverUrl, string? credentialReference, CancellationToken cancellationToken = default) => await CheckHealthCoreAsync(serverUrl, CredentialType.None, null, cancellationToken);
     private async Task<TestConnectionResult> CheckHealthCoreAsync(string serverUrl, CredentialType credentialType, string? credential, CancellationToken cancellationToken)
     {
-        var sw = Stopwatch.StartNew();
+        var started = timeProvider.GetTimestamp();
 
         try
         {
@@ -47,7 +50,7 @@ public sealed partial class NatsHealthChecker(
             cts.CancelAfter(ConnectionTimeout);
             await connection.ConnectAsync();
 
-            sw.Stop();
+            var latencyMs = (int)timeProvider.GetElapsedTime(started).TotalMilliseconds;
 
             var serverVersion = connection.ServerInfo?.Version;
             var jetStreamAvailable = false;
@@ -64,17 +67,16 @@ public sealed partial class NatsHealthChecker(
                 // JetStream not available, that's fine
             }
 
-            LogHealthCheckSuccess(serverUrl, (int)sw.ElapsedMilliseconds);
+            LogHealthCheckSuccess(serverUrl, latencyMs);
 
             return new TestConnectionResult(
                 Reachable: true,
-                LatencyMs: (int)sw.ElapsedMilliseconds,
+                LatencyMs: latencyMs,
                 ServerVersion: serverVersion,
                 JetStreamAvailable: jetStreamAvailable);
         }
         catch (Exception ex)
         {
-            sw.Stop();
             LogHealthCheckFailed(serverUrl, ex.Message);
 
             return new TestConnectionResult(

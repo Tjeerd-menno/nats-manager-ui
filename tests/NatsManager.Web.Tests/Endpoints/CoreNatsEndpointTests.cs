@@ -54,19 +54,21 @@ public sealed class CoreNatsEndpointTests : IClassFixture<NatsManagerWebAppFacto
         body!.Count.ShouldBe(1);
     }
 
-    [Fact]
-    public async Task GetSubjects_WhenMonitoringUnavailable_Returns200WithEmptyListAndUnavailableHeader()
+    [Theory]
+    [InlineData(true, "monitoring")]
+    [InlineData(false, "unavailable")]
+    public async Task GetSubjects_WhenEmpty_ReportsMonitoringAvailability(bool available, string expectedSource)
     {
         var ct = TestContext.Current.CancellationToken;
         var envId = Guid.NewGuid();
         _factory.CoreNatsAdapter.ListSubjectsAsync(envId, Arg.Any<CancellationToken>())
-            .Returns(new ListSubjectsResult([], IsMonitoringAvailable: false));
+            .Returns(new ListSubjectsResult([], IsMonitoringAvailable: available));
 
         var response = await _client.GetAsync($"/api/environments/{envId}/core-nats/subjects", ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         response.Headers.TryGetValues("X-Subjects-Source", out var headerValues).ShouldBeTrue();
-        headerValues!.First().ShouldBe("unavailable");
+        headerValues!.Single().ShouldBe(expectedSource);
         var body = await response.Content.ReadFromJsonAsync<List<NatsSubjectInfo>>(ct);
         body.ShouldNotBeNull();
         body!.Count.ShouldBe(0);

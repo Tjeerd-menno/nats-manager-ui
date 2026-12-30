@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { monitoringEnvironmentStateCollection, monitoringSnapshotsCollection } from '../../../read-model/collections';
 import { useMonitoringHub } from './useMonitoringHub';
 
 const signalRMocks = vi.hoisted(() => ({
@@ -54,25 +55,13 @@ import { apiClient } from '../../../api/client';
 
 describe('useMonitoringHub', () => {
   beforeEach(() => {
+    for (const collection of [monitoringSnapshotsCollection, monitoringEnvironmentStateCollection]) {
+      if (collection.size > 0) collection.delete([...collection.keys()]);
+    }
     vi.clearAllMocks();
     signalRMocks.start.mockResolvedValue(undefined);
     signalRMocks.stop.mockResolvedValue(undefined);
     signalRMocks.invoke.mockResolvedValue(undefined);
-  });
-
-  it('returns not configured and does not start SignalR when history returns 400', async () => {
-    vi.mocked(apiClient.get).mockRejectedValueOnce({
-      isAxiosError: true,
-      response: { status: 400 },
-    });
-
-    const { result } = renderHook(() => useMonitoringHub('env-1'));
-
-    await waitFor(() => expect(result.current.isNotConfigured).toBe(true));
-
-    expect(result.current.connectionStatus).toBe('disconnected');
-    expect(result.current.snapshots).toEqual([]);
-    expect(signalRMocks.builder).not.toHaveBeenCalled();
   });
 
   it('distinguishes a missing environment from disabled monitoring without starting a hub', async () => {
@@ -162,6 +151,21 @@ describe('useMonitoringHub', () => {
     expect(result.current.latestSnapshot?.environmentId).toBe('env-1');
     expect(signalRMocks.start).toHaveBeenCalled();
     expect(signalRMocks.invoke).toHaveBeenCalledWith('SubscribeToEnvironment', 'env-1');
+  });
+
+  it('returns not configured and does not start SignalR when history returns 400', async () => {
+    vi.mocked(apiClient.get).mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 400 },
+    });
+
+    const { result } = renderHook(() => useMonitoringHub('env-1'));
+
+    await waitFor(() => expect(result.current.isNotConfigured).toBe(true));
+
+    expect(result.current.connectionStatus).toBe('disconnected');
+    expect(result.current.snapshots).toEqual([]);
+    expect(signalRMocks.builder).not.toHaveBeenCalled();
   });
 });
 

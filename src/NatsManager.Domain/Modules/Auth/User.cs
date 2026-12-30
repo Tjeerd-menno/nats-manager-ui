@@ -18,20 +18,26 @@ public sealed class User
     public int FailedLoginAttempts { get; private set; }
     public DateTimeOffset? LockedUntil { get; private set; }
 
+    private TimeProvider Clock { get; init; } = TimeProvider.System;
+
     private User() { }
 
     public static User Create(string username, string displayName, string passwordHash)
+        => Create(TimeProvider.System, username, displayName, passwordHash);
+
+    internal static User Create(TimeProvider clock, string username, string displayName, string passwordHash)
     {
         Validate(username, displayName, passwordHash);
 
         return new User
         {
+            Clock = clock,
             Id = Guid.NewGuid(),
             Username = username.Trim(),
             DisplayName = displayName.Trim(),
             PasswordHash = passwordHash,
             IsActive = true,
-            CreatedAt = DateTimeOffset.UtcNow
+            CreatedAt = clock.GetUtcNow()
         };
     }
 
@@ -62,7 +68,7 @@ public sealed class User
     /// </summary>
     public void RecordLogin()
     {
-        LastLoginAt = DateTimeOffset.UtcNow;
+        LastLoginAt = Clock.GetUtcNow();
         FailedLoginAttempts = 0;
         LockedUntil = null;
     }
@@ -88,7 +94,7 @@ public sealed class User
 
         if (FailedLoginAttempts >= threshold)
         {
-            LockedUntil = DateTimeOffset.UtcNow.Add(lockoutDuration ?? DefaultLockoutDuration);
+            LockedUntil = Clock.GetUtcNow().Add(lockoutDuration ?? DefaultLockoutDuration);
         }
     }
 
@@ -96,7 +102,7 @@ public sealed class User
     /// True while an active temporary lockout window is in effect.
     /// </summary>
     public bool IsLocked(DateTimeOffset? now = null)
-        => LockedUntil is { } until && until > (now ?? DateTimeOffset.UtcNow);
+        => LockedUntil is { } until && until > (now ?? Clock.GetUtcNow());
 
     public void Activate() => IsActive = true;
 

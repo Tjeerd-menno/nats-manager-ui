@@ -9,7 +9,8 @@ public sealed class EnvironmentTests
     [Fact]
     public void Create_WithValidParameters_ShouldCreateEnvironment()
     {
-        var env = Environment.Create("Test Env", "nats://localhost:4222");
+        var clock = new TestClock();
+        var env = Environment.Create(clock, "Test Env", "nats://localhost:4222");
 
         env.Id.ShouldNotBe(Guid.Empty);
         env.Name.ShouldBe("Test Env");
@@ -21,8 +22,8 @@ public sealed class EnvironmentTests
         env.IsProduction.ShouldBeFalse();
         env.ConnectionStatus.ShouldBe(ConnectionStatus.Unknown);
         env.LastSuccessfulContact.ShouldBeNull();
-        (env.CreatedAt - DateTimeOffset.UtcNow).Duration().ShouldBeLessThan(TimeSpan.FromSeconds(2));
-        (env.UpdatedAt - DateTimeOffset.UtcNow).Duration().ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        env.CreatedAt.ShouldBe(clock.UtcNow);
+        env.UpdatedAt.ShouldBe(env.CreatedAt);
     }
 
     [Fact]
@@ -86,11 +87,14 @@ public sealed class EnvironmentTests
         env.Description.ShouldBe("desc");
     }
 
-    [Fact]
-    public void Update_WithValidParameters_ShouldUpdateProperties()
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public void Update_WithValidParameters_ShouldUpdateProperties(int seconds)
     {
-        var env = Environment.Create("Original", "nats://original:4222");
-        var originalUpdatedAt = env.UpdatedAt;
+        var clock = new TestClock();
+        var env = Environment.Create(clock, "Original", "nats://original:4222");
+        clock.UtcNow = clock.UtcNow.AddSeconds(seconds);
 
         env.Update("Updated", "nats://updated:4222", description: "New desc", isProduction: true);
 
@@ -98,7 +102,7 @@ public sealed class EnvironmentTests
         env.ServerUrl.ShouldBe("nats://updated:4222");
         env.Description.ShouldBe("New desc");
         env.IsProduction.ShouldBeTrue();
-        env.UpdatedAt.ShouldBeGreaterThanOrEqualTo(originalUpdatedAt);
+        env.UpdatedAt.ShouldBe(clock.UtcNow);
     }
 
     [Theory]
@@ -214,14 +218,17 @@ public sealed class EnvironmentTests
     [Fact]
     public void UpdateConnectionStatus_ToAvailable_ShouldSetLastSuccessfulContact()
     {
-        var env = Environment.Create("Test", "nats://localhost:4222");
+        var clock = new TestClock();
+        var env = Environment.Create(clock, "Test", "nats://localhost:4222");
         env.LastSuccessfulContact.ShouldBeNull();
 
+        clock.UtcNow = clock.UtcNow.AddSeconds(-1);
         env.UpdateConnectionStatus(ConnectionStatus.Available);
 
         env.ConnectionStatus.ShouldBe(ConnectionStatus.Available);
         env.LastSuccessfulContact.ShouldNotBeNull();
-        (env.LastSuccessfulContact!.Value - DateTimeOffset.UtcNow).Duration().ShouldBeLessThan(TimeSpan.FromSeconds(2));
+        env.LastSuccessfulContact!.Value.ShouldBe(clock.UtcNow);
+        env.UpdatedAt.ShouldBe(clock.UtcNow);
     }
 
     [Fact]

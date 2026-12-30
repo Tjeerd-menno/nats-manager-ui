@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../api/client';
 import { apiEndpoints } from '../../../api/endpoints';
 import { queryKeys } from '../../../api/queryKeys';
+import { refreshList } from '../../../api/refreshList';
 import type { PaginatedResult, PaginatedQueryParams } from '../../../api/types';
 import type { StreamListItem, StreamDetail, ConsumerInfo, CreateStreamRequest, UpdateStreamRequest, CreateConsumerRequest, StreamMessageItem } from '../types';
 import { syncConsumer, syncStreamDetail, syncStreams } from '../../../read-model/sync/jetstream-query-sync';
@@ -9,10 +10,10 @@ import { syncConsumer, syncStreamDetail, syncStreams } from '../../../read-model
 export function useStreams(environmentId: string | null, params?: PaginatedQueryParams) {
   return useQuery({
     queryKey: queryKeys.streams(environmentId, params),
-    queryFn: async () => {
-      const response = await apiClient.get(apiEndpoints.streamList(environmentId), { params });
+    queryFn: async ({ signal }) => {
+      const response = await apiClient.get(apiEndpoints.streamList(environmentId), { params, signal });
       const data = response.data as PaginatedResult<StreamListItem>;
-      if (environmentId) syncStreams(environmentId, data.items);
+      if (environmentId && !signal.aborted) syncStreams(environmentId, data.items);
       return data;
     },
     enabled: !!environmentId,
@@ -51,16 +52,16 @@ export function useCreateStream(environmentId: string | null) {
     mutationFn: async (data: CreateStreamRequest) => {
       await apiClient.post(apiEndpoints.streamList(environmentId), data);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.streamsRoot(environmentId) }),
+    onSuccess: () => refreshList(queryClient, queryKeys.streamsRoot(environmentId)),
   });
 }
 
 function useInvalidateStream(environmentId: string | null) {
   const queryClient = useQueryClient();
   return (streamName: string) => Promise.all([
-    queryClient.invalidateQueries({ queryKey: queryKeys.streamsRoot(environmentId) }),
+    refreshList(queryClient, queryKeys.streamsRoot(environmentId)),
     queryClient.invalidateQueries({ queryKey: queryKeys.streamDetail(environmentId, streamName) }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.streamMessagesRoot(environmentId, streamName) }),
+    refreshList(queryClient, queryKeys.streamMessagesRoot(environmentId, streamName)),
   ]);
 }
 
@@ -82,7 +83,7 @@ export function useDeleteStream(environmentId: string | null) {
         headers: { 'X-Confirm': 'true' },
       });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.streamsRoot(environmentId) }),
+    onSuccess: () => refreshList(queryClient, queryKeys.streamsRoot(environmentId)),
   });
 }
 
@@ -106,7 +107,7 @@ export function useCreateConsumer(environmentId: string | null, streamName: stri
     },
     onSuccess: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.streamDetail(environmentId, streamName) }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.streamsRoot(environmentId) }),
+      refreshList(queryClient, queryKeys.streamsRoot(environmentId)),
     ]),
   });
 }
@@ -121,7 +122,7 @@ export function useDeleteConsumer(environmentId: string | null, streamName: stri
     },
     onSuccess: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.streamDetail(environmentId, streamName) }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.streamsRoot(environmentId) }),
+      refreshList(queryClient, queryKeys.streamsRoot(environmentId)),
     ]),
   });
 }

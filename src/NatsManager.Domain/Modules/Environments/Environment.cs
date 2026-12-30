@@ -19,9 +19,21 @@ public sealed class Environment
     public string? MonitoringUrl { get; private set; }
     public int? MonitoringPollingIntervalSeconds { get; private set; }
 
+    private TimeProvider Clock { get; init; } = TimeProvider.System;
+
     private Environment() { }
 
     public static Environment Create(
+        string name,
+        string serverUrl,
+        string? description = null,
+        CredentialType credentialType = CredentialType.None,
+        string? credentialReference = null,
+        bool isProduction = false)
+        => Create(TimeProvider.System, name, serverUrl, description, credentialType, credentialReference, isProduction);
+
+    internal static Environment Create(
+        TimeProvider clock,
         string name,
         string serverUrl,
         string? description = null,
@@ -37,9 +49,10 @@ public sealed class Environment
 
         ValidateCredentialInvariant(credentialType, credentialReference);
 
-        var now = DateTimeOffset.UtcNow;
+        var now = clock.GetUtcNow();
         return new Environment
         {
+            Clock = clock,
             Id = Guid.NewGuid(),
             Name = name.Trim(),
             Description = description?.Trim() ?? string.Empty,
@@ -92,7 +105,7 @@ public sealed class Environment
         CredentialType = credentialType;
         CredentialReference = finalReference;
         IsProduction = isProduction;
-        UpdatedAt = DateTimeOffset.UtcNow;
+        UpdatedAt = Clock.GetUtcNow();
     }
 
     private static void ValidateCredentialInvariant(CredentialType credentialType, string? credentialReference)
@@ -136,27 +149,27 @@ public sealed class Environment
 
         MonitoringUrl = normalizedMonitoringUrl;
         MonitoringPollingIntervalSeconds = pollingIntervalSeconds;
-        UpdatedAt = DateTimeOffset.UtcNow;
+        UpdatedAt = Clock.GetUtcNow();
     }
 
     public void UpdateConnectionStatus(ConnectionStatus status)
     {
         ConnectionStatus = status;
         if (status == ConnectionStatus.Available)
-            LastSuccessfulContact = DateTimeOffset.UtcNow;
-        UpdatedAt = DateTimeOffset.UtcNow;
+            LastSuccessfulContact = Clock.GetUtcNow();
+        UpdatedAt = Clock.GetUtcNow();
     }
 
     public void Enable()
     {
         IsEnabled = true;
         ConnectionStatus = ConnectionStatus.Unknown;
-        UpdatedAt = DateTimeOffset.UtcNow;
+        UpdatedAt = Clock.GetUtcNow();
     }
 
     public void Disable()
     {
         IsEnabled = false;
-        UpdatedAt = DateTimeOffset.UtcNow;
+        UpdatedAt = Clock.GetUtcNow();
     }
 }

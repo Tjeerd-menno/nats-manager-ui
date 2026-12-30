@@ -42,20 +42,7 @@ const mockUseParams = vi.mocked(useParams);
 describe('ObjectStorePage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  it('shows select environment message when no env selected', () => {
-    mockUseEnvironmentContext.mockReturnValue({
-      selectedEnvironmentId: null,
-      selectEnvironment: vi.fn(),
-    });
-    mockUseObjectBuckets.mockReturnValue({
-      data: undefined,
-      isLoading: false,
-    } as unknown as ReturnType<typeof useObjectBuckets>);
-
-    renderWithProviders(<ObjectStorePage />);
-    expect(screen.getByText('Select an environment to view object store buckets.')).toBeInTheDocument();
+    mockUseParams.mockReset();
   });
 
   it('shows loading state', () => {
@@ -147,5 +134,19 @@ describe('ObjectStorePage', () => {
     expect(await screen.findByText('Object name contains invalid path characters')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Upload' })).toBeDisabled();
     expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('shows select environment message when no env selected', () => {
+    mockUseEnvironmentContext.mockReturnValue({
+      selectedEnvironmentId: null,
+      selectEnvironment: vi.fn(),
+    });
+    mockUseObjectBuckets.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+    } as unknown as ReturnType<typeof useObjectBuckets>);
+
+    renderWithProviders(<ObjectStorePage />);
+    expect(screen.getByText('Select an environment to view object store buckets.')).toBeInTheDocument();
   });
 });

@@ -20,6 +20,40 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
     }
 
     [Fact]
+    public async Task CreateBucket_WhenInitialListArrivesLate_ShowsNewBucket()
+    {
+        var bucketName = $"e2e-late-{Guid.NewGuid():N}"[..20];
+        var firstList = new TaskCompletionSource<IRoute>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await Page.RouteAsync("**/api/environments/*/kv/buckets", route => firstList.SetResult(route), new() { Times = 1 });
+
+        var envId = await LoginAndSetupEnvironmentAsync("/kv/buckets");
+        var pending = await firstList.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        // Hold the pre-create snapshot until the refreshed list shows the new bucket.
+        var oldList = await pending.FetchAsync();
+        Assert.True(oldList.Ok);
+        Assert.DoesNotContain(bucketName, await oldList.TextAsync());
+
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Create Bucket" }).ClickAsync();
+        await Page.GetByLabel("Bucket Name").FillAsync(bucketName);
+        var created = await Page.RunAndWaitForResponseAsync(
+            () => Page.GetByRole(AriaRole.Button, new() { Name = "Create", Exact = true }).ClickAsync(),
+            r => r.Request.Method == "POST" && r.Url.EndsWith($"/api/environments/{envId}/kv/buckets", StringComparison.Ordinal));
+        Assert.True(created.Ok);
+        await created.FinishedAsync();
+
+        var cell = Page.GetByRole(AriaRole.Cell, new() { Name = bucketName, Exact = true });
+        try
+        {
+            await Expect(cell).ToBeVisibleAsync(new() { Timeout = 10_000 });
+        }
+        finally
+        {
+            await pending.FulfillAsync(new() { Response = oldList });
+        }
+        await Expect(cell).ToBeVisibleAsync(new() { Timeout = 10_000 });
+    }
+
+    [Fact]
     public async Task CanViewBucketDetail()
     {
         var bucketName = $"e2e-kvd-{Guid.NewGuid():N}"[..16];
@@ -80,7 +114,10 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
     {
         var bucketName = $"e2e-kvdel-{Guid.NewGuid():N}"[..16];
 
-        await LoginAndSetupEnvironmentAsync("/kv/buckets");
+        var envId = await LoginAndSetupEnvironmentAsync("/kv/buckets");
+        var bucketsPath = $"/api/environments/{envId}/kv/buckets";
+        bool IsBucketList(IResponse response) =>
+            response.Request.Method == "GET" && new Uri(response.Url).AbsolutePath == bucketsPath;
 
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Key-Value Store" }))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });
@@ -93,7 +130,7 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
         // Wait for bucket to appear
         await Expect(Page.GetByRole(AriaRole.Cell, new() { Name = bucketName, Exact = true }))
             .ToBeVisibleAsync(new() { Timeout = 10_000 });
-        await Page.WaitForTimeoutAsync(500);
+        await Expect(Page.GetByRole(AriaRole.Dialog)).ToHaveCountAsync(0);
 
         // Click the delete button (trash icon) in the bucket row
         var bucketRow = Page.GetByRole(AriaRole.Row).Filter(new() { HasText = bucketName });
@@ -104,9 +141,16 @@ public sealed class KeyValueTests(AppHostFixture fixture) : E2ETestBase(fixture)
         await Page.GetByRole(AriaRole.Dialog).GetByRole(AriaRole.Button, new() { Name = "Delete" }).ClickAsync();
 
         await Expect(bucketRow).ToHaveCountAsync(0);
-        await Page.ReloadAsync();
+        var afterReload = await Page.RunAndWaitForResponseAsync(() => Page.ReloadAsync(), IsBucketList);
+        Assert.Equal(200, afterReload.Status);
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Create Bucket" })).ToBeVisibleAsync();
+        var items = (await afterReload.JsonAsync())!.Value.GetProperty("items");
+        var loaded = items.GetArrayLength() == 0
+            ? Page.GetByText("No KV buckets found in this environment", new() { Exact = true })
+            : Page.GetByRole(AriaRole.Cell, new() { Name = items[0].GetProperty("bucketName").GetString(), Exact = true });
+        await Expect(loaded).ToBeVisibleAsync(new() { Timeout = 10_000 });
         await Expect(bucketRow).ToHaveCountAsync(0);
+        Assert.DoesNotContain(items.EnumerateArray(), item => item.GetProperty("bucketName").GetString() == bucketName);
     }
 
     [Fact]
