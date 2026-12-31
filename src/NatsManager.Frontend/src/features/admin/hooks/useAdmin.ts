@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../api/client';
 import { apiEndpoints } from '../../../api/endpoints';
 import { queryKeys } from '../../../api/queryKeys';
+import { refreshList } from '../../../api/refreshList';
 import type { Role, User, UserRole } from '../types';
 
 export function useUsers() {
@@ -44,7 +45,7 @@ export function useCreateUser() {
       const response = await apiClient.post(apiEndpoints.users(), data);
       return response.data as { id: string };
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.users() }),
+    onSuccess: () => refreshList(queryClient, queryKeys.users()),
   });
 }
 
@@ -54,7 +55,7 @@ export function useDeactivateUser() {
     mutationFn: async (userId: string) => {
       await apiClient.delete(`${apiEndpoints.users()}/${userId}`);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.users() }),
+    onSuccess: () => refreshList(queryClient, queryKeys.users()),
   });
 }
 
@@ -64,7 +65,7 @@ export function useAssignRole() {
     mutationFn: async ({ userId, roleId, environmentId }: { userId: string; roleId: string; environmentId?: string }) => {
       await apiClient.post(apiEndpoints.userRoles(userId), { roleId, environmentId });
     },
-    onSuccess: (_data, variables) => queryClient.invalidateQueries({ queryKey: queryKeys.userRoles(variables.userId) }),
+    onSuccess: (_data, variables) => refreshList(queryClient, queryKeys.userRoles(variables.userId)),
   });
 }
 
@@ -74,6 +75,6 @@ export function useRevokeRole() {
     mutationFn: async ({ userId, assignmentId }: { userId: string; assignmentId: string }) => {
       await apiClient.delete(apiEndpoints.userRole(userId, assignmentId));
     },
-    onSuccess: (_data, variables) => queryClient.invalidateQueries({ queryKey: queryKeys.userRoles(variables.userId) }),
+    onSuccess: (_data, variables) => refreshList(queryClient, queryKeys.userRoles(variables.userId)),
   });
 }

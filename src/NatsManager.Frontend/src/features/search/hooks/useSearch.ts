@@ -1,13 +1,15 @@
 import { useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../../api/client';
+import { queryKeys } from '../../../api/queryKeys';
+import { refreshList } from '../../../api/refreshList';
 import type { SearchResult, BookmarkDto, UserPreferenceDto, CreateBookmarkRequest } from '../types';
 import { useGlobalResourceSearch } from '../../../read-model/hooks/use-global-resource-search';
 import { syncSearchResults } from '../../../read-model/sync/resource-query-sync';
 
 export function useSearch(query: string, resourceType?: string) {
   const serverSearch = useQuery({
-    queryKey: ['search', query, resourceType],
+    queryKey: queryKeys.search(query, resourceType),
     queryFn: async ({ signal }) => {
       const params: Record<string, string> = { q: query };
       if (resourceType) params.type = resourceType;
@@ -45,7 +47,7 @@ export function useSearch(query: string, resourceType?: string) {
 
 export function useBookmarks() {
   return useQuery({
-    queryKey: ['bookmarks'],
+    queryKey: queryKeys.bookmarks(),
     queryFn: async () => {
       const res = await apiClient.get<BookmarkDto[]>('/bookmarks');
       return res.data;
@@ -55,7 +57,7 @@ export function useBookmarks() {
 
 function useInvalidateBookmarks() {
   const queryClient = useQueryClient();
-  return () => Promise.all(['bookmarks', 'search'].map(key => queryClient.invalidateQueries({ queryKey: [key] })));
+  return () => Promise.all([queryKeys.bookmarks(), queryKeys.searchRoot()].map(queryKey => refreshList(queryClient, queryKey)));
 }
 
 export function useCreateBookmark() {
@@ -80,7 +82,7 @@ export function useDeleteBookmark() {
 
 export function usePreferences() {
   return useQuery({
-    queryKey: ['preferences'],
+    queryKey: queryKeys.preferences(),
     queryFn: async () => {
       const res = await apiClient.get<UserPreferenceDto[]>('/preferences');
       return res.data;
@@ -94,6 +96,6 @@ export function useSetPreference() {
     mutationFn: async ({ key, value }: { key: string; value: string }) => {
       await apiClient.put(`/preferences/${key}`, { value });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['preferences'] }),
+    onSuccess: () => refreshList(queryClient, queryKeys.preferences()),
   });
 }

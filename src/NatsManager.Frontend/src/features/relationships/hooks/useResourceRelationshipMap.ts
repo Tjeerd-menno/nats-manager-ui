@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
 import { useAppNavigate } from '../../../shared/useAppNavigate';
 import { apiClient } from '../../../api/client';
+import { queryKeys } from '../../../api/queryKeys';
 import type { RelationshipMap, ResourceType, MapFilter, ResourceNode } from '../types';
 import { syncRelationshipMap } from '../../../read-model/sync/relationship-map-sync';
 
@@ -36,8 +37,7 @@ export function useResourceRelationshipMap({
   const healthStates = filters.healthStates ?? null;
 
   const query = useQuery<RelationshipMap>({
-    queryKey: [
-      'relationship-map',
+    queryKey: queryKeys.relationshipMap({
       environmentId,
       resourceType,
       resourceId,
@@ -47,10 +47,10 @@ export function useResourceRelationshipMap({
       minimumConfidence,
       includeInferred,
       includeStale,
-      resourceTypes?.join(',') ?? '',
-      relationshipTypes?.join(',') ?? '',
-      healthStates?.join(',') ?? '',
-    ],
+      resourceTypes: resourceTypes?.join(',') ?? '',
+      relationshipTypes: relationshipTypes?.join(',') ?? '',
+      healthStates: healthStates?.join(',') ?? '',
+    }),
     queryFn: async ({ signal }) => {
       const params = new URLSearchParams({
         resourceType: resourceType!,
@@ -94,7 +94,7 @@ export function useResourceRelationshipMap({
       params.delete('id');
       navigate(`/environments/${environmentId}/relationships?${params.toString()}`, { state: location.state });
     },
-    [environmentId, location.search, location.state, navigate]
+    [environmentId, location.search, location.state, navigate, setSelectedNode]
   );
 
   const openDetails = useCallback(

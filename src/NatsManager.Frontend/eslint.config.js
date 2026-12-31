@@ -20,4 +20,14 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/api/queryKeys.ts', '**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "Property[key.name='queryKey'][value.type='ArrayExpression']",
+        message: 'Use queryKeys.* from src/api/queryKeys.ts instead of an inline queryKey array literal.',
+      }],
+    },
+  },
 ])

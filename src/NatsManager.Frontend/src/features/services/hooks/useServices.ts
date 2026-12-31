@@ -1,5 +1,6 @@
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiClient } from '../../../api/client';
+import { queryKeys } from '../../../api/queryKeys';
 import type { ServiceInfo } from '../types';
 
 async function fetchServices(environmentId: string | null) {
@@ -9,7 +10,7 @@ async function fetchServices(environmentId: string | null) {
 
 export function useServices(environmentId: string | null) {
   return useQuery({
-    queryKey: ['services', environmentId],
+    queryKey: queryKeys.services(environmentId),
     queryFn: () => fetchServices(environmentId),
     enabled: !!environmentId,
   });
@@ -17,7 +18,7 @@ export function useServices(environmentId: string | null) {
 
 export function useService(environmentId: string, serviceName: string, instanceId: string | null) {
   return useQuery({
-    queryKey: ['services', environmentId, serviceName, instanceId],
+    queryKey: queryKeys.serviceDetail(environmentId, serviceName, instanceId),
     queryFn: async () => {
       // The detail endpoint resolves by name only, while discovery lists individual instances.
       if (instanceId !== null) {

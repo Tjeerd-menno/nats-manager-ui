@@ -1,6 +1,22 @@
 import type { PaginatedQueryParams } from './types';
+import type { RelationshipConfidence, ResourceType } from '../features/relationships/types';
 
-const environmentListRoot = () => ['environments', 'list'] as const;
+export interface RelationshipMapQueryKeyParams {
+  environmentId: string | null;
+  resourceType: ResourceType | null;
+  resourceId: string | null;
+  depth: number;
+  maxNodes: number;
+  maxEdges: number;
+  minimumConfidence: RelationshipConfidence;
+  includeInferred: boolean;
+  includeStale: boolean;
+  resourceTypes: string;
+  relationshipTypes: string;
+  healthStates: string;
+}
+
+const environmentListRoot =() => ['environments', 'list'] as const;
 const kvKeysRoot = (environmentId: string | null, bucketName?: string) => ['kv', 'keys', environmentId, bucketName ?? null] as const;
 
 export const queryKeys = {
@@ -32,4 +48,24 @@ export const queryKeys = {
   roles: () => ['admin', 'roles'] as const,
   userRoles: (userId?: string) => ['admin', 'user-roles', userId ?? null] as const,
   clusterOverview: (environmentId: string | null) => ['monitoring', 'cluster-overview', environmentId] as const,
+  searchRoot: () => ['search'] as const,
+  search: (query: string, resourceType?: string) => ['search', query, resourceType] as const,
+  bookmarks: () => ['bookmarks'] as const,
+  preferences: () => ['preferences'] as const,
+  services: (environmentId: string | null) => ['services', environmentId] as const,
+  serviceDetail: (environmentId: string, serviceName: string, instanceId: string | null) => ['services', environmentId, serviceName, instanceId] as const,
+  relationshipMap: ({
+    environmentId,
+    resourceType,
+    resourceId,
+    depth,
+    maxNodes,
+    maxEdges,
+    minimumConfidence,
+    includeInferred,
+    includeStale,
+    resourceTypes,
+    relationshipTypes,
+    healthStates,
+  }: RelationshipMapQueryKeyParams) => ['relationship-map', environmentId, resourceType, resourceId, depth, maxNodes, maxEdges, minimumConfidence, includeInferred, includeStale, resourceTypes, relationshipTypes, healthStates] as const,
 } as const;
