@@ -22,7 +22,7 @@ public sealed class MyCommandHandler(IMyPort port, IAuditTrail auditTrail)
     : IUseCase<MyCommand, Unit>
 {
     public async Task ExecuteAsync(
-        MyCommand request, IOutputPort<Unit> outputPort, CancellationToken ct)
+        MyCommand request, IOutputPort<Unit> outputPort, CancellationToken ct = default)
     {
         // Business logic...
         await auditTrail.RecordAsync(request, ct);
@@ -30,6 +30,8 @@ public sealed class MyCommandHandler(IMyPort port, IAuditTrail auditTrail)
     }
 }
 ```
+
+Interface implementations must keep the interface's parameter defaults (for example `CancellationToken ct = default`, Sonar S1006); `InterfaceDefaultParameterTests` in `tests/NatsManager.Web.Tests/Architecture/InterfaceDefaultParameterTests.cs` enforces this.
 
 ### Output Port Outcomes
 
