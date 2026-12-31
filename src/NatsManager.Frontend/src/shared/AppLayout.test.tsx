@@ -3,6 +3,7 @@ import { Link, Route, Routes, useNavigate } from 'react-router-dom';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../test-utils';
+import { ROLES } from '../features/auth/roles';
 import { useAuth } from '../features/auth/useAuth';
 import { useEnvironmentContext } from '../features/environments/EnvironmentContext';
 import { AppLayout } from './AppLayout';
@@ -177,6 +178,18 @@ it('shows only Audit Log under Administration for auditors', () => {
   expect(document.title).toBe('Audit Log · All environments and global events · NATS Manager');
   expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent('Audit Log');
   expect(screen.queryByRole('link', { name: 'Users' })).toBeNull();
+});
+
+it.each([
+  [ROLES.Administrator, true, true],
+  [ROLES.Auditor, true, false],
+  [ROLES.Operator, false, false],
+  [ROLES.ReadOnly, false, false],
+])('limits Administration links for %s (Audit Log: %s, Users: %s)', (role, seesAudit, seesUsers) => {
+  vi.mocked(useAuth).mockReturnValueOnce({ ...vi.mocked(useAuth).getMockImplementation()!(), hasRole: r => r === role });
+  renderWithProviders(<AppLayout />);
+  expect(screen.queryByRole('link', { name: 'Audit Log' }) !== null).toBe(seesAudit);
+  expect(screen.queryByRole('link', { name: 'Users' }) !== null).toBe(seesUsers);
 });
 
 it('defers Monitoring downloads until a primary mouse press', async () => {

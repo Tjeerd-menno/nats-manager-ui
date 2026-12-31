@@ -6,6 +6,7 @@ import { LoadingState } from '../../../shared/LoadingState';
 import { useForm } from '@mantine/form';
 import { useRegisterEnvironment, useUpdateEnvironment, useEnvironment } from '../hooks/useEnvironments';
 import type { CredentialType, EnvironmentListItem } from '../types';
+import { ROLES } from '../../auth/roles';
 import { useAuth } from '../../auth/useAuth';
 
 interface EnvironmentFormProps {
@@ -89,7 +90,7 @@ export function EnvironmentForm({ opened, onClose, environment }: Readonly<Envir
   const isEditing = !!environment;
   const { hasRole } = useAuth();
   const { data: envDetail, error, refetch, isLoading } = useEnvironment(opened ? environment?.id : undefined);
-  const canEditAdminFields = isEditing ? envDetail?.canManageAdminSettings : hasRole('Administrator');
+  const canEditAdminFields = isEditing ? envDetail?.canManageAdminSettings : hasRole(ROLES.Administrator);
 
   const form = useForm<FormValues>({
     initialValues,

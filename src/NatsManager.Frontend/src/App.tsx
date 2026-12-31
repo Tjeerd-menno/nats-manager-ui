@@ -4,6 +4,7 @@ import { Routes, Route, Navigate, Link } from 'react-router-dom';
 import { lazyRoute } from './shared/lazyRoute';
 import { LoadingState } from './shared/LoadingState';
 import { ProtectedRoute } from './features/auth/ProtectedRoute';
+import { ROLES } from './features/auth/roles';
 import { loadAppLayout } from './features/auth/loadAppLayout';
 import { LoginPage } from './features/auth/LoginPage';
 
@@ -181,7 +182,7 @@ function App() {
         <Route
           path="/audit"
           element={
-            <ProtectedRoute requiredRoles={['Administrator', 'Auditor']}>
+            <ProtectedRoute requiredRoles={[ROLES.Administrator, ROLES.Auditor]}>
               <Suspense fallback={<LoadingState view="audit" route />}>
                 <Audit />
               </Suspense>
@@ -191,7 +192,7 @@ function App() {
         <Route
           path="/admin/users"
           element={
-            <ProtectedRoute requiredRoles={['Administrator']}>
+            <ProtectedRoute requiredRoles={[ROLES.Administrator]}>
               <Suspense fallback={<LoadingState view="users" route />}>
                 <Users />
               </Suspense>
