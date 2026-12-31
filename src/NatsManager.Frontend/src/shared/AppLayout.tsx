@@ -22,6 +22,7 @@ import {
   IconNetwork,
 } from '@tabler/icons-react';
 import { useEnvironmentLabel } from './useEnvironmentLabel';
+import { ROLES } from '../features/auth/roles';
 import { useAuth } from '../features/auth/useAuth';
 import { ResourceOutlet } from '../features/environments/ResourceOutlet';
 import { EnvironmentSelector } from '../features/environments/components/EnvironmentSelector';
@@ -149,7 +150,7 @@ export function AppLayout() {
     ? `${selectedEnvironmentId}:${location.pathname}`
     : undefined;
   const environmentPage = useMatch('/environments/:id?');
-  const canViewAudit = hasRole('Administrator') || hasRole('Auditor');
+  const canViewAudit = hasRole(ROLES.Administrator) || hasRole(ROLES.Auditor);
 
   function preloadMonitoring(event: PointerEvent<HTMLAnchorElement>) {
     // Tabbing past the link, hovering or scrolling over it should not fetch the charts.
@@ -252,7 +253,7 @@ export function AppLayout() {
 
         {canViewAudit && <Divider my="xs" label="Administration" labelPosition="left" />}
         {canViewAudit && navLink('Audit Log', '/audit', IconFileText)}
-        {hasRole('Administrator') && navLink('Users', '/admin/users', IconUser)}
+        {hasRole(ROLES.Administrator) && navLink('Users', '/admin/users', IconUser)}
       </AppShell.Navbar>
 
       <AppShell.Main id="workspace-main" ref={main} tabIndex={-1} inert={mobile && opened}>

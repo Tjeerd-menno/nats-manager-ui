@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { Role } from './roles';
 import type { AuthConfig, AuthUser, LoginRequest } from './types';
 
 export interface AuthContextValue {
@@ -9,7 +10,7 @@ export interface AuthContextValue {
   login: (credentials: LoginRequest) => Promise<void>;
   loginWithOidc: () => void;
   logout: () => Promise<void>;
-  hasRole: (role: string) => boolean;
+  hasRole: (role: Role) => boolean;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

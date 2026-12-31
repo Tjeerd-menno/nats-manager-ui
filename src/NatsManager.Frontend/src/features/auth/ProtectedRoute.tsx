@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import { Center, Loader, Stack, Text, Title } from '@mantine/core';
 import { createPath, Navigate, useLocation } from 'react-router-dom';
+import type { Role } from './roles';
 import { useAuth } from './useAuth';
 
 interface ProtectedRouteProps {
   children: ReactNode;
-  requiredRoles?: string[];
+  requiredRoles?: readonly Role[];
 }
 
 export function ProtectedRoute({ children, requiredRoles }: Readonly<ProtectedRouteProps>) {

@@ -7,6 +7,7 @@ import { clearEnvironmentSelections } from '../environments/EnvironmentContext';
 import { preloadAppLayout } from './loadAppLayout';
 import { AuthContext } from './AuthContext';
 import { browserLocation } from './browserLocation';
+import type { Role } from './roles';
 import type { AuthConfig, AuthUser, LoginRequest } from './types';
 
 const OIDC_LOGIN_PENDING = 'nats-admin:oidcLoginPending';
@@ -152,7 +153,7 @@ export function AuthProvider({
   }, [user?.authProvider]);
 
   const hasRole = useCallback(
-    (role: string) => user?.roles.includes(role) ?? false,
+    (role: Role) => user?.roles.includes(role) ?? false,
     [user]
   );
 
