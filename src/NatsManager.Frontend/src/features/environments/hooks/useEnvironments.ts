@@ -4,6 +4,7 @@ import { notifications } from '@mantine/notifications';
 import { apiClient, extractDataFreshness, extractProblemDetails } from '../../../api/client';
 import { apiEndpoints } from '../../../api/endpoints';
 import { queryKeys } from '../../../api/queryKeys';
+import { refreshList } from '../../../api/refreshList';
 import type { PaginatedResult, PaginatedQueryParams, DataFreshness } from '../../../api/types';
 import type {
   EnvironmentListItem,
@@ -56,11 +57,7 @@ export function useRegisterEnvironment() {
       const response = await apiClient.post(apiEndpoints.environments(), data);
       return response.data as RegisterEnvironmentResult;
     },
-    onSuccess: async () => {
-      // Invalidation alone can reuse a first list request that started before registration.
-      await queryClient.cancelQueries({ queryKey: queryKeys.environmentListRoot() });
-      return queryClient.invalidateQueries({ queryKey: queryKeys.environments() });
-    },
+    onSuccess: () => refreshList(queryClient, queryKeys.environments()),
   });
 }
 
@@ -84,7 +81,7 @@ export function useUpdateEnvironment() {
             return environmentId === id && area !== 'admin';
           },
         }),
-        queryClient.invalidateQueries({ queryKey: ['environments', 'list'] }),
+        refreshList(queryClient, queryKeys.environmentListRoot()),
       ]);
     },
   });
@@ -112,7 +109,7 @@ export function useDeleteEnvironment() {
     mutationFn: async ({ id }: EnvironmentTarget) => {
       await apiClient.delete(apiEndpoints.environmentDetail(id));
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.environments() }),
+    onSuccess: () => refreshList(queryClient, queryKeys.environments()),
   });
 }
 
@@ -147,6 +144,6 @@ export function useEnableDisableEnvironment() {
     mutationFn: async ({ id, enable }: EnvironmentTarget & { enable: boolean }) => {
       await apiClient.post(apiEndpoints.environmentEnable(id), { enable });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.environments() }),
+    onSuccess: () => refreshList(queryClient, queryKeys.environments()),
   });
 }

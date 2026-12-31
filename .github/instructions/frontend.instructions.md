@@ -24,15 +24,15 @@ Shared/reusable components go in `src/shared/`. API setup lives in `src/api/`.
 
 ## TanStack Query Hooks
 
-- Queries use `useQuery` with `queryKey` arrays: `['resource-name', id]`
-- Mutations use `useMutation` and should invalidate related queries on success via `onSuccess` + `queryClient.invalidateQueries`
+- Queries use `useQuery` with a key from `queryKeys` in `src/api/queryKeys.ts`. Add a new key there rather than writing an inline `queryKey` array; ESLint rejects inline `queryKey` array literals outside `queryKeys.ts` and tests
+- Mutations use `useMutation`. After a write that changes a list, refresh it in `onSuccess` with `refreshList` from `src/api/refreshList.ts`. It cancels an in-flight read before invalidating; `queryClient.invalidateQueries` alone can reuse a first load that started before the write and show a stale list
 - API calls go through the shared `apiClient` (axios instance at `src/api/client.ts`)
 - Never call `apiClient` directly from components — always via hooks
 
 ```typescript
 export function useItems(envId: string | null) {
   return useQuery({
-    queryKey: ['items', envId],
+    queryKey: queryKeys.items(envId),
     queryFn: async () => {
       const response = await apiClient.get(`/environments/${envId}/items`);
       return response.data as Item[];
@@ -47,9 +47,7 @@ export function useCreateItem(envId: string | null) {
     mutationFn: async (data: CreateItemRequest) => {
       await apiClient.post(`/environments/${envId}/items`, data);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['items', envId] });
-    },
+    onSuccess: () => refreshList(queryClient, queryKeys.items(envId)),
   });
 }
 ```
