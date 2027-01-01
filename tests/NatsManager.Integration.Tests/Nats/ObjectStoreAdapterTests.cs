@@ -37,6 +37,34 @@ public sealed class ObjectStoreAdapterTests(NatsFixture fixture) : NatsIntegrati
     }
 
     [Fact]
+    public async Task BucketCounts_ShouldMatchLiveObjectsAfterUploadOverwriteAndDelete()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var adapter = CreateAdapter();
+        var bucketName = $"test{Guid.NewGuid():N}"[..16];
+        await adapter.CreateBucketAsync(EnvironmentId, bucketName, null, null, null, ct);
+
+        await AssertCountAsync(0);
+        await adapter.UploadObjectAsync(EnvironmentId, bucketName, "large.bin", new byte[512 * 1024], null, ct);
+        await adapter.UploadObjectAsync(EnvironmentId, bucketName, "report.txt", "draft"u8.ToArray(), null, ct);
+        await adapter.UploadObjectAsync(EnvironmentId, bucketName, "report.txt", "final"u8.ToArray(), null, ct);
+        await AssertCountAsync(2);
+
+        await adapter.DeleteObjectAsync(EnvironmentId, bucketName, "report.txt", ct);
+        await AssertCountAsync(1);
+        await adapter.DeleteObjectAsync(EnvironmentId, bucketName, "large.bin", ct);
+        await AssertCountAsync(0);
+
+        async Task AssertCountAsync(long expected)
+        {
+            var buckets = await adapter.ListBucketsAsync(EnvironmentId, ct);
+            buckets.Single(b => b.BucketName == bucketName).ObjectCount.ShouldBe(expected);
+            var bucket = await adapter.GetBucketAsync(EnvironmentId, bucketName, ct);
+            bucket.ShouldNotBeNull().ObjectCount.ShouldBe(expected);
+        }
+    }
+
+    [Fact]
     public async Task GetBucketAsync_WithNonExistentBucket_ShouldReturnNull()
     {
         var adapter = CreateAdapter();

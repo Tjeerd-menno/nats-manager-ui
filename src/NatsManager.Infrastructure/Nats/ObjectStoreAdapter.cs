@@ -32,12 +32,7 @@ public sealed partial class ObjectStoreAdapter(
             {
                 var context = new NatsObjContext(jsContext);
                 var store = await context.GetObjectStoreAsync(bucketName, cancellationToken);
-                var status = await store.GetStatusAsync(cancellationToken);
-                buckets.Add(new ObjectBucketInfo(
-                    BucketName: bucketName,
-                    ObjectCount: status.Info.State.Messages,
-                    TotalSize: status.Info.State.Bytes,
-                    Description: status.Info.Config.Description));
+                buckets.Add(await ReadBucketInfoAsync(store, cancellationToken));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -56,12 +51,7 @@ public sealed partial class ObjectStoreAdapter(
         {
             var context = await GetObjContextAsync(environmentId, cancellationToken);
             var store = await context.GetObjectStoreAsync(bucketName, cancellationToken);
-            var status = await store.GetStatusAsync(cancellationToken);
-            return new ObjectBucketInfo(
-                BucketName: status.Bucket,
-                ObjectCount: status.Info.State.Messages,
-                TotalSize: status.Info.State.Bytes,
-                Description: status.Info.Config.Description);
+            return await ReadBucketInfoAsync(store, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -175,6 +165,27 @@ public sealed partial class ObjectStoreAdapter(
         var store = await context.GetObjectStoreAsync(bucketName, cancellationToken);
         await store.DeleteAsync(objectName, cancellationToken);
         LogObjectDeleted(objectName, bucketName, environmentId);
+    }
+
+    private static async Task<ObjectBucketInfo> ReadBucketInfoAsync(INatsObjStore store, CancellationToken cancellationToken)
+    {
+        var status = await store.GetStatusAsync(cancellationToken);
+        // Stream messages include chunks and deletion markers. Count only live object metadata.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(ListObjectsTimeout);
+        try
+        {
+            var count = status.Info.State.Messages == 0
+                ? 0
+                : await store.ListAsync(new NatsObjListOpts { ShowDeleted = true }, timeout.Token)
+                    .LongCountAsync(info => !info.Deleted, timeout.Token);
+            timeout.Token.ThrowIfCancellationRequested();
+            return new ObjectBucketInfo(status.Bucket, count, status.Info.State.Bytes, status.Info.Config.Description);
+        }
+        catch (OperationCanceledException ex) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException("Timed out counting objects in the bucket.", ex);
+        }
     }
 
     private async Task<INatsObjContext> GetObjContextAsync(Guid environmentId, CancellationToken cancellationToken)
