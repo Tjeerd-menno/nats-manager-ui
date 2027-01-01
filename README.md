@@ -370,6 +370,22 @@ contains users, the app can start without those variables; if they remain
 configured, startup will keep the matching bootstrap admin account active and
 synchronized to that password.
 
+#### Single sign-on from a container
+
+Set `Oidc__Enabled`, `Oidc__Authority`, `Oidc__ClientId` and `Oidc__ClientSecret` to offer
+OpenID Connect sign-in. `Oidc__Authority` must be the address that browsers use and that the
+identity provider puts in its tokens. If the container cannot reach the provider there, for
+example because it is `http://localhost:7400`, also set where it can:
+
+```bash
+Oidc__Authority=http://localhost:7400/
+Oidc__BackchannelEndpoint=identity:8080   # host:port, without a scheme
+```
+
+Only the container's own connections to the authority go to that endpoint. They keep the
+authority's URL, Host header and scheme, so an `https` authority still needs a certificate for
+its public name there.
+
 ## Performance Targets
 
 - First Contentful Paint ≤ 1.5s · Time to Interactive ≤ 2.0s
