@@ -34,6 +34,7 @@ public sealed class GetObjectsQueryHandler(IObjectStoreAdapter adapter) : IUseCa
     public async Task ExecuteAsync(GetObjectsQuery request, IOutputPort<IReadOnlyList<ObjectInfo>> outputPort, CancellationToken cancellationToken = default)
     {
         var result = await adapter.ListObjectsAsync(request.EnvironmentId, request.BucketName, cancellationToken);
+        if (result is null) { outputPort.NotFound("ObjectBucket", request.BucketName); return; }
         outputPort.Success(result);
     }
 }

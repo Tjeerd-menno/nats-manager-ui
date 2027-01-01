@@ -37,6 +37,8 @@ public sealed class ObjectStoreRelationshipSource(IObjectStoreAdapter objectStor
 
             // Bucket → objects (sampled)
             var objects = await objectStoreAdapter.ListObjectsAsync(focal.EnvironmentId, focal.ResourceId, ct);
+            if (objects is null) return [];
+
             foreach (var objectName in objects.Take(20).Select(obj => obj.Name))
             {
                 var objectNodeId = ResourceNode.BuildNodeId(focal.EnvironmentId, ResourceType.ObjectStoreObject, $"{focal.ResourceId}/{objectName}");

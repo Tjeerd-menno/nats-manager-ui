@@ -103,10 +103,11 @@ public sealed partial class ObjectStoreAdapter(
         LogBucketDeleted(bucketName, environmentId);
     }
 
-    public async Task<IReadOnlyList<ObjectInfo>> ListObjectsAsync(Guid environmentId, string bucketName, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<ObjectInfo>?> ListObjectsAsync(Guid environmentId, string bucketName, CancellationToken cancellationToken = default)
     {
-        var context = await GetObjContextAsync(environmentId, cancellationToken);
-        var store = await context.GetObjectStoreAsync(bucketName, cancellationToken);
+        var store = await FindStoreAsync(environmentId, bucketName, cancellationToken);
+        if (store is null) return null;
+
         var objects = new List<ObjectInfo>();
 
         using var timeoutCts = new CancellationTokenSource(ListObjectsTimeout);
@@ -155,10 +156,11 @@ public sealed partial class ObjectStoreAdapter(
         }
     }
 
-    public async Task UploadObjectAsync(Guid environmentId, string bucketName, string objectName, byte[] data, string? contentType, CancellationToken cancellationToken = default)
+    public async Task<bool> UploadObjectAsync(Guid environmentId, string bucketName, string objectName, byte[] data, string? contentType, CancellationToken cancellationToken = default)
     {
-        var context = await GetObjContextAsync(environmentId, cancellationToken);
-        var store = await context.GetObjectStoreAsync(bucketName, cancellationToken);
+        var store = await FindStoreAsync(environmentId, bucketName, cancellationToken);
+        if (store is null) return false;
+
         using var ms = new MemoryStream(data);
         var meta = new ObjectMetadata { Name = objectName };
         if (contentType is not null)
@@ -167,14 +169,30 @@ public sealed partial class ObjectStoreAdapter(
         }
         await store.PutAsync(meta, ms, cancellationToken: cancellationToken);
         LogObjectUploaded(objectName, bucketName, environmentId);
+        return true;
     }
 
-    public async Task DeleteObjectAsync(Guid environmentId, string bucketName, string objectName, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteObjectAsync(Guid environmentId, string bucketName, string objectName, CancellationToken cancellationToken = default)
     {
-        var context = await GetObjContextAsync(environmentId, cancellationToken);
-        var store = await context.GetObjectStoreAsync(bucketName, cancellationToken);
+        var store = await FindStoreAsync(environmentId, bucketName, cancellationToken);
+        if (store is null) return false;
+
         await store.DeleteAsync(objectName, cancellationToken);
         LogObjectDeleted(objectName, bucketName, environmentId);
+        return true;
+    }
+
+    private async Task<INatsObjStore?> FindStoreAsync(Guid environmentId, string bucketName, CancellationToken cancellationToken)
+    {
+        var context = await GetObjContextAsync(environmentId, cancellationToken);
+        try
+        {
+            return await context.GetObjectStoreAsync(bucketName, cancellationToken);
+        }
+        catch (NatsJSApiException ex) when (ex.Error.Code == 404)
+        {
+            return null;
+        }
     }
 
     private async Task<INatsObjContext> GetObjContextAsync(Guid environmentId, CancellationToken cancellationToken)

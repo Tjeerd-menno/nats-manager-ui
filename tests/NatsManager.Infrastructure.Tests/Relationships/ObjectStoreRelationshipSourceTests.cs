@@ -36,6 +36,17 @@ public sealed class ObjectStoreRelationshipSourceTests
     }
 
     [Fact]
+    public async Task GetEdgesForAsync_WhenBucketDoesNotExist_ShouldReturnNoEdges()
+    {
+        var focal = new FocalResource(Guid.NewGuid(), ResourceType.ObjectBucket, "missing", "missing", null);
+        var source = new ObjectStoreRelationshipSource(new FakeObjectStoreAdapter());
+
+        var edges = await source.GetEdgesForAsync(focal, MapFilter.Default, TestContext.Current.CancellationToken);
+
+        edges.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task ProjectAsync_WhenOneObjectReadFails_ShouldKeepSiblingLinksAndMarkOnlyThatObjectUnavailable()
     {
         var focal = new FocalResource(Guid.NewGuid(), ResourceType.ObjectBucket, "orders", "orders", null);
@@ -84,8 +95,8 @@ public sealed class ObjectStoreRelationshipSourceTests
         public Task DeleteBucketAsync(Guid environmentId, string bucketName, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
 
-        public Task<IReadOnlyList<ObjectInfo>> ListObjectsAsync(Guid environmentId, string bucketName, CancellationToken cancellationToken = default) =>
-            Task.FromResult(ObjectsByBucket.TryGetValue(bucketName, out var objects) ? objects : []);
+        public Task<IReadOnlyList<ObjectInfo>?> ListObjectsAsync(Guid environmentId, string bucketName, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ObjectsByBucket.GetValueOrDefault(bucketName) ?? (Buckets.Any(bucket => bucket.BucketName == bucketName) ? [] : null));
 
         public Task<ObjectInfo?> GetObjectInfoAsync(Guid environmentId, string bucketName, string objectName, CancellationToken cancellationToken = default) =>
             objectName == UnavailableObject
@@ -97,10 +108,10 @@ public sealed class ObjectStoreRelationshipSourceTests
         public Task<byte[]?> DownloadObjectAsync(Guid environmentId, string bucketName, string objectName, CancellationToken cancellationToken = default) =>
             Task.FromResult<byte[]?>(Array.Empty<byte>());
 
-        public Task UploadObjectAsync(Guid environmentId, string bucketName, string objectName, byte[] data, string? contentType, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
+        public Task<bool> UploadObjectAsync(Guid environmentId, string bucketName, string objectName, byte[] data, string? contentType, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
 
-        public Task DeleteObjectAsync(Guid environmentId, string bucketName, string objectName, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
+        public Task<bool> DeleteObjectAsync(Guid environmentId, string bucketName, string objectName, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
     }
 }

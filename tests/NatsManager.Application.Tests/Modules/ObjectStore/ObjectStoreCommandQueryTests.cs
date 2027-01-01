@@ -103,6 +103,19 @@ public sealed class GetObjectsQueryTests
         outputPort.Value!.Count.ShouldBe(1);
         outputPort.Value![0].Name.ShouldBe("file.txt");
     }
+
+    [Fact]
+    public async Task Handle_WhenBucketDoesNotExist_ShouldReturnNotFound()
+    {
+        var envId = Guid.NewGuid();
+        _adapter.ListObjectsAsync(envId, "missing", Arg.Any<CancellationToken>()).Returns((IReadOnlyList<ObjectInfo>?)null);
+
+        var outputPort = new TestOutputPort<IReadOnlyList<ObjectInfo>>();
+        await _handler.ExecuteAsync(new GetObjectsQuery(envId, "missing"), outputPort, CancellationToken.None);
+
+        outputPort.IsNotFound.ShouldBeTrue();
+        outputPort.IsSuccess.ShouldBeFalse();
+    }
 }
 
 public sealed class GetObjectDetailQueryTests
@@ -265,6 +278,8 @@ public sealed class UploadObjectCommandTests
             Data = data,
             ContentType = "application/octet-stream"
         };
+        _adapter.UploadObjectAsync(command.EnvironmentId, "bucket", "file.bin", data, "application/octet-stream", Arg.Any<CancellationToken>())
+            .Returns(true);
 
         var outputPort = new TestOutputPort<Unit>();
         await _handler.ExecuteAsync(command, outputPort, CancellationToken.None);
@@ -272,6 +287,19 @@ public sealed class UploadObjectCommandTests
         outputPort.IsSuccess.ShouldBeTrue();
         await _adapter.Received(1).UploadObjectAsync(
             command.EnvironmentId, "bucket", "file.bin", data, "application/octet-stream", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenBucketDoesNotExist_ShouldReturnNotFoundWithoutAudit()
+    {
+        var command = new UploadObjectCommand { EnvironmentId = Guid.NewGuid(), BucketName = "missing", ObjectName = "file.bin", Data = [1] };
+        var outputPort = new TestOutputPort<Unit>();
+
+        await _handler.ExecuteAsync(command, outputPort, CancellationToken.None);
+
+        outputPort.IsNotFound.ShouldBeTrue();
+        outputPort.IsSuccess.ShouldBeFalse();
+        await _auditTrail.DidNotReceiveWithAnyArgs().RecordAsync(default!, Arg.Any<CancellationToken>());
     }
 }
 
@@ -316,6 +344,7 @@ public sealed class DeleteObjectCommandTests
             BucketName = "bucket",
             ObjectName = "file.bin"
         };
+        _adapter.DeleteObjectAsync(command.EnvironmentId, "bucket", "file.bin", Arg.Any<CancellationToken>()).Returns(true);
 
         var outputPort = new TestOutputPort<Unit>();
         await _handler.ExecuteAsync(command, outputPort, CancellationToken.None);
@@ -323,6 +352,19 @@ public sealed class DeleteObjectCommandTests
         outputPort.IsSuccess.ShouldBeTrue();
         await _adapter.Received(1).DeleteObjectAsync(
             command.EnvironmentId, "bucket", "file.bin", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenBucketDoesNotExist_ShouldReturnNotFoundWithoutAudit()
+    {
+        var command = new DeleteObjectCommand { EnvironmentId = Guid.NewGuid(), BucketName = "missing", ObjectName = "file.bin" };
+        var outputPort = new TestOutputPort<Unit>();
+
+        await _handler.ExecuteAsync(command, outputPort, CancellationToken.None);
+
+        outputPort.IsNotFound.ShouldBeTrue();
+        outputPort.IsSuccess.ShouldBeFalse();
+        await _auditTrail.DidNotReceiveWithAnyArgs().RecordAsync(default!, Arg.Any<CancellationToken>());
     }
 }
 
