@@ -88,7 +88,8 @@ public sealed class UploadObjectCommandHandler(IObjectStoreAdapter adapter, IAud
 {
     public async Task ExecuteAsync(UploadObjectCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
-        await adapter.UploadObjectAsync(request.EnvironmentId, request.BucketName, request.ObjectName, request.Data, request.ContentType, cancellationToken);
+        var bucketFound = await adapter.UploadObjectAsync(request.EnvironmentId, request.BucketName, request.ObjectName, request.Data, request.ContentType, cancellationToken);
+        if (!bucketFound) { outputPort.NotFound("ObjectBucket", request.BucketName); return; }
         await auditTrail.RecordAsync(request, cancellationToken);
         outputPort.Success(Unit.Value);
     }
@@ -110,7 +111,8 @@ public sealed class DeleteObjectCommandHandler(IObjectStoreAdapter adapter, IAud
 {
     public async Task ExecuteAsync(DeleteObjectCommand request, IOutputPort<Unit> outputPort, CancellationToken cancellationToken = default)
     {
-        await adapter.DeleteObjectAsync(request.EnvironmentId, request.BucketName, request.ObjectName, cancellationToken);
+        var bucketFound = await adapter.DeleteObjectAsync(request.EnvironmentId, request.BucketName, request.ObjectName, cancellationToken);
+        if (!bucketFound) { outputPort.NotFound("ObjectBucket", request.BucketName); return; }
         await auditTrail.RecordAsync(request, cancellationToken);
         outputPort.Success(Unit.Value);
     }

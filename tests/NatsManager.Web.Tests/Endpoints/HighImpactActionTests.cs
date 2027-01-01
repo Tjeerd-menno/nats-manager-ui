@@ -85,6 +85,7 @@ public sealed class HighImpactActionTests(NatsManagerWebAppFactory factory) : IC
         var id = CreateProductionEnvironment();
         using var client = factory.CreateAuthenticatedClientWithScopedRole(Role.PredefinedNames.Administrator, id);
         var url = $"/api/environments/{id}/{path}";
+        factory.ObjectStoreAdapter.DeleteObjectAsync(id, "orders", "file", Arg.Any<CancellationToken>()).Returns(true);
         var ct = TestContext.Current.CancellationToken;
         using var missing = new HttpRequestMessage(new HttpMethod(method), url);
         using var rejected = await client.SendAsync(missing, ct);

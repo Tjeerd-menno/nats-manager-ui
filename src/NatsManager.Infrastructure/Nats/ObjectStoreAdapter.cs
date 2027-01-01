@@ -156,10 +156,11 @@ public sealed partial class ObjectStoreAdapter(
         }
     }
 
-    public async Task UploadObjectAsync(Guid environmentId, string bucketName, string objectName, byte[] data, string? contentType, CancellationToken cancellationToken = default)
+    public async Task<bool> UploadObjectAsync(Guid environmentId, string bucketName, string objectName, byte[] data, string? contentType, CancellationToken cancellationToken = default)
     {
-        var store = await FindStoreAsync(environmentId, bucketName, cancellationToken)
-            ?? throw new NotFoundException("ObjectBucket", bucketName);
+        var store = await FindStoreAsync(environmentId, bucketName, cancellationToken);
+        if (store is null) return false;
+
         using var ms = new MemoryStream(data);
         var meta = new ObjectMetadata { Name = objectName };
         if (contentType is not null)
@@ -168,14 +169,17 @@ public sealed partial class ObjectStoreAdapter(
         }
         await store.PutAsync(meta, ms, cancellationToken: cancellationToken);
         LogObjectUploaded(objectName, bucketName, environmentId);
+        return true;
     }
 
-    public async Task DeleteObjectAsync(Guid environmentId, string bucketName, string objectName, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteObjectAsync(Guid environmentId, string bucketName, string objectName, CancellationToken cancellationToken = default)
     {
-        var store = await FindStoreAsync(environmentId, bucketName, cancellationToken)
-            ?? throw new NotFoundException("ObjectBucket", bucketName);
+        var store = await FindStoreAsync(environmentId, bucketName, cancellationToken);
+        if (store is null) return false;
+
         await store.DeleteAsync(objectName, cancellationToken);
         LogObjectDeleted(objectName, bucketName, environmentId);
+        return true;
     }
 
     private async Task<INatsObjStore?> FindStoreAsync(Guid environmentId, string bucketName, CancellationToken cancellationToken)

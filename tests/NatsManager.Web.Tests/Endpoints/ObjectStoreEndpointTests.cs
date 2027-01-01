@@ -253,13 +253,32 @@ public sealed class ObjectStoreEndpointTests : IClassFixture<NatsManagerWebAppFa
     [InlineData("report%2523")]
     public async Task UploadObject_ShouldReturnEscapedLocation(string escapedName)
     {
-        var path = $"/api/environments/{Guid.NewGuid()}/objectstore/buckets/bucket/objects/{escapedName}";
+        var envId = Guid.NewGuid();
+        var path = $"/api/environments/{envId}/objectstore/buckets/bucket/objects/{escapedName}";
+        _factory.ObjectStoreAdapter.UploadObjectAsync(
+            envId, "bucket", Arg.Any<string>(), Arg.Any<byte[]>(), Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(true);
         using var content = new ByteArrayContent([1]);
 
         using var response = await _client.PostAsync($"{path}/upload", content, TestContext.Current.CancellationToken);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         response.Headers.Location?.OriginalString.ShouldBe(path);
+    }
+
+    [Theory]
+    [InlineData("POST", "/upload")]
+    [InlineData("DELETE", "")]
+    public async Task WriteObject_WhenBucketNotFound_ShouldReturn404Problem(string method, string suffix)
+    {
+        using var request = new HttpRequestMessage(
+            new HttpMethod(method),
+            $"/api/environments/{Guid.NewGuid()}/objectstore/buckets/missing/objects/file.txt{suffix}");
+        request.Headers.Add("X-Confirm", "true");
+
+        using var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
     }
 
     [Fact]

@@ -108,10 +108,10 @@ public sealed class ObjectStoreRelationshipSourceTests
         public Task<byte[]?> DownloadObjectAsync(Guid environmentId, string bucketName, string objectName, CancellationToken cancellationToken = default) =>
             Task.FromResult<byte[]?>(Array.Empty<byte>());
 
-        public Task UploadObjectAsync(Guid environmentId, string bucketName, string objectName, byte[] data, string? contentType, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
+        public Task<bool> UploadObjectAsync(Guid environmentId, string bucketName, string objectName, byte[] data, string? contentType, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
 
-        public Task DeleteObjectAsync(Guid environmentId, string bucketName, string objectName, CancellationToken cancellationToken = default) =>
-            Task.CompletedTask;
+        public Task<bool> DeleteObjectAsync(Guid environmentId, string bucketName, string objectName, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
     }
 }
