@@ -7,7 +7,7 @@ namespace NatsManager.E2E.Tests.Tests;
 public sealed class ProductionStylesTests(AppHostFixture fixture) : E2ETestBase(fixture)
 {
     [Fact]
-    public async Task ProductionStyles_WithoutServerTiming_AllowRuntimeStylesAndModalScrollLock()
+    public async Task ProductionStyles_WithoutServerTiming_AllowBundledStylesAndModalScrollLock()
     {
         // Other tests need Vite's development server. Serve this bundle directly from the API host.
         using var build = Process.Start(new ProcessStartInfo("node")
@@ -47,7 +47,7 @@ public sealed class ProductionStylesTests(AppHostFixture fixture) : E2ETestBase(
         await Expect(dialog).ToBeVisibleAsync();
         await Expect(body).ToHaveCSSAsync("overflow", "hidden");
 
-        var applied = await Page.Locator("style").EvaluateAllAsync<bool[]>("styles => styles.map(style => !!style.sheet)");
+        var applied = await Page.Locator("link[rel=stylesheet], style").EvaluateAllAsync<bool[]>("styles => styles.map(style => !!style.sheet)");
         Assert.NotEmpty(applied);
         Assert.All(applied, Assert.True);
 

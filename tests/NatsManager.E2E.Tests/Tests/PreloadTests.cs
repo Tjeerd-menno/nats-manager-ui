@@ -5,7 +5,7 @@ namespace NatsManager.E2E.Tests.Tests;
 
 public sealed class PreloadTests(AppHostFixture fixture) : E2ETestBase(fixture)
 {
-    private const string Layout = "**/shared/AppLayout.tsx*";
+    private const string Layout = "**/shared/AppLayout.ts*";
 
     private async Task ExpectDownloadAsync(Func<Task> trigger, string path)
     {
@@ -96,7 +96,7 @@ public sealed class PreloadTests(AppHostFixture fixture) : E2ETestBase(fixture)
             "hover" => Page.Mouse.DownAsync(),
             "focus" => link.PressAsync("Enter"),
             _ => link.DispatchEventAsync("click")
-        }, "**/monitoring/MonitoringPage.tsx*");
+        }, "**/monitoring/MonitoringPage.ts*");
         if (intent == "hover")
         {
             await Expect(dashboard).ToBeVisibleAsync();

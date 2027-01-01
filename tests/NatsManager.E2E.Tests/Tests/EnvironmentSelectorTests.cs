@@ -76,7 +76,7 @@ public sealed class EnvironmentSelectorTests(AppHostFixture fixture) : E2ETestBa
 
         // Hold the lazy Vite module so the environment changes while navigation is pending.
         var kvPage = new TaskCompletionSource<IRoute>(TaskCreationOptions.RunContinuationsAsynchronously);
-        await Page.RouteAsync("**/kv/KvPage.tsx*", route => kvPage.SetResult(route), new() { Times = 1 });
+        await Page.RouteAsync("**/kv/KvPage.ts*", route => kvPage.SetResult(route), new() { Times = 1 });
         await Page.GetByText("Key-Value", new() { Exact = true }).ClickAsync();
         var pending = await kvPage.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         await Expect(Page).ToHaveURLAsync($"{Fixture.FrontendUrl}/kv/buckets");

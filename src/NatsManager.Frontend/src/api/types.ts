@@ -31,6 +31,6 @@ export interface PaginatedQueryParams {
   page?: number;
   pageSize?: number;
   sortBy?: string;
-  sortDescending?: boolean;
+  sortOrder?: 'asc' | 'desc';
   search?: string;
 }

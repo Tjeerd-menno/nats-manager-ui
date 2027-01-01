@@ -76,7 +76,7 @@ jobs:
         working-directory: src/NatsManager.Frontend
         run: npm run lint
 
-      # Type-checks src and the test files (tsconfig.test.json), then bundles.
+      # Type-checks src and the test files (tsconfig.json), then bundles.
       - name: Build frontend
         working-directory: src/NatsManager.Frontend
         run: npm run build

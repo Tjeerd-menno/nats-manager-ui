@@ -5,7 +5,7 @@ A unified, open-source web application for inspecting and administering [NATS](h
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![Aspire 13.2](https://img.shields.io/badge/Aspire-13.2-512BD4?logo=dotnet)](https://aspire.dev/)
-[![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react)](https://react.dev/)
+[![Effect UI](https://img.shields.io/badge/Effect_UI-4.2-8873ef)](https://effect.website/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript)](https://www.typescriptlang.org/)
 
 > [!WARNING]
@@ -45,7 +45,7 @@ A modular monolith using Clean Architecture (Ports & Adapters):
 | Application | `NatsManager.Application` | Use cases (commands/queries), output ports, FluentValidation validators. No framework references. |
 | Infrastructure | `NatsManager.Infrastructure` | NATS adapters (NATS.Net v2), EF Core repositories (SQLite default, PostgreSQL optional), auth services. |
 | Web | `NatsManager.Web` | ASP.NET Core Minimal API endpoints, presenters, middleware, DI composition. |
-| Frontend | `NatsManager.Frontend` | React 19 + Mantine 9 SPA organized by feature folders. |
+| Frontend | `NatsManager.Frontend` | Effect UI + Weft SPA organized by feature folders. |
 | Orchestration | `NatsManager.AppHost` / `NatsManager.ServiceDefaults` | .NET Aspire local orchestration, OpenTelemetry, health checks, resilience. |
 
 **Bounded contexts** (mirrored on backend and frontend): `Audit`, `Auth`, `CoreNats`, `Dashboard`, `Environments`, `JetStream`, `KeyValue`, `Monitoring`, `ObjectStore`, `Relationships`, `Search`, `Services`.
@@ -66,10 +66,10 @@ A modular monolith using Clean Architecture (Ports & Adapters):
 - xUnit v3 + Microsoft Testing Platform, Shouldly, NSubstitute
 
 **Frontend**
-- React 19 · TypeScript (strict)
-- Mantine 9.1.1 · Tabler Icons · Recharts · @xyflow/react
-- TanStack Query · TanStack Virtual · React Router
-- Vite · Vitest · React Testing Library · MSW
+- Effect UI · TypeScript (strict)
+- Weft · Lucide · Inter
+- Axios · SignalR · EventSource
+- Vite · Vitest · Playwright
 
 **Orchestration & Tooling**
 - [.NET Aspire 13.2](https://aspire.dev/) (AppHost + ServiceDefaults)
@@ -244,9 +244,9 @@ src/
 ├── NatsManager.Application/       # Use cases, ports, validators
 ├── NatsManager.Infrastructure/    # NATS adapters, EF Core repositories, auth
 ├── NatsManager.Web/               # Minimal API endpoints, DI, Dockerfile
-└── NatsManager.Frontend/          # React 19 SPA (Vite)
-    └── src/features/{audit,auth,core-nats,dashboard,environments,
-                      jetstream,kv,objectstore,search,services}/
+└── NatsManager.Frontend/          # Effect UI SPA (Vite)
+    └── src/features/{audit,auth,corenats,dashboard,environments,
+                      jetstream,kv,monitoring,objectstore,relationships,search,services}/
 
 tests/
 ├── NatsManager.Domain.Tests/
@@ -400,4 +400,4 @@ Released under the [MIT License](./LICENSE).
 ## Acknowledgements
 
 - [NATS.io](https://nats.io) and the [NATS.Net](https://github.com/nats-io/nats.net) client team
-- [.NET Aspire](https://aspire.dev/) · [Mantine](https://mantine.dev/) · [TanStack](https://tanstack.com/)
+- [.NET Aspire](https://aspire.dev/) · [Effect](https://effect.website/) · [Weft](https://weft.kndwin.dev/)
