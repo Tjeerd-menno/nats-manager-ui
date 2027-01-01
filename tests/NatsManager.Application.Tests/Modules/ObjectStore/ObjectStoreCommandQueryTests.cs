@@ -103,6 +103,19 @@ public sealed class GetObjectsQueryTests
         outputPort.Value!.Count.ShouldBe(1);
         outputPort.Value![0].Name.ShouldBe("file.txt");
     }
+
+    [Fact]
+    public async Task Handle_WhenBucketDoesNotExist_ShouldReturnNotFound()
+    {
+        var envId = Guid.NewGuid();
+        _adapter.ListObjectsAsync(envId, "missing", Arg.Any<CancellationToken>()).Returns((IReadOnlyList<ObjectInfo>?)null);
+
+        var outputPort = new TestOutputPort<IReadOnlyList<ObjectInfo>>();
+        await _handler.ExecuteAsync(new GetObjectsQuery(envId, "missing"), outputPort, CancellationToken.None);
+
+        outputPort.IsNotFound.ShouldBeTrue();
+        outputPort.IsSuccess.ShouldBeFalse();
+    }
 }
 
 public sealed class GetObjectDetailQueryTests

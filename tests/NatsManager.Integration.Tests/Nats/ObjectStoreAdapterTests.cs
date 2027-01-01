@@ -1,3 +1,4 @@
+using NatsManager.Domain.Modules.Common.Errors;
 using NatsManager.Infrastructure.Nats;
 using NatsManager.Integration.Tests.Infrastructure;
 
@@ -77,6 +78,40 @@ public sealed class ObjectStoreAdapterTests(NatsFixture fixture) : NatsIntegrati
         objects.Count.ShouldBe(2);
         objects.Select(o => o.Name).ShouldContain("file1.txt");
         objects.Select(o => o.Name).ShouldContain("file2.txt");
+    }
+
+    [Fact]
+    public async Task ListObjectsAsync_WithNonExistentBucket_ShouldReturnNull()
+    {
+        var adapter = CreateAdapter();
+
+        var objects = await adapter.ListObjectsAsync(EnvironmentId, "nonexistent-bucket", TestContext.Current.CancellationToken);
+
+        objects.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task UploadObjectAsync_WithNonExistentBucket_ShouldThrowNotFound()
+    {
+        var adapter = CreateAdapter();
+
+        var error = await Should.ThrowAsync<NotFoundException>(() => adapter.UploadObjectAsync(
+            EnvironmentId, "nonexistent-bucket", "file.txt", "one"u8.ToArray(), null, TestContext.Current.CancellationToken));
+
+        error.ResourceType.ShouldBe("ObjectBucket");
+        error.ResourceId.ShouldBe("nonexistent-bucket");
+    }
+
+    [Fact]
+    public async Task DeleteObjectAsync_WithNonExistentBucket_ShouldThrowNotFound()
+    {
+        var adapter = CreateAdapter();
+
+        var error = await Should.ThrowAsync<NotFoundException>(() => adapter.DeleteObjectAsync(
+            EnvironmentId, "nonexistent-bucket", "file.txt", TestContext.Current.CancellationToken));
+
+        error.ResourceType.ShouldBe("ObjectBucket");
+        error.ResourceId.ShouldBe("nonexistent-bucket");
     }
 
     [Fact]

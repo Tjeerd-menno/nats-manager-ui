@@ -58,6 +58,21 @@ public sealed class ObjectStoreEndpointTests : IClassFixture<NatsManagerWebAppFa
     }
 
     [Fact]
+    public async Task GetObjects_WhenBucketNotFound_ShouldReturn404Problem()
+    {
+        var envId = Guid.NewGuid();
+        _factory.ObjectStoreAdapter.ListObjectsAsync(envId, "missing", Arg.Any<CancellationToken>())
+            .Returns((IReadOnlyList<ObjectInfo>?)null);
+
+        using var response = await _client.GetAsync(
+            $"/api/environments/{envId}/objectstore/buckets/missing/objects",
+            TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        response.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
+    }
+
+    [Fact]
     public async Task DownloadObject_WhenAuthenticatedWithoutOperatorAccess_ShouldReturn403()
     {
         var envId = Guid.NewGuid();
