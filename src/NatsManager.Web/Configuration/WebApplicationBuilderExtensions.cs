@@ -235,7 +235,7 @@ public static class WebApplicationBuilderExtensions
         services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, EnvironmentScopedRoleAuthorizationHandler>();
         services.AddOptions<OidcOptions>()
             .Bind(configuration.GetSection(OidcOptions.SectionName))
-            .Validate(OidcOptions.IsValid, "Oidc options are invalid. Enabled OIDC requires an absolute Authority, a ClientId, and the openid scope.")
+            .Validate(OidcOptions.IsValid, "Oidc options are invalid. Enabled OIDC requires an absolute Authority, a ClientId, and the openid scope. BackchannelEndpoint, when set, must be host:port.")
             .ValidateOnStart();
 
         var oidcOptions = configuration.GetSection(OidcOptions.SectionName).Get<OidcOptions>() ?? new OidcOptions();
@@ -328,6 +328,13 @@ public static class WebApplicationBuilderExtensions
         if (!string.IsNullOrWhiteSpace(oidcOptions.ClientSecret))
         {
             options.ClientSecret = oidcOptions.ClientSecret;
+        }
+
+        if (!string.IsNullOrWhiteSpace(oidcOptions.BackchannelEndpoint)
+            && Uri.TryCreate(oidcOptions.Authority, UriKind.Absolute, out var authority)
+            && OidcBackchannel.TryParseEndpoint(oidcOptions.BackchannelEndpoint, out var backchannel))
+        {
+            options.BackchannelHttpHandler = OidcBackchannel.CreateHandler(authority, backchannel);
         }
 
         options.ResponseType = OpenIdConnectResponseType.Code;
