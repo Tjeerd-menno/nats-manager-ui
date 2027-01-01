@@ -1,22 +1,10 @@
-import { createElement, type ReactNode } from 'react';
-import { renderHook } from '@testing-library/react';
-import { AuthContext, type AuthContextValue } from '../features/auth/AuthContext';
-import { ROLES, type Role } from '../features/auth/roles';
-import { useCanOperate } from './useCanOperate';
+import { ROLES, type Role } from '../features/auth/roles'
+import { app, operate } from '../model'
 
 function canOperate(environmentId: string | null, roles: Role[], operatorEnvironmentIds?: string[] | null) {
-  const auth: AuthContextValue = {
-    user: { id: 'u1', username: 'user', displayName: 'User', roles, operatorEnvironmentIds },
-    authConfig: { oidcEnabled: false, oidcLoginPath: '' },
-    isLoading: false,
-    isAuthenticated: true,
-    login: vi.fn(),
-    loginWithOidc: vi.fn(),
-    logout: vi.fn(),
-    hasRole: role => roles.includes(role),
-  };
-  const wrapper = ({ children }: { children: ReactNode }) => createElement(AuthContext.Provider, { value: auth }, children);
-  return renderHook(() => useCanOperate(environmentId), { wrapper }).result.current;
+  app.env = environmentId ?? ''
+  app.user = { id: 'u1', username: 'user', displayName: 'User', roles, operatorEnvironmentIds }
+  return operate()
 }
 
 it('denies operation when no environment is selected, even for administrators', () => {

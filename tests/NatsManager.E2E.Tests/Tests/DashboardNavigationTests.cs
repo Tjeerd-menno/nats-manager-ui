@@ -22,7 +22,7 @@ public sealed class DashboardNavigationTests(AppHostFixture fixture) : E2ETestBa
     [Fact]
     public async Task Dashboard_TryAgainRecoversAfterLayoutDownloadFails()
     {
-        const string layout = "**/shared/AppLayout.tsx*";
+        const string layout = "**/shared/AppLayout.ts*";
         await Page.RouteAsync(layout, route => route.FulfillAsync(new() { Status = 503 }));
         await LoginAsAdminAsync("/dashboard");
 
@@ -42,7 +42,7 @@ public sealed class DashboardNavigationTests(AppHostFixture fixture) : E2ETestBa
         var monitoring = Page.GetByRole(AriaRole.Link, new() { Name = "Monitoring", Exact = true });
 
         // An evaluation failure reproduces browsers that cache a failed import for the document.
-        const string module = "**/monitoring/MonitoringPage.tsx*";
+        const string module = "**/monitoring/MonitoringPage.ts*";
         await Page.RouteAsync(module, route => route.FulfillAsync(new()
         {
             ContentType = "text/javascript",

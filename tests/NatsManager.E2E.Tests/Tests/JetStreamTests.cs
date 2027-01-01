@@ -31,6 +31,40 @@ public sealed class JetStreamTests(AppHostFixture fixture) : E2ETestBase(fixture
     }
 
     [Fact]
+    public async Task Dashboard_OpensRankedStreamAndItsRelationshipMapInTheSelectedEnvironment()
+    {
+        var streamName = $"E2E-MAP-{Guid.NewGuid():N}"[..20];
+        var envId = await LoginAndSetupEnvironmentAsync("/jetstream/streams");
+        await CreateStreamAsync(streamName);
+        var (client, handler) = await CreateAuthenticatedHttpClientAsync();
+        using (client)
+        using (handler)
+        {
+            // Rank ahead of the empty streams created by other tests in this shared container.
+            for (var i = 0; i < 3; i++)
+            {
+                using var publish = await client.PostAsJsonAsync(
+                    $"/api/environments/{envId}/core-nats/publish",
+                    new { subject = $"{streamName}.test", payload = "map test" },
+                    TestContext.Current.CancellationToken);
+                publish.EnsureSuccessStatusCode();
+            }
+        }
+
+        await Page.GetByRole(AriaRole.Link, new() { Name = "Dashboard" }).ClickAsync();
+        var stream = Page.GetByRole(AriaRole.Link, new() { Name = streamName, Exact = true });
+        await Expect(stream).ToHaveAttributeAsync("href", $"/jetstream/streams/{streamName}?environmentId={envId}",
+            new() { Timeout = 10_000 });
+        await stream.ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "View Relationships" }).ClickAsync();
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Relationship Map" }))
+            .ToBeVisibleAsync(new() { Timeout = 10_000 });
+        Assert.Contains($"/environments/{envId}/relationships", Page.Url);
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Open details" }).ClickAsync(new() { Timeout = 10_000 });
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = streamName })).ToBeVisibleAsync();
+    }
+
+    [Fact]
     public async Task CanDeleteStream()
     {
         var streamName = $"E2E-DEL-{Guid.NewGuid():N}"[..18];
@@ -209,7 +243,7 @@ public sealed class JetStreamTests(AppHostFixture fixture) : E2ETestBase(fixture
         await Expect(Page.GetByRole(AriaRole.Main).GetByText("Messages", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 10_000 });
 
         // Verify no error notification is shown
-        var errorNotification = Page.Locator(".mantine-Notification-root").Filter(new() { HasText = "error" });
+        var errorNotification = Page.Locator("[role=\"alert\"]").Filter(new() { HasText = "error" });
         await Expect(errorNotification).ToHaveCountAsync(0);
     }
 

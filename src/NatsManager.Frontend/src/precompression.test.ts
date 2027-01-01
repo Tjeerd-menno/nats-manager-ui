@@ -4,10 +4,12 @@ import { build } from 'vite'
 async function buildFrontend() {
   const bundle = await build({ logLevel: 'silent', build: { write: false } })
   if (!('output' in bundle)) throw new Error('Expected one production bundle')
-  const files = new Map(bundle.output.map(file => [
-    file.fileName, Buffer.from(file.type === 'chunk' ? file.code : file.source),
-  ]))
-  const chunks = new Map(bundle.output.filter(file => file.type === 'chunk').map(chunk => [chunk.fileName, chunk]))
+  const files = new Map(
+    bundle.output.map((file) => [file.fileName, Buffer.from(file.type === 'chunk' ? file.code : file.source)]),
+  )
+  const chunks = new Map(
+    bundle.output.filter((file) => file.type === 'chunk').map((chunk) => [chunk.fileName, chunk]),
+  )
   return { files, chunks }
 }
 
@@ -26,7 +28,7 @@ it('leaves the SPA entry document uncompressed for per-response CSP nonces', () 
 it('ships byte-identical gzip and Brotli variants for production scripts and styles', () => {
   const { files } = production
   for (const extension of ['.js', '.css']) {
-    const originals = [...files.keys()].filter(name => name.endsWith(extension))
+    const originals = [...files.keys()].filter((name) => name.endsWith(extension))
     expect(originals.length).toBeGreaterThan(0)
     for (const name of originals) {
       expect(files.has(name + '.gz'), name + '.gz').toBe(true)
@@ -53,14 +55,14 @@ it('keeps authenticated dependencies off login and Monitoring dependencies off t
   const scripts = html.querySelectorAll<HTMLScriptElement | HTMLLinkElement>(
     'script[type="module"][src], link[rel="modulepreload"], link[rel="preload"][as="script"]',
   )
-  const loaded = new Set(Array.from(scripts, el => new URL('src' in el ? el.src : el.href).pathname.slice(1)))
+  const loaded = new Set(Array.from(scripts, (el) => new URL('src' in el ? el.src : el.href).pathname.slice(1)))
 
   function chunksFor(module: string) {
-    const matches = [...chunks.values()].filter(chunk =>
-      chunk.moduleIds.some(id => id.replaceAll('\\', '/').includes(module)),
+    const matches = [...chunks.values()].filter((chunk) =>
+      chunk.moduleIds.some((id) => id.replaceAll('\\', '/').includes(module)),
     )
     expect(matches.length, module).toBeGreaterThan(0)
-    return matches.map(chunk => chunk.fileName)
+    return matches.map((chunk) => chunk.fileName)
   }
 
   // Follow static imports transitively, leaving dynamic imports for navigation or user intent.
@@ -72,17 +74,22 @@ it('keeps authenticated dependencies off login and Monitoring dependencies off t
     }
   }
 
+  chunksFor('/node_modules/effect/')
+  chunksFor('/node_modules/@weft/')
   followImports()
-  for (const name of chunksFor('/src/features/auth/LoginPage.tsx')) expect(loaded.has(name)).toBe(true)
-  for (const module of ['/src/shared/AppLayout.tsx', '@tanstack/react-query/', '@mantine/modals/', '@mantine/notifications/']) {
+  for (const name of chunksFor('/src/features/auth/LoginPage.ts')) expect(loaded.has(name)).toBe(true)
+  for (const module of ['/src/shared/AppLayout.ts']) {
     for (const name of chunksFor(module)) expect(loaded.has(name), module + ' on login').toBe(false)
   }
 
-  for (const name of [...chunksFor('/src/shared/AppLayout.tsx'), ...chunksFor('/src/features/dashboard/DashboardPage.tsx')]) {
+  for (const name of [
+    ...chunksFor('/src/shared/AppLayout.ts'),
+    ...chunksFor('/src/features/dashboard/DashboardPage.ts'),
+  ]) {
     loaded.add(name)
   }
   followImports()
-  for (const module of ['/src/features/monitoring/MonitoringPage.tsx', '/recharts/', '@microsoft/signalr/', '@tanstack/db/']) {
+  for (const module of ['/src/features/monitoring/MonitoringPage.ts', '@microsoft/signalr/']) {
     for (const name of chunksFor(module)) expect(loaded.has(name), module + ' on dashboard').toBe(false)
   }
 })

@@ -53,6 +53,11 @@ public sealed class NatsFixture : IAsyncLifetime
                 args: [],
                 configureBuilder: (appOptions, _) => appOptions.DisableDashboard = true);
 
+        // Keep integration tests from replacing the developer's persistent NATS container.
+        appHost.CreateResourceBuilder<ContainerResource>("nats").WithLifetime(ContainerLifetime.Session);
+        // Adapter tests only need NATS. Starting the web app would sync test credentials to the local database.
+        appHost.CreateResourceBuilder<IResource>("backend").WithExplicitStart();
+        appHost.CreateResourceBuilder<IResource>("frontend").WithExplicitStart();
         _app = await appHost.BuildAsync();
         var resourceNotificationService = _app.Services.GetRequiredService<ResourceNotificationService>();
         await _app.StartAsync();

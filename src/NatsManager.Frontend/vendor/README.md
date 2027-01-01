@@ -1,0 +1,1 @@
+Weft preview 0.0.34 from https://github.com/kndwin/weft/tree/cfa5ad2db31d1b48a8c4ae76a5f1e75f7edbe8a3 (pkg.pr.new). These are the Night shift packages, repacked with internal @weft dependencies pointing to the same 0.0.34 version instead of remote tarball URLs. npm verifies each archive against package-lock.json. Update the archives together until registry releases are available.

@@ -2,7 +2,7 @@
 
 ## Active Technologies
 - Backend: C# / .NET 10, ASP.NET Core Minimal APIs and SignalR, EF Core on SQLite, NATS.Net v2, FluentValidation, Serilog, .NET Aspire
-- Frontend: TypeScript (strict), React, Mantine, TanStack Query, Recharts, Vite, Vitest
+- Frontend: TypeScript (strict), Effect UI, Weft, Vite, Vitest
 - Versions live in Directory.Packages.props and src/NatsManager.Frontend/package.json; do not repeat them here.
 
 ## Project Structure
@@ -12,7 +12,7 @@ src/
   NatsManager.AppHost/           # .NET Aspire orchestration
   NatsManager.Application/       # Use cases, ports, validators
   NatsManager.Domain/            # DDD aggregates, value objects
-  NatsManager.Frontend/          # React 19 + Mantine + Vite
+  NatsManager.Frontend/          # Effect UI + Weft + Vite
   NatsManager.Infrastructure/    # NATS adapters, EF Core repos
   NatsManager.ServiceDefaults/   # Shared Aspire config
   NatsManager.Web/               # Minimal API endpoints, DI
