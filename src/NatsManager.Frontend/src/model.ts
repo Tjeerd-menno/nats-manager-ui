@@ -1,3 +1,4 @@
+import { ROLES, type Role } from './features/auth/roles'
 import { Schema as S } from 'effect'
 import { UiSchema, type View } from 'effect/ui'
 import type { Html } from 'effect/ui/html'
@@ -61,10 +62,10 @@ export const app = {
   onLeave: null as Handler | null,
 }
 export const d = () => app.draft
-export const has = (role: string) => app.user?.roles.includes(role) ?? false
-export const admin = () => has('Administrator')
+export const has = (role: Role) => app.user?.roles.includes(role) ?? false
+export const admin = () => has(ROLES.Administrator)
 export const operate = () =>
-  !!app.env && (admin() || has('Operator') || !!app.user?.operatorEnvironmentIds?.includes(app.env))
+  !!app.env && (admin() || has(ROLES.Operator) || !!app.user?.operatorEnvironmentIds?.includes(app.env))
 export const envApi = () => '/environments/' + enc(app.env)
 export function openDialog(title: string, values: Record<string, unknown> = {}) {
   app.dialog = title

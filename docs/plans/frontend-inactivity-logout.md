@@ -80,7 +80,8 @@ stay signed in.
 
 ## Risks / notes
 
-- Depends on F5 for clean role-string handling but not blocked by it.
+- Use `ROLES` from `src/NatsManager.Frontend/src/features/auth/roles.ts`
+  for any role checks; don't hard-code role strings.
 - The warning modal should not block the user's ability to navigate — use
   a non-modal Mantine `Notification` if you prefer, but a modal gives a
   clearer "Stay signed in" affordance.

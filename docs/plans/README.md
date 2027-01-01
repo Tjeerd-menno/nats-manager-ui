@@ -27,15 +27,13 @@ Conventions:
 | F2 | [frontend-mutation-onerror.md](./frontend-mutation-onerror.md) | Add consistent `onError` notifications to every TanStack Query mutation so failures surface to the user instead of being silently swallowed. |
 | F3 | [frontend-axios-timeout.md](./frontend-axios-timeout.md) | Configure a request timeout on the shared `apiClient` so pages can't hang indefinitely on a stalled backend or NATS connection. |
 | F4 | [frontend-errorboundary-route-reset.md](./frontend-errorboundary-route-reset.md) | Reset `<ErrorBoundary>` state automatically on route change so navigating away from a crashed page doesn't leave the error visible. |
-| F5 | [frontend-role-constants.md](./frontend-role-constants.md) | Replace hard-coded `'Administrator'` / `'Auditor'` strings with a typed constant module shared between `App.tsx`, `AppLayout.tsx`, and `AuthProvider`. |
 | F6 | [frontend-inactivity-logout.md](./frontend-inactivity-logout.md) | Add a client-side inactivity-logout hook that pairs with the 30-minute server session idle window introduced in Phase 3. |
 
 ## Suggested ordering
 
-1. **F5** (role constants) — tiny, unblocks F6.
-2. **F3** (axios timeout) — tiny, self-contained.
-3. **F4** (ErrorBoundary reset) — tiny, self-contained.
-4. **F1** (query-key factories) — prerequisite for cleaner F2.
-5. **F2** (mutation `onError`) — benefits from F1 but not blocked by it.
-6. **F6** (inactivity logout) — depends on F5 for role constants only tangentially; otherwise standalone.
-7. **B1** (JetStream adapter split) — independent of all frontend work.
+1. **F3** (axios timeout) — tiny, self-contained.
+2. **F4** (ErrorBoundary reset) — tiny, self-contained.
+3. **F1** (query-key factories) — prerequisite for cleaner F2.
+4. **F2** (mutation `onError`) — benefits from F1 but not blocked by it.
+5. **F6** (inactivity logout) — standalone; use the role constants in `features/auth/roles.ts`.
+6. **B1** (JetStream adapter split) — independent of all frontend work.

@@ -1,3 +1,4 @@
+import { ROLES } from '../features/auth/roles'
 import {
   Activity,
   Archive,
@@ -115,7 +116,7 @@ function sidebar(h: H) {
       })
       .children(icon(h, symbol), h.span.children(label))
   }
-  const audit = admin() || has('Auditor')
+  const audit = admin() || has(ROLES.Auditor)
   return h.aside.children(
     brand(h),
     h.nav.children(
@@ -261,7 +262,7 @@ function content(h: H, items: EnvironmentListItem[]) {
         ? monitoring.view
         : routes[section]
   if (!route || !Object.hasOwn(routes, section)) return h.h1.children('Page not found')
-  if ((section === 'admin' && !admin()) || (section === 'audit' && !admin() && !has('Auditor')))
+  if ((section === 'admin' && !admin()) || (section === 'audit' && !admin() && !has(ROLES.Auditor)))
     return h.h1.children('Access denied')
   if (app.invalid)
     return h.p.attr('role', 'alert').children('Invalid environment. Select an environment to continue.')
