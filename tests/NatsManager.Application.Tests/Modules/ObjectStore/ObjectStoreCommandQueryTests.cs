@@ -299,7 +299,7 @@ public sealed class UploadObjectCommandTests
 
         outputPort.IsNotFound.ShouldBeTrue();
         outputPort.IsSuccess.ShouldBeFalse();
-        await _auditTrail.DidNotReceiveWithAnyArgs().RecordAsync(default!, default);
+        await _auditTrail.DidNotReceiveWithAnyArgs().RecordAsync(default!, Arg.Any<CancellationToken>());
     }
 }
 
@@ -364,7 +364,7 @@ public sealed class DeleteObjectCommandTests
 
         outputPort.IsNotFound.ShouldBeTrue();
         outputPort.IsSuccess.ShouldBeFalse();
-        await _auditTrail.DidNotReceiveWithAnyArgs().RecordAsync(default!, default);
+        await _auditTrail.DidNotReceiveWithAnyArgs().RecordAsync(default!, Arg.Any<CancellationToken>());
     }
 }
 
